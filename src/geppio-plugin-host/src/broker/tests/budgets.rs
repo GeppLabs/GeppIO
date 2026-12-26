@@ -201,13 +201,14 @@ fn flooding(reads: usize, lines: usize) -> Lab {
     lab
 }
 
-/// Whether the reader's next instance finds what its first one set.
+/// Whether the reader's next instance finds what its first one set, once it begins: the requests of
+/// the first are made up for.
 fn kept_after(lab: &mut Lab) -> Option<Result<serde_json::Value, ReplyError>> {
     let _ = lab.seen(READER);
     if lab.host.broker().instance_of(lab.reader).is_some() {
         lab.host.broker_mut().stop(lab.reader, now()).unwrap();
     }
-    lab.wake(lab.reader, now());
+    lab.wake(lab.reader, at(MADE_UP_MS));
     reply_to(&lab.seen(READER), 1)
 }
 
@@ -237,7 +238,8 @@ fn log_lines_flood_a_turn_only_far_past_their_allowance() {
     assert!(lab.host.broker().instance_of(lab.reader).is_some());
     assert!(lab.ended(lab.reader).is_none());
     let burst = usize::try_from(LOG_BURST).unwrap();
-    assert_eq!(lab.host.broker().log(lab.reader).count(), burst);
+    // One line more is the host's own, beside that: that it waits for its requests.
+    assert_eq!(lab.host.broker().log(lab.reader).count(), 1 + burst);
     assert_eq!(
         lab.host.broker().log_dropped(lab.reader),
         u64::try_from(lines - burst).unwrap()
@@ -263,8 +265,28 @@ fn refused(frames: &[ToGuest], budget: Budget) -> usize {
         .count()
 }
 
+/// How many of `frames` begin something for their plugin: a call, or an event.
+fn begun(frames: &[ToGuest]) -> usize {
+    let begins = |frame: &&ToGuest| matches!(frame, ToGuest::Call(_) | ToGuest::Event(_));
+    frames.iter().filter(begins).count()
+}
+
+/// Each answer is to a request, and none of them is a refusal.
+fn nothing_refused(frames: &[ToGuest]) -> bool {
+    let refusal = |frame: &ToGuest| {
+        matches!(
+            frame,
+            ToGuest::Reply {
+                outcome: Err(_),
+                ..
+            }
+        )
+    };
+    !frames.iter().any(refusal)
+}
+
 #[test]
-fn a_caller_driving_a_provider_into_rate_refusals_gets_nobody_suspended() {
+fn a_caller_driving_a_provider_past_its_pace_makes_it_wait_and_gets_nobody_suspended() {
     let mut lab = granted();
     let calls: Vec<serde_json::Value> = (0..32).map(|n| json!(n)).collect();
     lab.script(READER, self::calls(calls));
@@ -280,10 +302,13 @@ fn a_caller_driving_a_provider_into_rate_refusals_gets_nobody_suspended() {
         })
     });
     lab.wake(lab.reader, now());
-    assert!(
-        refused(&lab.seen(STORE), Budget::Rate) > 3,
-        "refused in many turns"
-    );
+    let first = lab.seen(STORE);
+    assert_eq!(begun(&first), 25, "the last one went past the burst");
+    // A second makes up for that, and brings enough for the other calls.
+    lab.pump(at(1_000));
+    let rest = lab.seen(STORE);
+    assert_eq!(begun(&rest), 7);
+    assert!(nothing_refused(&first) && nothing_refused(&rest));
     for plugin in [lab.reader, lab.store] {
         assert_eq!(failures(&lab, plugin), 0);
         assert_eq!(lab.host.broker().run_state(plugin), Some(Run::Enabled));
@@ -292,7 +317,7 @@ fn a_caller_driving_a_provider_into_rate_refusals_gets_nobody_suspended() {
 }
 
 #[test]
-fn an_event_provider_driving_a_consumer_into_rate_refusals_gets_nobody_suspended() {
+fn an_event_provider_driving_a_consumer_past_its_pace_makes_it_wait_and_no_more() {
     let mut w = world(false);
     w.grant(w.reader, w.store, EndpointKind::Event, "store.changed");
     let mut lab = Lab::new(w);
@@ -318,10 +343,12 @@ fn an_event_provider_driving_a_consumer_into_rate_refusals_gets_nobody_suspended
     });
     lab.wake(lab.store, now());
     lab.tick(now());
-    assert!(
-        refused(&lab.seen(READER), Budget::Rate) > 3,
-        "refused in many turns"
-    );
+    let first = lab.seen(READER);
+    assert_eq!(begun(&first), 13);
+    lab.pump(at(1_000));
+    let rest = lab.seen(READER);
+    assert_eq!(begun(&rest), 3);
+    assert!(nothing_refused(&first) && nothing_refused(&rest));
     assert_eq!(failures(&lab, lab.reader), 0);
     assert_eq!(lab.host.broker().run_state(lab.reader), Some(Run::Enabled));
 }

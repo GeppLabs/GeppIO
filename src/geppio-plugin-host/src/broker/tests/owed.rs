@@ -1,7 +1,7 @@
 //! What an instance is owed: at most `OWED_ANSWERS` answers to its own requests, refusals
-//! included. A request that leaves more ends it, a failure. The shipped prelude lets a quarter of
-//! that be unanswered at a time, whoever calls the plugin (`geppio-plugin-engine`'s tests of the
-//! pace), so these tests write the frames of one that goes around it.
+//! included. A request that leaves more ends it, a failure. The shipped prelude lets a few dozen be
+//! unanswered at a time, whoever calls the plugin (`geppio-plugin-engine`'s tests of the pace), so
+//! these tests write the frames of one that goes around it.
 
 use std::collections::VecDeque;
 
@@ -12,7 +12,7 @@ use geppio_plugin_api::{Budget, limits};
 use serde_json::json;
 
 use super::caps::{caller, get, sized};
-use super::lab::{at, keep, line, on_start, read, reply_to, timer, timer_events};
+use super::lab::{MADE_UP_MS, at, keep, line, on_start, read, reply_to, timer, timer_events};
 use super::*;
 use crate::broker::acts::Happened;
 use crate::broker::waiting::{Waiting, cost};
@@ -20,8 +20,8 @@ use crate::broker::{
     ACTS_BYTES, EndCause, FEW_CALLS, ITEM_BYTES, OWED_ANSWERS, PROVIDER_CALLS, QUEUED_BYTES, Run,
 };
 
-/// One request in 17 ms is within the rate, 60 a second.
-const WITHIN_RATE_MS: u64 = 17;
+/// One request in 17 ms is within the pace, 60 a second.
+const WITHIN_PACE_MS: u64 = 17;
 
 /// How the instances of `installation` ended.
 fn ends(broker: &Broker<MemoryDisk>, installation: InstallationId) -> Vec<EndCause> {
@@ -31,8 +31,13 @@ fn ends(broker: &Broker<MemoryDisk>, installation: InstallationId) -> Vec<EndCau
 
 /// `guest` asks `n` times more, taking no answer.
 fn ask(guest: &mut Guest, broker: &mut Broker<MemoryDisk>, n: usize) {
+    ask_at(guest, broker, n, now());
+}
+
+/// The same at `at`.
+fn ask_at(guest: &mut Guest, broker: &mut Broker<MemoryDisk>, n: usize, at: Now) {
     for _ in 0..n {
-        guest.request(broker, MethodCall::StorageKeys);
+        guest.request_at(broker, MethodCall::StorageKeys, at);
     }
 }
 
@@ -41,9 +46,10 @@ fn waiting(guest: &Guest, broker: &Broker<MemoryDisk>) -> usize {
     broker.instances[&guest.id].outbox.answers()
 }
 
-/// The requests answered by the frames that wait for `guest`, in order.
+/// The requests answered by the frames that wait for `guest`, in order, once it made up for what it
+/// asked.
 fn answered(guest: &Guest, broker: &mut Broker<MemoryDisk>) -> Vec<RequestId> {
-    let frames = guest.frames(broker).into_iter();
+    let frames = guest.frames_at(broker, at(MADE_UP_MS)).into_iter();
     frames
         .map(|frame| match frame {
             ToGuest::Reply { id, .. } => id,
@@ -61,26 +67,27 @@ fn an_instance_is_owed_so_many_answers_and_not_one_more() {
     ask(&mut reader, &mut w.broker, OWED_ANSWERS);
     // At the limit it goes on, and catches up.
     assert_eq!(answered(&reader, &mut w.broker).len(), OWED_ANSWERS);
-    ask(&mut reader, &mut w.broker, OWED_ANSWERS);
+    ask_at(&mut reader, &mut w.broker, OWED_ANSWERS, at(MADE_UP_MS));
+    let later = at(2 * MADE_UP_MS);
     for _ in 0..3 {
-        assert!(w.broker.next_frame(reader.id, now()).is_some());
-        ask(&mut reader, &mut w.broker, 1);
+        assert!(w.broker.next_frame(reader.id, later).is_some());
+        ask_at(&mut reader, &mut w.broker, 1, later);
     }
     assert_eq!(ends(&w.broker, w.reader), []);
-    ask(&mut reader, &mut w.broker, 1);
+    ask_at(&mut reader, &mut w.broker, 1, later);
     assert_eq!(ends(&w.broker, w.reader), [EndCause::Owed]);
     assert!(EndCause::Owed.failure());
     assert!(!w.broker.is_live(reader.id));
     assert_eq!(w.broker.queued_bytes(w.reader), 0, "nothing is kept");
 }
 
-/// The reader sends the requests `text` writes, `apart` ms from each other, until as many
-/// answers wait as may, the last one a refusal as `kind` says. One more request ends it.
-fn is_owed(what: &str, apart: u64, text: impl Fn(u64) -> String, kind: fn(&ReplyError) -> bool) {
+/// The reader sends the requests `text` writes until as many answers wait as may, the last one a
+/// refusal as `kind` says. One more request ends it.
+fn is_owed(what: &str, text: impl Fn(u64) -> String, kind: fn(&ReplyError) -> bool) {
     let mut w = world(false);
     let reader = Guest::start(&mut w.broker, w.reader);
     let send = |broker: &mut Broker<MemoryDisk>, n: u64| {
-        let read = broker.dispatch(reader.id, text(n).as_bytes(), at(n * apart));
+        let read = broker.dispatch(reader.id, text(n).as_bytes(), now());
         read.unwrap()
     };
     let most = u64::try_from(OWED_ANSWERS).unwrap();
@@ -108,23 +115,20 @@ fn is_owed(what: &str, apart: u64, text: impl Fn(u64) -> String, kind: fn(&Reply
 fn a_refusal_of_any_kind_is_owed() {
     let request = |n: u64, call: MethodCall| {
         let id = RequestId::new(n).unwrap();
-        ToHost::Request { id, call }.encode()
+        ToHost::Request {
+            id,
+            held: None,
+            call,
+        }
+        .encode()
     };
     is_owed(
-        "past its rate",
-        0,
-        |n| request(n, MethodCall::StorageKeys),
-        |error| matches!(error, ReplyError::BudgetExceeded(Budget::Rate)),
-    );
-    is_owed(
         "without a grant",
-        WITHIN_RATE_MS,
         |n| request(n, get(json!(0))),
         |error| matches!(error, ReplyError::Denied(DenyReason::NoGrant)),
     );
     is_owed(
         "a method the contract does not have",
-        WITHIN_RATE_MS,
         |n| format!(r#"{{"type":"request","id":{n},"method":"storage.nothing","params":{{}}}}"#),
         |error| {
             matches!(
@@ -139,7 +143,6 @@ fn a_refusal_of_any_kind_is_owed() {
     // The first hundred leave more waiting than its share.
     is_owed(
         "with more than its share waiting",
-        WITHIN_RATE_MS,
         |n| match n {
             1 => request(n, keep("big", sized(60_000))),
             2..=100 => request(n, read("big")),
@@ -166,8 +169,7 @@ fn the_answer_to_a_cancelled_request_is_not_owed() {
         [(); 5].map(|()| reader.request(&mut w.broker, MethodCall::StorageKeys));
     cancel(&reader, &mut w.broker, third);
     // One it took is no longer there to take back.
-    let taken = w.broker.next_frame(reader.id, now()).unwrap();
-    let taken = ToGuest::decode(&taken).unwrap();
+    let taken = reader.next(&mut w.broker, at(MADE_UP_MS)).unwrap();
     assert!(matches!(taken, ToGuest::Reply { id, .. } if id == first));
     cancel(&reader, &mut w.broker, first);
     assert_eq!(answered(&reader, &mut w.broker), [second, fourth, fifth]);
@@ -234,13 +236,16 @@ fn an_instance_owed_too_much_ends_alone() {
 
     first.request(&mut w.broker, get(json!(0)));
     assert_eq!(answered(&first, &mut w.broker), [], "the call is accepted");
-    let mut again = Guest::start(&mut w.broker, w.store);
-    again.request(&mut w.broker, read("note"));
-    let frames = again.frames(&mut w.broker);
+    // A new instance begins once the requests of the last one are made up for.
+    let run = w.broker.instance_of(w.store).unwrap();
+    assert_eq!(w.broker.next_frame(run, now()), None);
+    let mut again = Guest::start_at(&mut w.broker, w.store, at(MADE_UP_MS));
+    again.request_at(&mut w.broker, read("note"), at(MADE_UP_MS));
+    let frames = again.frames_at(&mut w.broker, at(MADE_UP_MS));
     assert!(matches!(frames.first(), Some(ToGuest::Call(_))));
     assert_eq!(reply_to(&frames, 1), Some(Ok(json!("kept"))));
-    w.broker.tick(at(1_000));
-    let frames = again.frames(&mut w.broker);
+    w.broker.tick(at(MADE_UP_MS));
+    let frames = again.frames_at(&mut w.broker, at(MADE_UP_MS));
     assert_eq!(timer_events(&frames, "tick"), 1);
 }
 
@@ -267,7 +272,7 @@ fn no_more_cancels_wait_than_the_calls_a_provider_may_have() {
     }
     let mut most = 0;
     for round in 1..=8 * PROVIDER_CALLS {
-        let at = at(WITHIN_RATE_MS * u64::try_from(round).unwrap());
+        let at = at(WITHIN_PACE_MS * u64::try_from(round).unwrap());
         let frame = w.broker.next_frame(store.id, at).unwrap();
         if let ToGuest::Call(call) = ToGuest::decode(&frame).unwrap() {
             let (who, id) = open.pop_front().unwrap();
@@ -373,8 +378,8 @@ fn what_can_wait_at_most_adds_up() {
 }
 
 /// A script that asks a thousand times for each answer it takes, through the host's pump: the
-/// instance ends in its second turn. Three such ends suspend its plugin, and another plugin still
-/// has its turns.
+/// instance ends in its second turn, which comes once it made up for the first. Three such ends
+/// suspend its plugin, and another plugin still has its turns.
 #[test]
 fn a_plugin_that_never_stops_asking_is_suspended() {
     let mut lab = lab::Lab::new(world(false));
@@ -395,8 +400,11 @@ fn a_plugin_that_never_stops_asking_is_suspended() {
     });
     lab.script(STORE, lab::echo);
     for n in 1..=3 {
-        lab.wake(lab.reader, now());
-        assert_eq!(lab.seen(READER).len(), 2);
+        let turn = u64::try_from(2 * n).unwrap();
+        lab.wake(lab.reader, at((turn - 2) * MADE_UP_MS));
+        assert_eq!(lab.seen(READER).len(), 1);
+        lab.pump(at((turn - 1) * MADE_UP_MS));
+        assert_eq!(lab.seen(READER).len(), 1);
         let broker = lab.host.broker();
         assert_eq!(ends(broker, lab.reader), vec![EndCause::Owed; n]);
         assert_eq!(broker.instance_of(lab.reader), None);
@@ -408,7 +416,7 @@ fn a_plugin_that_never_stops_asking_is_suspended() {
         .get(lab.reader)
         .map(|plugin| plugin.run);
     assert_eq!(run, Some(Run::Suspended));
-    let store = lab.wake(lab.store, now());
+    let store = lab.wake(lab.store, at(6 * MADE_UP_MS));
     assert_eq!(lab.host.broker().instance_of(lab.store), Some(store));
     assert!(!lab.seen(STORE).is_empty(), "it had its turn");
 }

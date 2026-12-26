@@ -1,258 +1,79 @@
 //! The answers a plugin gives to its calls, with the test as the host ([`Desk`]).
 //!
-//! When they go out: while a call is not answered, the host joins its caller to whatever the
-//! plugin sends, and no longer once it is. So an answer waits (`pacer` in the module's
-//! `prelude.js`) until no request waits that the plugin made since the call came and before its
-//! handler ended, wherever it made it.
+//! When they go out: as the handler ends, whatever the plugin still has to ask. What it asked for
+//! the caller and could not send yet names the delivery it was made in (`pacer` in the module's
+//! `prelude.js`), so the host knows whose it is without the answer waiting for it.
 //!
-//! And what they cost: a provider writes as many answers as others may ask for at once within the
-//! time of one event, so what looks at all they hold is native.
+//! And what they cost: a provider writes as many answers as others may ask for at once, all of them
+//! in one delivery when they waited for the same. What looks at all they hold is native, and when
+//! they are very large the delivery takes several turns, each within the time of an event.
 
+use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_host::broker::PROVIDER_CALLS;
+use geppio_plugin_host::runtime::Breach;
+use geppio_plugin_host::{Turn, TurnEnd};
 
-use super::desk::{Desk, LEFT, NOTHING, UNANSWERED, timer};
+use super::desk::{ASKED, Desk, NOTHING, open_the_gate, timer};
 
-/// A plugin with as many requests unanswered as go out at once: whatever begins after it sends one
-/// request, and what it asks besides waits. `code` goes on from there: `get` reads a key, `serve`
-/// gives the handler of `x.get`.
+/// A plugin with as many requests unanswered as there may be and more that wait, which its start
+/// made. `code` goes on from there: `get` reads a key, `serve` gives the handler of `x.get`.
 fn busy(code: &str) -> Desk {
     let desk = Desk::new(&format!(
         "const get = (key) => geppio.storage.get(key);\n\
          const serve = (handler) =>\n\
            geppio.endpoints.handle({{ kind: 'service', name: 'x.get', version: 1 }}, handler);\n\
-         geppio.timer.on('more', () => {{ get('more'); }});\n\
-         for (let i = 0; i < 256; i++) get('start');\n\
-         {code}"
+         for (let i = 0; i < {}; i++) get('start');\n\
+         {code}",
+        ASKED + 10
     ));
-    assert_eq!(desk.open.len(), UNANSWERED);
+    assert_eq!(desk.open.len(), ASKED);
     desk
 }
 
-/// The same with so many unanswered that what a handler leaves as it ends waits as well.
-fn crowded(code: &str) -> Desk {
-    let mut desk = busy(code);
-    while desk.open.len() < LEFT {
-        assert_eq!(desk.deliver(&timer("more")), ["more"]);
-    }
-    desk
-}
-
-/// What a handler leaves waiting as it ends goes out there and then, and its caller has the answer
-/// at once, however busy the plugin is. When that is too much, none of it goes before its turn:
-/// the caller would wait all the same.
+/// Its caller has the answer in the delivery in which the handler ends; what the handler asked for
+/// follows by turns, each with the number of the delivery of its call.
 #[test]
-fn what_a_handler_leaves_goes_out_with_its_answer() {
-    let one_too_many = LEFT - UNANSWERED - 1;
-    let the_rest = one_too_many - 2;
-    let mut desk = busy(&format!(
-        "const asks = [2, {one_too_many}, {the_rest}];
-         serve(() => {{ for (let i = asks.shift(); i > 0; i--) get('k' + i); }});"
-    ));
-    assert_eq!(desk.call(), ["k2", "k1", "reply 1: null"]);
-    assert_eq!(desk.call(), [format!("k{one_too_many}")]);
-    let third = desk.call();
-    assert_eq!(third.len(), the_rest + 1);
-    assert_eq!(third.last().map(String::as_str), Some("reply 3: null"));
-    assert_eq!(desk.open.len(), LEFT);
+fn an_answer_waits_for_nothing_the_plugin_asked() {
+    let mut desk = busy("serve(() => { get('a'); get('b'); return 'done'; });");
+    assert_eq!(desk.call(), ["held 2", r#"reply 1: "done""#]);
+    assert_eq!(desk.call(), ["held 3", r#"reply 2: "done""#]);
     let rest = desk.settle();
-    assert_eq!(rest.len(), one_too_many);
-    assert_eq!(rest.last().map(String::as_str), Some("reply 2: null"));
-}
-
-/// It goes in the delivery in which the last of them goes, after it. A call that came while they
-/// waited, and asked nothing, is answered at once.
-#[test]
-fn a_call_is_answered_once_what_was_asked_for_it_went_out() {
-    let mut desk = crowded(
-        "let asks = ['a', 'b', 'c'];
-         serve(() => { for (const key of asks) get(key); asks = []; return 'done'; });",
+    let of_the_calls: Vec<&str> = rest
+        .iter()
+        .map(String::as_str)
+        .filter(|said| !said.ends_with("(1)") && *said != "freed 1")
+        .collect();
+    assert_eq!(
+        of_the_calls,
+        ["a (2)", "a (3)", "b (2)", "freed 2", "b (3)", "freed 3"]
     );
-    assert_eq!(desk.call(), ["a"]);
-    let first = desk.last;
-    assert_eq!(desk.call(), [r#"reply 2: "done""#]);
-    assert_eq!(desk.answer(first), ["b"]);
-    assert_eq!(desk.answer_last(), ["c", r#"reply 1: "done""#]);
 }
 
-/// A handler that waited for something the plugin asked for elsewhere goes on in the delivery of
-/// that answer, and what it asks there waits in that thing's line.
+/// So does an error, and so does what is told of a value too large to send. What a value asks for
+/// as it is written is of its call as well.
 #[test]
-fn what_a_handler_asks_in_another_things_delivery_holds_its_answer() {
-    let mut desk = crowded(
-        "let settings;
-         geppio.timer.on('ask', () => { settings = get('settings'); });
-         serve(async () => { await settings; get('a'); get('b'); });",
-    );
-    assert_eq!(desk.deliver(&timer("ask")), ["settings"]);
-    let settings = desk.last;
-    assert_eq!(desk.call(), NOTHING);
-    assert_eq!(desk.call(), NOTHING);
-    assert_eq!(desk.answer(settings), ["a"]);
-    assert_eq!(desk.answer_last(), ["b"]);
-    assert_eq!(desk.answer_last(), ["a"]);
-    assert_eq!(desk.answer_last(), ["b", "reply 1: null", "reply 2: null"]);
-}
-
-/// It holds the answer wherever the handler ends: here in the delivery of what the handler asked
-/// for itself, while the last of what it asked for waits in the line of the other thing.
-#[test]
-fn what_waits_in_another_things_line_holds_the_answer_too() {
-    let mut desk = crowded(
-        "let settings;
-         geppio.timer.on('ask', () => { settings = get('settings'); });
-         serve(async () => {
-           const own = get('own');
-           await settings;
-           get('a');
-           get('b');
-           await own;
-         });",
-    );
-    assert_eq!(desk.deliver(&timer("ask")), ["settings"]);
-    let settings = desk.last;
-    assert_eq!(desk.call(), ["own"]);
-    let own = desk.last;
-    assert_eq!(desk.answer(settings), ["a"]);
-    let a = desk.last;
-    assert_eq!(desk.answer(own), NOTHING);
-    assert_eq!(desk.answer(a), ["b", "reply 1: null"]);
-}
-
-/// So does one that a `cancel` in another thing's delivery wakes.
-#[test]
-fn what_a_handler_asks_once_a_cancel_wakes_it_holds_its_answer() {
-    let mut desk = crowded(
-        "let settings;
-         geppio.timer.on('ask', () => { settings = get('settings'); });
-         geppio.timer.on('drop', () => { get('own'); geppio.cancel(settings); });
-         serve(async () => { try { await settings; } catch {} get('a'); get('b'); });",
-    );
-    assert_eq!(desk.deliver(&timer("ask")), ["settings"]);
-    let cancel = format!("cancel {}", desk.last);
-    assert_eq!(desk.call(), NOTHING);
-    assert_eq!(desk.deliver(&timer("drop")), ["own", cancel.as_str()]);
-    assert_eq!(desk.answer_last(), ["a"]);
-    assert_eq!(desk.answer_last(), ["b", "reply 1: null"]);
-}
-
-/// What the plugin asked for before the call came is not for it: a job with much to ask holds no
-/// caller's answer, however its requests and the handler's go out meanwhile.
-#[test]
-fn what_was_asked_before_a_call_came_does_not_hold_its_answer() {
-    let mut desk = crowded(
-        "geppio.timer.on('job', () => { for (let i = 1; i <= 4; i++) get('job ' + i); });
-         let calls = 0;
-         serve(async () => {
-           if (++calls === 2) return 'at once';
-           await get('a');
-           get('b');
-           get('c');
-         });",
-    );
-    assert_eq!(desk.deliver(&timer("job")), ["job 1"]);
-    let job = desk.last;
-    assert_eq!(desk.call(), ["a"]);
-    let handler = desk.last;
-    assert_eq!(desk.call(), [r#"reply 2: "at once""#]);
-    // One of the job's goes out while the handler works, and one after it ended.
-    assert_eq!(desk.answer(job), ["job 2"]);
-    let job = desk.last;
-    assert_eq!(desk.answer(handler), ["b"]);
-    let handler = desk.last;
-    assert_eq!(desk.answer(job), ["job 3"]);
-    assert_eq!(desk.answer(handler), ["c", "reply 1: null"]);
-}
-
-/// Nor is what it asks for after the handler ended: that neither holds the answer nor, as it goes
-/// out, lets it go.
-#[test]
-fn what_is_asked_after_a_handler_ended_does_not_hold_its_answer() {
-    let mut desk = crowded(
-        "geppio.timer.on('job', () => { get('job'); });
-         serve(() => { get('a').then(() => get('late')); get('b'); get('c'); });",
-    );
-    assert_eq!(desk.call(), ["a"]);
-    let first = desk.last;
-    assert_eq!(desk.deliver(&timer("job")), ["job"]);
-    assert_eq!(desk.answer(first), ["b"]);
-    assert_eq!(desk.answer_last(), ["c", "reply 1: null"]);
-    assert_eq!(desk.answer_last(), ["late"]);
-}
-
-/// One that waits and is given up, or that turns out too large, never goes out.
-#[test]
-fn a_request_that_never_goes_out_holds_no_answer() {
-    let mut desk = crowded(
-        "let last;
-         let large = false;
-         geppio.timer.on('drop', () => { geppio.cancel(last); });
-         serve(() => {
-           get('a');
-           last = large ? geppio.storage.set('large', 'x'.repeat(300000)) : get('b');
-           last.catch(() => {});
-           large = true;
-         });",
-    );
-    assert_eq!(desk.call(), ["a"]);
-    assert_eq!(desk.deliver(&timer("drop")), ["reply 1: null"]);
-    assert_eq!(desk.call(), ["a"]);
-    assert_eq!(desk.answer_last(), ["reply 2: null"]);
-}
-
-/// The answer is written as the handler ends, though it goes out later: what the plugin does to
-/// its value afterwards changes nothing. An error waits as a value does, and so does what is told
-/// of a value too large to send; and what a value asks for as it is written is waited for too.
-#[test]
-fn an_answer_that_waits_is_the_one_its_handler_gave() {
-    let mut desk = crowded(
-        "const value = { n: 1 };
-         geppio.timer.on('later', () => { value.n = 2; });
-         const give = [
-           () => value,
+fn whatever_a_handler_gives_is_its_answer_at_once() {
+    let mut desk = busy(
+        "const give = [
+           () => ({ n: 1 }),
            () => { throw new Error('no'); },
            () => 'x'.repeat(300000),
            () => ({ toJSON() { get('of the value'); return 'written'; } }),
          ];
-         serve(() => { get('a'); get('b'); return give.shift()(); });",
+         serve(() => give.shift()());",
     );
-    for (call, answer) in [r#"{"n":1}"#, "failed, Error: no", "too large"]
-        .into_iter()
-        .enumerate()
-    {
-        assert_eq!(desk.call(), ["a"]);
-        let first = desk.last;
-        assert_eq!(desk.deliver(&timer("later")), NOTHING);
-        let answer = format!("reply {}: {answer}", call + 1);
-        assert_eq!(desk.answer(first), ["b", answer.as_str()]);
-    }
-    assert_eq!(desk.call(), ["a"]);
-    assert_eq!(desk.answer_last(), ["b"]);
-    assert_eq!(
-        desk.answer_last(),
-        ["of the value", r#"reply 4: "written""#]
-    );
+    assert_eq!(desk.call(), [r#"reply 1: {"n":1}"#]);
+    assert_eq!(desk.call(), ["reply 2: failed, Error: no"]);
+    assert_eq!(desk.call(), ["reply 3: too large"]);
+    assert_eq!(desk.call(), ["held 2", r#"reply 4: "written""#]);
+    assert!(desk.settle().contains(&"of the value (2)".to_owned()));
 }
 
-/// An answer that waits is its text and no more: the input of its call, which may be as large, is
-/// let go once the handler ended.
+/// As many calls as a provider may have, each with requests that wait and some that are given up:
+/// every one is answered in its own delivery, and all that was not given up goes out.
 #[test]
-fn an_answer_that_waits_keeps_nothing_of_its_call() {
-    let mut desk = crowded(
-        "let input;
-         geppio.timer.on('look', () => geppio.log.info(typeof input.deref()));
-         serve((given) => { input = new WeakRef(given); get('a'); get('b'); });",
-    );
-    assert_eq!(desk.call_with(r#"{"a":[]}"#), ["a"]);
-    let first = desk.last;
-    assert_eq!(desk.deliver(&timer("look")), ["log undefined"]);
-    assert_eq!(desk.answer(first), ["b", "reply 1: null"]);
-}
-
-/// As many calls as a provider may have, each with requests of its own that wait and some that
-/// are given up meanwhile: every one is answered, once, and nothing is left to wait for.
-#[test]
-fn every_call_is_answered_once_however_its_requests_leave() {
-    let mut desk = crowded(
+fn every_call_is_answered_once_however_much_waits() {
+    let mut desk = busy(
         "let calls = 0;
          serve(() => {
            const turn = calls++;
@@ -263,23 +84,15 @@ fn every_call_is_answered_once_however_its_requests_leave() {
            }
          });",
     );
-    let mut said = Vec::new();
-    for _ in 0..PROVIDER_CALLS {
-        said.extend(desk.call());
+    for call in 1..=PROVIDER_CALLS {
+        let said = desk.call();
+        let answers: Vec<&String> = said.iter().filter(|s| s.starts_with("reply")).collect();
+        assert_eq!(answers, [&format!("reply {call}: null")]);
     }
-    said.extend(desk.settle());
-    let mut answers: Vec<String> = said
-        .into_iter()
-        .filter(|said| said.starts_with("reply"))
-        .collect();
-    let mut wanted: Vec<String> = (1..=PROVIDER_CALLS)
-        .map(|call| format!("reply {call}: null"))
-        .collect();
-    answers.sort();
-    wanted.sort();
-    assert_eq!(answers, wanted);
-    let last = format!("reply {}: null", PROVIDER_CALLS + 1);
-    assert_eq!(desk.call().last(), Some(&last), "none waits any more");
+    let rest = desk.settle();
+    let sent = rest.iter().filter(|said| said.starts_with("k (")).count();
+    assert_eq!(sent, 4 * PROVIDER_CALLS);
+    assert!(!rest.iter().any(|said| said.starts_with("reply")));
 }
 
 /// A plugin whose handlers of `x.get` all wait for one gate. Its timer `answer` opens it for them
@@ -308,8 +121,90 @@ fn call_it(desk: &mut Desk) {
     }
 }
 
+/// A plugin whose handlers of `x.get` all wait for its timer `open`, to answer a list of nearly the
+/// most that a value for another plugin may weigh. `then` is what the timer goes on with, once the
+/// jobs that write them all have come.
+fn laden(then: &str) -> Desk {
+    let mut desk = Desk::new(&format!(
+        "let open;
+         const gate = new Promise((resolve) => {{ open = resolve; }});
+         geppio.endpoints.handle({{ kind: 'service', name: 'x.get', version: 1 }},
+           () => gate.then(() => Array(4500).fill([])));
+         geppio.timer.on('open', async () => {{
+           open();
+           for (let i = 0; i < 20; i++) await null;
+           {then}
+         }});"
+    ));
+    call_it(&mut desk);
+    desk
+}
+
+/// The answers of a delivery that weigh more than one turn writes: the turn ends between two of
+/// them, and the host goes on with the delivery until each went out, once and in order. What the
+/// plugin asks for in a later turn is still of that delivery, so it says no number.
+#[test]
+fn the_heaviest_answers_go_out_over_several_turns() {
+    let mut desk = laden("geppio.storage.get('after');");
+    let turns = desk.turns(&open_the_gate());
+    let said: Vec<Vec<String>> = turns.iter().map(|turn| desk.read(turn)).collect();
+    // Seventeen weigh more than a turn writes, sixteen do not.
+    let sizes: Vec<usize> = said.iter().map(Vec::len).collect();
+    assert_eq!(sizes, [17, 17, 17, PROVIDER_CALLS - 3 * 17 + 1]);
+    let mut said = said.iter().flatten();
+    for id in 1..=PROVIDER_CALLS {
+        let answer = format!("reply {id}: [[],[],");
+        assert!(said.next().is_some_and(|one| one.starts_with(&answer)));
+    }
+    assert_eq!(said.collect::<Vec<_>>(), ["after"]);
+    // The next delivery is like any.
+    assert_eq!(desk.answer_last(), NOTHING);
+}
+
+/// Each of those turns has the time of an event, and no more: code that does not end in the last of
+/// them is ended there, and what the turns before it sent went out.
+#[test]
+fn a_turn_that_goes_on_has_the_time_of_an_event() {
+    let mut desk = laden("for (;;);");
+    let turns = desk.turns(&open_the_gate());
+    let ends: Vec<TurnEnd> = turns.iter().map(Turn::end).collect();
+    let [first @ .., last] = ends.as_slice() else {
+        panic!("no turn");
+    };
+    assert_eq!(first.len(), 3);
+    assert_eq!(*last, TurnEnd::Breach(Breach::Time));
+    let spent = DEFAULTS.event_ms() * 1_000;
+    for end in first {
+        assert!(matches!(end, TurnEnd::More { used_us } if *used_us < spent));
+    }
+    assert!(desk.plugin.instance.memory_bytes().is_none(), "disposed");
+}
+
+/// What a plugin sends that is no answer goes out at its own pace, and does not end a turn however
+/// much it weighs; nor do small answers, however many.
+#[test]
+fn only_much_to_answer_takes_more_turns_than_one() {
+    let mut desk = Desk::new(
+        "let open;
+         const gate = new Promise((resolve) => { open = resolve; });
+         geppio.endpoints.handle({ kind: 'service', name: 'x.get', version: 1 }, () => gate);
+         const heavy = Array(4500).fill([]);
+         geppio.timer.on('tell', async () => {
+           for (let i = 0; i < 40; i++) {
+             geppio.endpoints.emit({ name: 'x.news', version: 1 }, heavy);
+             await null;
+           }
+           open('done');
+         });",
+    );
+    call_it(&mut desk);
+    let said = desk.deliver(&timer("tell"));
+    let answers = said.iter().filter(|one| one.ends_with(r#": "done""#));
+    assert_eq!(answers.count(), PROVIDER_CALLS);
+}
+
 /// What an answer holds is looked at member by member and character by character, and all that
-/// callers ask for at once within the time of one delivery. The looks are native, so answers
+/// callers ask for at once within one delivery. The looks are native, so answers
 /// take a few times as long as writing their texts alone; made by the prelude's own code, the
 /// looks would take many times as long as that.
 #[test]

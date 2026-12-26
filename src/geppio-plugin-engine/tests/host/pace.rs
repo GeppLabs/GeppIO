@@ -1,7 +1,10 @@
 //! The pace the prelude gives a plugin's requests, behind the real broker. However many handlers
-//! wait for one answer, and whatever each asks for once it came, the plugin goes on; a request
-//! that had to wait is judged as what it was made for, not as what the plugin does meanwhile; and
-//! a caller that gives up and calls again uses up its own places, never another's.
+//! wait for one answer, and whatever each asks for once it came, the plugin goes on, and nothing it
+//! asked for is refused for coming too soon; a request that had to wait is judged as what it was
+//! made for, not as what the plugin does meanwhile; and a caller that gives up and calls again uses
+//! up its own places, never another's.
+
+use geppio_plugin_host::broker::START_MS;
 
 use super::*;
 
@@ -21,30 +24,33 @@ pub(super) fn consumed(provider: &str, kind: &str, name: &str) -> String {
     )
 }
 
-/// Pumps until nothing waits, two seconds passing between the pumps, so what a plugin sends over
-/// many turns keeps to its rate and to its time share, once the first pump is over. No tick: no
+/// Pumps until two pumps in a row find nothing to run, two seconds passing between any two: a
+/// plugin that asked past its pace may have nothing now and go on by the next one. No tick: no
 /// timer fires and no call times out meanwhile.
 #[expect(clippy::panic, reason = "a test helper fails the test it runs")]
 pub(super) fn unhurried(lab: &mut Lab) {
+    let mut quiet = false;
     for _ in 0..1_000 {
-        if lab.host.pump(PUMP_MS) == Pumped::Done {
+        let runs = lab.seen.runs.get();
+        let done = lab.host.pump(PUMP_MS) == Pumped::Done;
+        let still = done && lab.seen.runs.get() == runs;
+        if still && quiet {
             return;
         }
+        quiet = still;
         lab.clock.pass(2_000, 0);
     }
     panic!("the pumps never ran out of work");
 }
 
 /// Its handlers wait for the answer its timer asks for; then each reads `READS` times and waits
-/// for all of them. With the last it logs how many handlers ended, how many reads were done and
-/// how many its rate refused.
+/// for all of them. With the last it logs how many handlers ended and how many reads were done.
 const BUSY: &str = r#"
 let open;
 const gate = new Promise((resolve) => { open = resolve; });
 let begun = 0;
 let ended = 0;
 let done = 0;
-let refused = 0;
 async function work() {
   begun++;
   await gate;
@@ -52,11 +58,8 @@ async function work() {
   for (let i = 0; i < READS; i++) reads.push(geppio.storage.get("k"));
   for (const read of await Promise.allSettled(reads)) {
     if (read.status === "fulfilled") done++;
-    else if (read.reason.budget === "rate") refused++;
   }
-  if (++ended === begun) {
-    geppio.log.info(`${ended} handlers: ${done} read, ${refused} refused by the rate`);
-  }
+  if (++ended === begun) geppio.log.info(`${ended} handlers: ${done} read`);
 }
 const feed = { publisher: "local", id: "acme.feed" };
 geppio.endpoints.handle({ kind: "service", name: "work", version: 1 }, work);
@@ -136,25 +139,23 @@ fn joined<const CALLERS: usize>(
 }
 
 /// An ordinary plugin: eleven handlers wait for one thing they share, and each then wants a
-/// hundred values. Together they ask for more than a turn may hold. The pace keeps it alive and
-/// loses no answer; the rate still refuses what passes it. Of the first pump's requests (256 at
-/// once, then one for each of its other 62 turns) it lets 119 through, as no time passes; those of
-/// each later pump keep to it.
+/// hundred values. Together they ask for more than a turn may hold, and far more than the plugin
+/// has at once: it takes longer, and has them all.
 #[test]
 fn handlers_that_wait_for_one_answer_are_no_flood() {
     let (busy, answered, ends) = joined([5, 6], 0, 100);
-    assert_eq!(busy, ["11 handlers: 901 read, 199 refused by the rate"]);
+    assert_eq!(busy, ["11 handlers: 1100 read"]);
     assert_eq!(answered, ["5 answered", "6 answered"]);
     assert_eq!(ends, []);
 }
 
 /// The calls a provider may have, the last of them from callers with few, and handlers of events
-/// beside them. (That no plugin is owed too
-/// much by what others bring it is a sum: `the_numbers_of_the_pace_fit_what_the_host_takes`.)
+/// beside them. (That no plugin is owed too much by what others bring it is a sum:
+/// `the_numbers_of_the_pace_fit_what_the_host_takes`.)
 #[test]
 fn eighty_two_handlers_that_wait_for_one_answer_are_no_flood_either() {
     let (busy, answered, ends) = joined([24, 24, 4, 4, 4, 4], 18, 100);
-    assert_eq!(busy, ["82 handlers: 8001 read, 199 refused by the rate"]);
+    assert_eq!(busy, ["82 handlers: 8200 read"]);
     let [many, few] = ["24 answered", "4 answered"];
     assert_eq!(answered, [many, many, few, few, few, few]);
     assert_eq!(ends, []);
@@ -191,13 +192,14 @@ geppio.timer.on("poke", async () => {
 await geppio.timer.set("poke", { afterMs: AFTER });
 "#;
 
-/// What of the busy plugin's questions to the vault went out in the turn that answered the poke
-/// (`0`), in an earlier one (`-1`) or in a later one (`1`), once for each, and what it logged,
-/// sorted. The poke comes `pumps` pumps after the job began, a second passing after each.
+/// The busy plugin's questions to the vault, in the order they went out: whether in the turn that
+/// answered the poke (`0`), in an earlier one (`-1`) or in a later one (`1`), and the number of the
+/// delivery it says each was made in, if any. Then what it logged, sorted. The poke comes `pumps`
+/// pumps after the job began, a second passing after each.
 ///
 /// The poker holds no grant for the vault's protected endpoint and the busy plugin does: what its
 /// handler asks for the poker is refused, what its own job asks is not.
-fn poked_during(job: &str, pumps: u32) -> (Vec<i64>, Vec<String>) {
+fn poked_during(job: &str, pumps: u32) -> (Vec<(i64, Option<u64>)>, Vec<String>) {
     let code = ASKING.replace("JOB", job);
     let poker = POKER.replace("AFTER", &(1_000 * (pumps + 1)).to_string());
     on_host_thread(move || {
@@ -219,85 +221,147 @@ fn poked_during(job: &str, pumps: u32) -> (Vec<i64>, Vec<String>) {
         lab.clock.pass(1_000, 0);
         lab.host.tick();
         for _ in 0..pumps {
-            assert_eq!(lab.host.pump(PUMP_MS), Pumped::More, "the job is at work");
+            lab.host.pump(PUMP_MS);
             lab.clock.pass(1_000, 0);
             lab.host.tick();
         }
         unhurried(&mut lab);
         assert_eq!(lab.lines(poker), ["poked"]);
         assert_eq!(lab.ends(busy), []);
-        let turns = |text: &str| -> Vec<i64> {
+        let turns = |text: &str| -> Vec<(i64, Option<u64>)> {
             let frames = lab.seen.frames_of("acme.busy").into_iter();
             let with = frames.filter(|frame| frame.text().contains(text));
-            with.map(|frame| i64::try_from(frame.turn).expect("a small number"))
-                .collect()
+            with.map(|frame| {
+                let turn = i64::try_from(frame.turn).expect("a small number");
+                let made_in = frame.text().split_once(r#""held":"#).map(|(_, after)| {
+                    let (number, _) = after.split_once(',').expect("another member");
+                    number.parse().expect("a number")
+                });
+                (turn, made_in)
+            })
+            .collect()
         };
-        let [answered] = turns(r#""result":"poked""#)[..] else {
+        let [(answered, None)] = turns(r#""result":"poked""#)[..] else {
             return (Vec::new(), lab.lines(busy));
         };
         let questions = turns("vault.read").into_iter();
-        let sent = questions.map(|turn| (turn - answered).signum());
+        let sent = questions.map(|(turn, made_in)| ((turn - answered).signum(), made_in));
         let mut said = lab.lines(busy);
         said.sort();
         (sent.collect(), said)
     })
 }
 
-const OUTCOMES: [&str; 2] = ["handler: denied chain", "job: the treasure"];
-
-/// With as many requests of the job unanswered as may be, both questions wait. Each goes out as
-/// what it was made for: the handler's under the chain of the poker's call, with the answer, which
-/// waits for it; the job's under none, after all that the job asked for before it. (The poke comes
-/// in the job's second pump: in the first, the job alone uses up the rate.)
+/// With as many requests of the job unanswered as may be, both questions wait. The poker has its
+/// answer all the same, and each question goes out afterwards as what it was made for: the
+/// handler's first, by turns, under the chain of the poker's call, which was answered long before;
+/// then the job's, under none.
 #[test]
 fn a_request_that_waited_for_the_pace_is_judged_as_what_it_was_made_for() {
     let job = r#"for (let i = 0; i < 600; i++) quietly(geppio.storage.get("k"));"#;
     let (sent, said) = poked_during(job, 1);
     assert_eq!(
         sent,
-        [0, 1],
-        "the handler's, with the answer, then the job's"
+        [(1, Some(2)), (1, Some(1))],
+        "the handler's, then the job's, both after the answer"
     );
-    assert_eq!(said, OUTCOMES);
+    assert_eq!(said, ["handler: denied chain", "job: the treasure"]);
 }
 
-/// The same with the job's question held by the size of what went before it: the call the plugin
-/// takes next does not let it go, and it is not refused for a plugin it has nothing to do with.
+/// The job's question, which the size of what went before it held back, goes out in the very
+/// delivery of the poker's call. It names its own delivery, and that takes nobody out of its chain:
+/// as it comes the poker has no answer yet, so it is refused as the handler's own beside it is.
 /// (Each character of those values takes six as JSON: large requests, and little to compute.)
 #[test]
-fn a_request_that_waited_does_not_go_out_as_another_plugins() {
+fn a_request_that_goes_out_before_a_caller_is_answered_carries_that_caller() {
     let job =
         r#"for (let i = 0; i < 5; i++) quietly(geppio.storage.set("k", "\u0001".repeat(41000)));"#;
     let (sent, said) = poked_during(job, 0);
-    assert_eq!(sent, [0, 1], "the job's waited while the call was handled");
-    assert_eq!(said, OUTCOMES);
+    assert_eq!(
+        sent,
+        [(0, Some(1)), (0, None)],
+        "the job's, then the handler's"
+    );
+    assert_eq!(said, ["handler: denied chain", "job: denied chain"]);
 }
 
-/// More than a turn may hold, asked for in one: it all goes out, over several, and settles in the
-/// order it was asked for. What passes the rate is refused all the same: at once a plugin has 120.
+/// More than a turn may hold, asked for in one: it all goes out, over many, and settles in the
+/// order it was asked for, however far past the pace.
 #[test]
-fn a_thousand_reads_at_once_settle_in_order_done_or_refused() {
+fn a_thousand_reads_at_once_all_settle_in_order() {
     let (lines, ends) = on_host_thread(|| {
         let mut lab = Lab::new();
         let reader = lab.install_code(
             "acme.reader",
             r#"const settled = [];
-            const how = {};
             for (let i = 0; i < 1000; i++) {
-              const note = (what) => {
+              geppio.storage.get("k").then(() => {
                 settled.push(i);
-                how[what] = (how[what] ?? 0) + 1;
-                if (i < 999) return;
-                geppio.log.info(`in order: ${settled.every((n, at) => n === at)}`);
-                geppio.log.info(JSON.stringify(how));
-              };
-              geppio.storage.get("k").then(() => note("read"), (error) => note(error.budget));
+                if (i === 999) {
+                  geppio.log.info(`in order: ${settled.every((n, at) => n === at)}`);
+                }
+              });
             }"#,
         );
         lab.start_up();
+        assert!(lab.lines(reader).is_empty(), "it waits for its pace");
+        unhurried(&mut lab);
         (lab.lines(reader), lab.ends(reader))
     });
-    assert_eq!(lines, ["in order: true", r#"{"read":120,"rate":880}"#]);
+    assert_eq!(lines, ["in order: true"]);
+    assert_eq!(ends, []);
+}
+
+/// A module may ask for all it needs before it has started: what comes past its pace makes the start
+/// longer than one may take, and the host, which owes the plugin its answers meanwhile, does not end
+/// it for that.
+#[test]
+fn a_module_that_awaits_hundreds_of_requests_starts_later_and_starts() {
+    let (ms, ends) = on_host_thread(|| {
+        let mut lab = Lab::new();
+        let slow = lab.install_code(
+            "acme.slow",
+            r#"for (let i = 0; i < 600; i++) await geppio.storage.get("k");
+            geppio.log.info("it started");"#,
+        );
+        lab.start_up();
+        let mut ms = 0;
+        let started = |lab: &Lab| lab.lines(slow).iter().any(|line| line == "it started");
+        while !started(&lab) && ms < 20_000 {
+            lab.later(100);
+            ms += 100;
+        }
+        (ms, lab.ends(slow))
+    });
+    assert_eq!(ends, []);
+    assert!(ms > START_MS, "{ms}");
+    // 120 at once, and 60 a second for the others.
+    assert!((7_900..=8_100).contains(&ms), "{ms}");
+}
+
+/// As many calls as a plugin may have go out at once, and one more for each answer: none is refused
+/// for how many there are.
+#[test]
+fn calls_past_the_most_there_may_be_wait_for_an_answer() {
+    const EAGER: &str = r#"
+const sink = { publisher: "local", id: "acme.sink" };
+const calls = [];
+for (let i = 0; i < 40; i++) {
+  calls.push(geppio.endpoints.call(
+    { provider: sink, kind: "service", name: "take", version: 1 }, i));
+}
+Promise.all(calls).then((all) => geppio.log.info(`${all.at(0)}, ${all.at(-1)}`));
+"#;
+    let (lines, ends) = on_host_thread(|| {
+        let mut lab = Lab::new();
+        let sink = lab.install_sharing("acme.sink", &exposed("service", "take"), "", SINK);
+        let take = consumed("acme.sink", "service", "take");
+        let eager = lab.install_sharing("acme.eager", "", &take, EAGER);
+        lab.give_edge(eager, sink, EndpointKind::Service, "take");
+        lab.start_up();
+        (lab.lines(eager), lab.ends(eager))
+    });
+    assert_eq!(lines, ["took 0, took 39"]);
     assert_eq!(ends, []);
 }
 

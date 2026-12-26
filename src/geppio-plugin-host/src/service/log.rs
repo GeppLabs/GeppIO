@@ -4,7 +4,9 @@
 //! ([`LogRecord::raw`]) and shown to a person only escaped ([`LogRecord::escaped`]). A plugin can
 //! write a line that reads like the host's, so none is ever taken as the host's. Lines are one way
 //! and never a request: past their drop limit (a burst of 100, then 20 a second) they are dropped
-//! and counted, never a failure.
+//! and counted, never a failure. What the host says once a minute at most, with how often it
+//! happened ([`Logs::tell`]), takes nothing of that limit and is not held to it, or the log of a plugin
+//! that writes much would never say why it is slow.
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -60,6 +62,21 @@ struct Lines {
     kept: u64,
 }
 
+impl Lines {
+    /// Keeps one more; the oldest goes when there are [`LINES`].
+    fn keep(&mut self, level: LogLevel, text: PluginText, now: Now) {
+        if self.records.len() >= LINES {
+            self.records.pop_front();
+        }
+        self.kept = self.kept.saturating_add(1);
+        self.records.push_back(LogRecord {
+            at: now.wall,
+            level,
+            text,
+        });
+    }
+}
+
 /// Every installation's log.
 #[derive(Debug, Default)]
 pub(crate) struct Logs {
@@ -75,27 +92,36 @@ impl Logs {
         text: PluginText,
         now: Now,
     ) -> Result<(), ReplyError> {
-        let installation = caller_of(&permit, Capability::Log)?;
-        let lines = self.lines.entry(installation).or_insert_with(|| Lines {
+        let lines = self.lines_of(&permit, now)?;
+        if lines.limit.take(now.monotonic) {
+            lines.keep(level, text, now);
+        } else {
+            lines.dropped = lines.dropped.saturating_add(1);
+        }
+        Ok(())
+    }
+
+    /// Appends a line of the host's to the same log, whatever its drop limit dropped: only one that
+    /// is said once a minute at most ([`Tally`](crate::broker::rate::Tally)).
+    pub(crate) fn tell(
+        &mut self,
+        permit: Permit,
+        text: PluginText,
+        now: Now,
+    ) -> Result<(), ReplyError> {
+        self.lines_of(&permit, now)?.keep(LogLevel::Warn, text, now);
+        Ok(())
+    }
+
+    /// The lines of the permit's installation.
+    fn lines_of(&mut self, permit: &Permit, now: Now) -> Result<&mut Lines, ReplyError> {
+        let installation = caller_of(permit, Capability::Log)?;
+        Ok(self.lines.entry(installation).or_insert_with(|| Lines {
             records: VecDeque::new(),
             limit: Bucket::logs(now.monotonic),
             dropped: 0,
             kept: 0,
-        });
-        if !lines.limit.take(now.monotonic) {
-            lines.dropped = lines.dropped.saturating_add(1);
-            return Ok(());
-        }
-        if lines.records.len() >= LINES {
-            lines.records.pop_front();
-        }
-        lines.kept = lines.kept.saturating_add(1);
-        lines.records.push_back(LogRecord {
-            at: now.wall,
-            level,
-            text,
-        });
-        Ok(())
+        }))
     }
 
     /// Counts `n` lines of `installation` dropped before they reached the host (a turn past
@@ -137,11 +163,6 @@ impl Logs {
             .get(installation)
             .into_iter()
             .flat_map(|lines| lines.records.iter())
-    }
-
-    /// The line that `installation`'s log ends with.
-    pub(crate) fn last(&self, installation: &Installation) -> Option<&LogRecord> {
-        self.lines.get(installation)?.records.back()
     }
 
     /// Forgets `installation`'s log: its plugin's identity changed.

@@ -100,6 +100,17 @@
     {"case": "ui-with-a-member-of-another-event", "result": {"fatal": "Shape"}},
     {"case": "ui-event-of-a-later-minor", "result": {"fatal": "Shape"}}
   ],
+  "freed": [
+    {"case": "one-that-is-open", "result": {"frame": "{\"type\":\"freed\",\"id\":1}"}},
+    {"case": "never-opened", "result": {"fatal": "Sequence"}},
+    {"case": "twice", "result": {"fatal": "Sequence"}}
+  ],
+  "held": [
+    {"case": "the-first", "result": {"frame": "{\"type\":\"held\",\"id\":1}"}},
+    {"case": "one-that-is-open", "result": {"frame": "{\"type\":\"held\",\"id\":1}"}},
+    {"case": "not-the-next", "result": {"fatal": "Sequence"}},
+    {"case": "with-a-caller", "result": {"fatal": "Shape"}}
+  ],
   "hostCancel": [
     {"case": "cancel", "result": {"frame": "{\"type\":\"cancel\",\"id\":7}"}},
     {"case": "a-guest-frame-type", "result": {"fatal": "UnknownType"}}
@@ -772,6 +783,21 @@
     }
   ],
   "sequence": [
+    {
+      "case": "requests-that-waited-name-their-delivery",
+      "result": [
+        {"frame": "{\"type\":\"held\",\"id\":1}"},
+        {"frame": "{\"type\":\"started\"}"},
+        {
+          "frame": "{\"type\":\"request\",\"id\":1,\"held\":1,\"method\":\"storage.keys\",\"params\":{}}"
+        },
+        {"frame": "{\"type\":\"held\",\"id\":2}"},
+        {"refused": {"error": {"code": "invalid", "reason": "method"}, "held": 2, "id": 2}},
+        {"frame": "{\"type\":\"freed\",\"id\":1}"},
+        {"frame": "{\"type\":\"request\",\"id\":3,\"method\":\"storage.keys\",\"params\":{}}"},
+        {"fatal": "Sequence"}
+      ]
+    },
     {
       "case": "request-ids-follow-one-another",
       "result": [

@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.117
+
+- A text field that was scrolled out of view comes back into view when you write in it. Before, what you wrote went where you could not see it. While the caret of a text field or of the editor is out of view, the window is no longer drawn twice a second for it. GeppIO builds with GeppUI 0.1.14 now, up from 0.1.12.
+- Nothing else that the application shows changes, and every stored file is read and written as before. Nothing starts a plugin yet, and there is still no way to install one. The rest of this version changes what happens when a plugin asks GeppIO for much at once.
+- A request of a plugin is no longer refused for coming too soon, nor for how many wait, and no error names the budget `rate` any more. It is done, and then the plugin waits for its next answer, call or event until it is back within its pace of 60 requests a second after the first 120. Before, a loop of a few hundred requests had to count them and ask again for the refused ones.
+- A plugin that was behind its pace is still behind it when it starts again. Once that made it wait for more than a second in all, its log says so, once a minute at most.
+- What a plugin asks for one caller no longer delays its answer to another, nor the answer to the same one: an answer goes out as soon as it is ready. So an answer may leave before a write that its handler did not wait for: `await` what the answer says is done.
+- A request that had to wait inside its plugin is now judged by whom it was made for, also when it goes out after the answer to that caller. Before, it was judged by what let it go.
+- A plugin asked for very many large answers at once now writes them in several steps, each with the 2 seconds that one event has, and other plugins have their turns between. Before, it had to write them all within those 2 seconds, which a slower computer may not be able to do.
+- The engine's module was built again with this, so its recorded hash is a new one.
+
 ## 0.2.0-beta.116
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and there is still no way to install one. This version changes what one plugin can cost another once they run.

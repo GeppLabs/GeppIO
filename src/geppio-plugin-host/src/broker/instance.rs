@@ -18,18 +18,19 @@
 //! call's caller and the caller's chain, an endpoint event's provider and the provider's chain,
 //! or, for a reply, the chain of the request it answers, with what that request was handling. An
 //! act of the person carries no chain but its gesture ([`Gesture`]), and so do the answers to what
-//! the instance asks while it handles it.
+//! the instance asks while it handles it. A request that waited in the instance names the delivery
+//! it was made in, and carries what that one did (`made_in.rs`).
 
 use std::collections::{BTreeMap, VecDeque};
 
-use geppio_plugin_api::protocol::{CallId, ReplyError, RequestId, ToGuest};
+use geppio_plugin_api::protocol::{CallId, HeldId, ReplyError, RequestId, ToGuest};
 use geppio_plugin_api::{
     Budgets, CallKind, Channel, EndpointKey, EndpointVersion, Json, Name, PluginRef,
 };
 
 use super::acts::{Gesture, Happened};
 use super::chain::Chain;
-use super::rate::Bucket;
+use super::made_in::{HELD_BUSY, MadeIn};
 use super::waiting::{Outbox, Waiting};
 use crate::identity::{Installation, InstallationId};
 use crate::time::{Monotonic, SECOND};
@@ -188,7 +189,11 @@ pub(crate) struct Instance {
     pub(crate) orphans: BTreeMap<CallId, Orphan>,
     /// What the frame it is handling carries, from that frame's delivery until the next one.
     pub(crate) slice: Option<Slice>,
-    pub(crate) rate: Bucket,
+    /// What its deliveries whose requests wait carried.
+    pub(crate) made_in: MadeIn,
+    /// Whether its last turn left something of the delivery to go on with, before any other frame
+    /// (`turns.rs`).
+    pub(crate) unfinished: bool,
     /// The bytes of the trees read since it last took a frame.
     pub(crate) trees: usize,
     /// Its effective budgets, as its `init` told it.
@@ -220,7 +225,8 @@ impl Instance {
             serving: BTreeMap::new(),
             orphans: BTreeMap::new(),
             slice: None,
-            rate: Bucket::requests(now),
+            made_in: MadeIn::default(),
+            unfinished: false,
             trees: 0,
             budgets,
             persistent,
@@ -272,6 +278,19 @@ impl Instance {
             origin: self.slice.as_ref().and_then(|slice| slice.origin),
             gesture: self.slice.as_ref().and_then(|slice| slice.gesture),
         }
+    }
+
+    /// Requests that it made in this delivery wait in it, under the number `id`.
+    pub(crate) fn hold(&mut self, id: HeldId) {
+        let slice = self.slice_now();
+        self.made_in.hold(id, slice);
+    }
+
+    /// Whether it may be handed something that begins: once it started, unless so much waits in it
+    /// ([`HELD_BUSY`]) that it first goes on with that, for which answers still come.
+    pub(crate) fn may_begin(&self) -> bool {
+        let answers = !self.requests.is_empty() || self.outbox.answers() > 0;
+        self.channel.started() && !(answers && self.made_in.open() >= HELD_BUSY)
     }
 
     /// Queues what its surfaces hold for it as it starts, in that order.
@@ -336,7 +355,7 @@ impl Instance {
     /// How many calls have a place here: waiting for it, or taken and not answered, whether or
     /// not their callers still wait.
     pub(crate) fn load(&self) -> usize {
-        self.undelivered.len() + self.serving.len() + self.orphans.len()
+        self.undelivered.len() + self.to_answer()
     }
 
     /// How many of them came from the installation `from`, and what their inputs weigh.
@@ -349,6 +368,11 @@ impl Instance {
         theirs.fold((0, 0), |(calls, weight), (_, one)| {
             (calls + 1, weight + one)
         })
+    }
+
+    /// How many calls it took and has not answered, their callers still waiting or not.
+    pub(crate) fn to_answer(&self) -> usize {
+        self.serving.len() + self.orphans.len()
     }
 
     /// What the inputs of the calls it took and has not answered weigh.
@@ -364,12 +388,13 @@ impl Instance {
         serving.chain(given_up)
     }
 
-    /// Whether it has work at `now`: a frame waiting (a timer's event aside), a call to
-    /// answer, a call whose caller stopped waiting until that call's deadline, or a request
-    /// waiting for an answer. Its own timers never keep it alive: it is suspended without
+    /// Whether it has work at `now`: something its last turn left, a frame waiting (a timer's event
+    /// aside), a call to answer, a call whose caller stopped waiting until that call's deadline, or
+    /// a request waiting for an answer. Its own timers never keep it alive: it is suspended without
     /// other work and started again when one fires.
     pub(crate) fn busy(&self, now: Monotonic) -> bool {
-        self.owed()
+        self.unfinished
+            || self.owed()
             || self.outbox.has_happened()
             || !self.requests.is_empty()
             || !self.serving.is_empty()

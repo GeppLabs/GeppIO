@@ -267,13 +267,9 @@ fn a_tree_is_checked_against_the_tables_and_its_fault_is_in_the_log() {
     let moved = desk.ask(&mut guest, focus("agents", "draft"), now());
     assert_eq!(moved, done());
     assert_eq!(names(&desk.changes(now())), ["focus agents draft"]);
-    // Drawing where nothing is open is no fault of a tree; and past the rate a refused tree is
-    // answered as any request, with nothing said.
-    let rate = Err(ReplyError::BudgetExceeded(Budget::Rate));
-    let mut answers = (0..200).map(|_| desk.ask(&mut guest, draw("conversation", ""), now()));
-    let past = answers.find(|answer| *answer != Err(ReplyError::Unavailable));
-    assert_eq!(past, Some(rate.clone()));
-    assert_eq!(desk.draw_as_written(&mut guest, "agents", &long), rate);
+    // Drawing where nothing is open is no fault of a tree.
+    let refused = desk.ask(&mut guest, draw("conversation", ""), now());
+    assert_eq!(refused, Err(ReplyError::Unavailable));
     assert_eq!(log(&desk), lines);
 }
 
@@ -287,7 +283,15 @@ fn filled(guest: &Guest, name: &str, bytes: usize) -> MethodCall {
         render(name, json!({"kind": "column", "children": children}))
     };
     let id = RequestId::new(guest.next + 1).unwrap();
-    let length = |call: MethodCall| ToHost::Request { id, call }.encode().len();
+    let length = |call: MethodCall| {
+        ToHost::Request {
+            id,
+            held: None,
+            call,
+        }
+        .encode()
+        .len()
+    };
     let call = view(1 + bytes - length(view(1)));
     assert_eq!(length(call.clone()), bytes);
     call

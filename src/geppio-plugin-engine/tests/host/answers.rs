@@ -1,7 +1,7 @@
 //! The answer to a call, behind the real broker. While a call is not answered, its caller is in
-//! the chain of whatever the plugin sends; once it is, no longer. So nothing a plugin asked for
-//! its caller may go out after the answer, or the plugin would do it as if for itself. And a
-//! caller that takes its call back: what each side hears.
+//! the chain of whatever the plugin sends; once it is, no longer, but for what the plugin asked
+//! for it and could not send yet. That names the delivery it was made in, or the plugin would do it
+//! as if for itself. And a caller that takes its call back: what each side hears.
 
 use super::pace::{consumed, exposed, unhurried};
 use super::*;
@@ -10,7 +10,8 @@ use super::*;
 /// timer, so one more answer comes to its start. Its handler waits for the settings, sends what
 /// fills a fifth of a delivery (a value its storage refuses as too large) and then does `ASK` for
 /// its caller, with no wait. So of six calls at once the last two still have something to send
-/// when their handlers end, and it goes out in the delivery of that other answer.
+/// when their handlers end and they are answered, and it goes out in the delivery of that other
+/// answer.
 const BETWEEN: &str = r#"
 const vault = { publisher: "local", id: "acme.vault" };
 const quietly = (asked) => { asked.catch(() => {}); };
@@ -82,18 +83,17 @@ fn six_notes(ask: &str) -> [Vec<String>; 2] {
         }
         assert_eq!(lab.lines(caller), [["noted"; 6].join(" ")]);
         assert_eq!(lab.lines(vault), [] as [String; 0], "it was never asked");
-        // What the test is about did happen: something waited for a later delivery, and every
-        // answer waited for it.
+        // What the test is about did happen: something waited for a later delivery, and no answer
+        // did.
         let turns = |text: &str| -> Vec<u64> {
             let frames = lab.seen.frames_of("acme.between").into_iter();
             let with = frames.filter(|frame| frame.text().contains(text));
             with.map(|frame| frame.turn).collect()
         };
         let sent = turns(r#""method":"endpoints."#);
-        let last = sent.last().copied().unwrap_or_default();
         assert_eq!(sent.len(), 6);
-        assert_eq!(sent.iter().filter(|turn| **turn < last).count(), 4);
-        assert_eq!(turns(r#""result":"noted""#), [last; 6]);
+        assert_eq!(sent.iter().filter(|turn| **turn == sent[0]).count(), 4);
+        assert_eq!(turns(r#""result":"noted""#), [sent[0]; 6]);
         [between, follower].map(|plugin| {
             let mut lines = lab.lines(plugin);
             lines.sort();

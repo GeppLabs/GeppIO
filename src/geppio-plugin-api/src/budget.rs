@@ -14,13 +14,11 @@ use crate::error::GrammarProblem;
 use crate::limits;
 
 /// A budget whose breach refuses one request (`budgetExceeded`), the ones a plugin can be told
-/// about. The memory cap and the computation per event end the instance instead, and the time
-/// share only delays deliveries: they are limits of [`Budgets`], never named in a reply. Not
-/// `#[non_exhaustive]`: the broker decides on every budget.
+/// about. The memory cap and the computation per turn end the instance instead, and the time
+/// share and the pace of the requests only delay deliveries: they are limits of [`Budgets`], never
+/// named in a reply. Not `#[non_exhaustive]`: the broker decides on every budget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Budget {
-    /// Requests per second, with a burst.
-    Rate,
     /// A frame or a plugin value too large.
     MessageSize,
     /// Own data: keys, bytes, the size of one value.
@@ -41,7 +39,6 @@ pub enum Budget {
 impl Budget {
     /// Every budget, in the order the declaration file lists them.
     pub const ALL: &[Budget] = &[
-        Budget::Rate,
         Budget::MessageSize,
         Budget::Storage,
         Budget::Timers,
@@ -54,7 +51,6 @@ impl Budget {
     /// Its name in a reply.
     pub fn name(self) -> &'static str {
         match self {
-            Budget::Rate => "rate",
             Budget::MessageSize => "messageSize",
             Budget::Storage => "storage",
             Budget::Timers => "timers",
@@ -123,7 +119,7 @@ pub const DEFAULTS: Budgets = Budgets {
 };
 
 /// The most a grant can raise each budget to: memory by `budget.memory`, the
-/// computation per event by `budget.time`; every other budget is fixed (`budget.storage` is
+/// computation per turn by `budget.time`; every other budget is fixed (`budget.storage` is
 /// reserved, the message size is not raisable).
 pub const CAPS: Budgets = Budgets {
     memory_mib: *limits::MEMORY_MIB.end(),
@@ -160,7 +156,8 @@ impl Budgets {
         self.memory_mib
     }
 
-    /// `eventMs`: the computation per delivery before the instance is interrupted.
+    /// `eventMs`: the computation per delivery before the instance is interrupted, or per turn of
+    /// one with very much to answer.
     pub fn event_ms(&self) -> u64 {
         self.event_ms
     }
@@ -170,12 +167,13 @@ impl Budgets {
         self.share_ms
     }
 
-    /// `callsPerSecond`: requests per second.
+    /// `callsPerSecond`: how many of the requests past [`Budgets::call_burst`] are made up for in
+    /// a second. Until they are, the plugin is handed nothing.
     pub fn calls_per_second(&self) -> u64 {
         self.calls_per_second
     }
 
-    /// `callBurst`: requests in a burst.
+    /// `callBurst`: how many requests it may make at once and wait for nothing.
     pub fn call_burst(&self) -> u64 {
         self.call_burst
     }

@@ -2,12 +2,12 @@
 //! surface into view, within two seconds of the act, once for a surface; and that nothing else
 //! lets it.
 
+use geppio_plugin_api::Pointer;
 use geppio_plugin_api::limits::UI_ACT_MS;
 use geppio_plugin_api::protocol::{
     DenyReason, Event, InvalidReason, ReplyError, UiEvent, UiHappened, UiValue,
 };
 use geppio_plugin_api::view::{NodeKey, Target};
-use geppio_plugin_api::{Budget, Pointer};
 
 use super::desk::*;
 use super::*;
@@ -402,12 +402,41 @@ fn a_surface_nobody_opened_in_time_is_dropped() {
     let mut desk = Desk::new();
     let mut guest = clicked(&mut desk);
     asks(&mut desk, &mut guest, [show("conversation")], &done());
-    let refused = (0..200).find_map(|_| {
-        let answer = desk.ask(&mut guest, draw("conversation", ""), now());
-        answer.err()
-    });
-    let rate = ReplyError::BudgetExceeded(Budget::Rate);
-    assert_eq!(refused, Some(rate), "its requests are counted");
+    for _ in 0..120 {
+        guest.request(&mut desk.broker, draw("conversation", ""));
+    }
+    assert!(desk.broker.throttled(guest.id, now()), "they are counted");
+}
+
+/// What the plugin asks for an act may wait in it: it counts for that act, in whatever delivery it
+/// comes, and the delivery it comes in gains nothing by it. A number that stands for the deliveries
+/// of two acts counts for none.
+#[test]
+fn a_request_that_waited_is_for_the_act_it_was_made_for() {
+    let mut desk = Desk::new();
+    let mut guest = clicked(&mut desk);
+    guest.holds(&mut desk.broker, 1);
+    desk.place("agents", HIDDEN, now());
+    assert_eq!(desk.takes(&guest, now()).len(), 1);
+    let waited = guest.request_held(&mut desk.broker, 1, show("conversation"));
+    let own = guest.request(&mut desk.broker, focus("agents", "send"));
+    let answers = guest.frames(&mut desk.broker);
+    let expected = [
+        (waited, Ok(json(json!(null)))),
+        (own, Err(ReplyError::Unavailable)),
+    ];
+    let expected = expected.map(|(id, outcome)| ToGuest::Reply { id, outcome });
+    assert_eq!(answers, expected);
+    assert_eq!(names(&desk.changes(now())), ["show conversation"]);
+
+    let mut desk = Desk::new();
+    let mut guest = clicked(&mut desk);
+    guest.holds(&mut desk.broker, 1);
+    clicks(&mut desk, &guest, "send");
+    guest.holds(&mut desk.broker, 1);
+    let waited = guest.request_held(&mut desk.broker, 1, show("conversation"));
+    let answer = guest.reply(&mut desk.broker, waited);
+    assert_eq!(answer, Err(ReplyError::Unavailable));
 }
 
 /// Once it opened it is as any other: out of view again it takes no focus, though the act it was

@@ -51,6 +51,7 @@ fn a_request_and_its_reply() {
         started.frames,
         [ToHost::Request {
             id: request,
+            held: None,
             call: MethodCall::StorageGet {
                 key: geppio_plugin_api::StorageKey::parse("count").expect("key"),
             },
@@ -130,7 +131,7 @@ fn values_the_host_would_refuse_are_refused_in_the_instance() {
     assert!(
         matches!(
             requests.as_slice(),
-            [ToHost::Request { id, call: MethodCall::StorageKeys }] if id.get() == 1
+            [ToHost::Request { id, held: None, call: MethodCall::StorageKeys }] if id.get() == 1
         ),
         "only the last request went out, with the first id: {requests:?}"
     );

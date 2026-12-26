@@ -2,13 +2,17 @@
 //! on (see the broker's documentation for the order of the checks).
 
 use geppio_fs::Disk;
+use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::protocol::{
-    Failure, GuestError, LogLevel, MethodCall, Opened, Received, ReplyError, RequestId, ToHost,
+    Failure, GuestError, HeldId, LogLevel, MethodCall, Opened, Received, ReplyError, RequestId,
+    ToHost,
 };
-use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText, limits};
+use geppio_plugin_api::{
+    Budget, Capability, EndpointKey, EndpointKind, FrameProblem, Json, PluginText, limits,
+};
 
 use super::calls::Outgoing;
-use super::instance::InstanceId;
+use super::instance::{InstanceId, Slice};
 use super::{Broker, Dispatched, EndCause};
 use crate::activity::{About, Verdict};
 use crate::authority::{Conditions, Need, Permit, Provider, Question, authorize, decide};
@@ -16,10 +20,23 @@ use crate::error::HostError;
 use crate::service::Wait;
 use crate::time::Now;
 
-/// The line in a plugin's log for an answer of its own that was too large: only the caller is told by
-/// the protocol, and the provider's handler ended well.
-const TOO_LARGE: &str = "endpoints.handle: an answer was too large or too heavy for another \
-                         plugin, so its caller got nothing of it";
+/// What a plugin's log says of `n` answers of its own that were too large: only their callers are
+/// told by the protocol, and the provider's handlers ended well.
+fn too_large(n: u64) -> String {
+    format!(
+        "endpoints.handle: an answer too large or too heavy for another plugin is not given; so \
+         many since this was last said: {n}"
+    )
+}
+
+/// What a plugin's log says of `n` requests past its pace ([`rate`](super::rate)).
+fn past_the_pace(n: u64) -> String {
+    format!(
+        "{n} requests came faster than {} a second: nothing is lost, but the plugin waits until \
+         that many could have been made",
+        DEFAULTS.calls_per_second()
+    )
+}
 
 /// What the activity log records for a refusal.
 fn verdict_of(error: &ReplyError) -> Verdict {
@@ -84,25 +101,19 @@ impl<D: Disk> Broker<D> {
             }
             Ok(Opened::Render(render)) => {
                 let bytes = bytes.len();
-                return Ok(self.asks(instance, render.id(), now, |broker| {
+                let asking = (render.id(), render.held());
+                return Ok(self.asks(instance, asking, None, now, |broker| {
                     Some(broker.ui_render(instance, &render, bytes, now))
                 }));
             }
             Ok(Opened::Read(received)) => received,
         };
         match received {
-            Received::Refused { id, error, .. } => {
-                let error = if self.within_rate(instance, now) {
-                    error
-                } else {
-                    ReplyError::BudgetExceeded(Budget::Rate)
-                };
-                self.decided(instance, About::Request, verdict_of(&error), now);
-                self.reply(instance, id, Err(error));
-                Ok(self.asked(instance, now))
-            }
+            Received::Refused {
+                id, held, error, ..
+            } => Ok(self.asks(instance, (id, held), Some(error), now, |_| None)),
             Received::ReplyTooLarge { id } => {
-                self.told_too_large(instance, now);
+                self.gave_too_large(instance, now);
                 self.served(
                     instance,
                     id,
@@ -114,17 +125,33 @@ impl<D: Disk> Broker<D> {
         }
     }
 
-    /// Tells the author of `instance`'s plugin that an answer of it was too large, unless its log
-    /// ends with that very line: who asks again and again for such an answer does not push out of
-    /// the log what the plugin wrote there.
-    fn told_too_large(&mut self, instance: InstanceId, now: Now) {
-        let owner = self.instances.get(&instance).map(|it| &it.installation);
-        let last = owner.and_then(|owner| self.logs.last(owner));
-        if last.is_some_and(|line| line.raw() == TOO_LARGE) {
-            return;
+    /// `instance` answered with more than its caller may get: its author finds that in its log.
+    fn gave_too_large(&mut self, instance: InstanceId, now: Now) {
+        let owner = self.installation_of(instance);
+        let plugin = owner.and_then(|owner| self.registry.get_mut(owner));
+        if let Some(n) = plugin.and_then(|plugin| plugin.too_large.more(1, now.monotonic)) {
+            self.warn(instance, &too_large(n), now);
         }
-        if let Some(line) = PluginText::new(TOO_LARGE, limits::LOG_UNITS) {
-            self.log_line(instance, LogLevel::Warn, line, now);
+    }
+
+    /// `instance` made one request more: its plugin owes it when it came past the pace (`rate.rs`),
+    /// and when that makes it wait for long, its author finds that in its log.
+    fn paced(&mut self, instance: InstanceId, now: Now) {
+        let owner = self.installation_of(instance);
+        let plugin = owner.and_then(|owner| self.registry.get_mut(owner));
+        if let Some(n) = plugin.and_then(|plugin| plugin.pace.asked(now.monotonic)) {
+            self.warn(instance, &past_the_pace(n), now);
+        }
+    }
+
+    /// A line of the host's in the log of `instance`'s plugin, unless the policy refuses `log`: one
+    /// that is said once a minute at most, so it takes nothing from what the plugin may write
+    /// ([`Logs::tell`](crate::service::Logs::tell)).
+    fn warn(&mut self, instance: InstanceId, line: &str, now: Now) {
+        let line = PluginText::new(line, limits::LOG_UNITS);
+        let permit = self.permit(instance, &capability(Capability::Log), now, |_| Ok(()));
+        if let (Some(line), Ok(permit)) = (line, permit) {
+            let _ = self.logs.tell(permit, line, now);
         }
     }
 
@@ -138,35 +165,36 @@ impl<D: Disk> Broker<D> {
         Dispatched::Ended
     }
 
-    /// Whether `instance`'s next request is within its rate: every request takes one, a
-    /// refused one included, and the rate is answered before any other refusal.
-    fn within_rate(&mut self, instance: InstanceId, now: Now) -> bool {
-        self.instances
-            .get_mut(&instance)
-            .is_some_and(|current| current.rate.take(now.monotonic))
-    }
-
     /// The request `id` of `instance`: `act` does what it asks and gives the answer, or none when
-    /// that comes later. The rate comes first; then an instance with more waiting for it than its
-    /// share asks nothing more until it took some.
+    /// that comes later. Its channel's own refusal, the `fault`, comes first; then an instance with
+    /// more waiting for it than its share asks nothing more until it took some.
+    ///
+    /// One that waited in the plugin was `held` in another delivery, in which it was made: it is
+    /// judged and answered as if the instance handled that one still (`made_in.rs`).
     fn asks(
         &mut self,
         instance: InstanceId,
-        id: RequestId,
+        (id, held): (RequestId, Option<HeldId>),
+        fault: Option<ReplyError>,
         now: Now,
         act: impl FnOnce(&mut Self) -> Option<Result<Json, ReplyError>>,
     ) -> Dispatched {
-        let refused = if !self.within_rate(instance, now) {
-            Some(Budget::Rate)
-        } else if self.over_queued(instance) {
-            Some(Budget::MessageSize)
-        } else {
-            None
+        self.paced(instance, now);
+        let present = match held.map(|held| self.go_back(instance, held)) {
+            None => None,
+            Some(Some(present)) => Some(present),
+            // Its channel lets it name only what is open, and all of that is kept here. If ever
+            // not, nothing says whom the request is for.
+            Some(None) => {
+                self.end(instance, EndCause::Frame(FrameProblem::Sequence), now);
+                return Dispatched::Ended;
+            }
         };
+        let full = || ReplyError::BudgetExceeded(Budget::MessageSize);
+        let refused = fault.or_else(|| self.over_queued(instance).then(full));
         let outcome = match refused {
             None => act(self),
-            Some(budget) => {
-                let error = ReplyError::BudgetExceeded(budget);
+            Some(error) => {
                 self.decided(instance, About::Request, verdict_of(&error), now);
                 Some(Err(error))
             }
@@ -174,13 +202,24 @@ impl<D: Disk> Broker<D> {
         if let Some(outcome) = outcome {
             self.reply(instance, id, outcome);
         }
+        if let (Some(present), Some(current)) = (present, self.instances.get_mut(&instance)) {
+            current.slice = present;
+        }
         self.asked(instance, now)
+    }
+
+    /// `instance` handles again what the delivery `held` carried: what it carried until now, `None`
+    /// when nothing is kept of that one.
+    fn go_back(&mut self, instance: InstanceId, held: HeldId) -> Option<Option<Slice>> {
+        let current = self.instances.get_mut(&instance)?;
+        let made_in = current.made_in.slice(held)?.clone();
+        Some(current.slice.replace(made_in))
     }
 
     fn frame(&mut self, instance: InstanceId, frame: ToHost, now: Now) -> Dispatched {
         match frame {
-            ToHost::Request { id, call } => {
-                return self.asks(instance, id, now, |broker| {
+            ToHost::Request { id, held, call } => {
+                return self.asks(instance, (id, held), None, now, |broker| {
                     broker.request(instance, id, call, now)
                 });
             }
@@ -194,6 +233,16 @@ impl<D: Disk> Broker<D> {
                 self.served(instance, id, outcome);
             }
             ToHost::Cancel(id) => self.cancel(instance, id),
+            ToHost::Held(id) => {
+                if let Some(current) = self.instances.get_mut(&instance) {
+                    current.hold(id);
+                }
+            }
+            ToHost::Freed(id) => {
+                if let Some(current) = self.instances.get_mut(&instance) {
+                    current.made_in.free(id);
+                }
+            }
             ToHost::Log { level, message } => self.log_line(instance, level, message, now),
             ToHost::Started => {}
             ToHost::StartFailed(text) => {
@@ -204,7 +253,7 @@ impl<D: Disk> Broker<D> {
         Dispatched::Read
     }
 
-    /// One request within the rate. Every method of the API is here, and none gives, changes
+    /// One request that its channel read. Every method of the API is here, and none gives, changes
     /// or confirms a grant or a mode: the host's own methods are not reachable from a frame.
     /// `None` when its answer comes later.
     fn request(
@@ -387,7 +436,7 @@ impl<D: Disk> Broker<D> {
         authorize(&mut self.grants, &question, &conditions).map_err(ReplyError::Denied)
     }
 
-    /// A log line: one way, never counted in the rate. The plugin's text is kept as it wrote
+    /// A log line: one way, and no part of the pace. The plugin's text is kept as it wrote
     /// it in its log (shown only escaped). Under a policy that refuses `log` it is dropped,
     /// and that refusal recorded.
     pub(super) fn log_line(

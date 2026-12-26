@@ -154,6 +154,20 @@ fn a_throttled_plugin_is_due_when_its_share_returns() {
     assert_eq!(only_at(&mut lab, window), due_at(2 * window));
 }
 
+/// Its answers wait all that time, and the thread sleeps.
+#[test]
+fn a_plugin_past_its_pace_is_due_when_it_made_up_for_it() {
+    let mut lab = Lab::new(world(false));
+    // Thirty more than it may ask for at once: half a second.
+    reader_does(&lab, |guest| {
+        for _ in 0..150 {
+            guest.request(read("n"));
+        }
+    });
+    lab.wake(lab.reader, now());
+    assert_eq!(only_at(&mut lab, 500), due_at(500 + IDLE_MS));
+}
+
 #[test]
 fn a_share_returns_with_the_last_of_the_excess() {
     let mut share = crate::broker::instance::Share::default();

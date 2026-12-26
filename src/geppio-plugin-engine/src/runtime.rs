@@ -11,13 +11,16 @@
 //!   [`Frames`], and the turn reports the time it took. Past the deadline it is a time breach,
 //!   a refused memory growth a memory breach whatever the code did about it, any other trap or
 //!   failure a trap, and the instance is disposed;
+//! - **go on** runs what a turn left, with a deadline of its own: the module ends a turn between
+//!   two jobs once the answers it wrote weigh so much (`TURN_ANSWERS` there), so that those of
+//!   all the calls an instance may have come within the time budget on a slower computer too;
 //! - **stop** drops the instance's store.
 //!
 //! The only time the code sees is the time of day the host passes with each start and
 //! delivery (its pump's, in whole milliseconds). Nothing is shared between instances but the
-//! module's code; nothing is buffered across turns. The runtime runs code only on a thread
-//! with [`REQUIRED_STACK`](crate::REQUIRED_STACK) left: on another it refuses (a trap), never
-//! overflows.
+//! module's code; between turns nothing waits but the jobs one left. The runtime runs code only on
+//! a thread with [`REQUIRED_STACK`](crate::REQUIRED_STACK) left: on another it refuses (a trap),
+//! never overflows.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -93,6 +96,36 @@ impl EngineRuntime {
         Ok(bytecode)
     }
 
+    /// One turn of `handle`: what `body` runs, which says whether some of it is left.
+    fn turn(
+        &self,
+        handle: &mut EngineInstance,
+        wall: Time,
+        body: impl FnOnce(&mut Instance) -> Result<bool, Failure>,
+    ) -> Turn {
+        let started = Instant::now();
+        let live = handle.instance.as_mut();
+        let Some(instance) = live.filter(|one| stack_enough() && !one.dead()) else {
+            handle.instance = None;
+            return Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap));
+        };
+        instance.set_clock(wall.millis());
+        let result = instance.run(self.engine.ticker(), handle.event_ms, body);
+        let frames = instance.take_frames();
+        let used_us = micros(started);
+        let end = match result {
+            Ok(false) => TurnEnd::Settled { used_us },
+            Ok(true) => TurnEnd::More { used_us },
+            Err(Failure::Breach(breach)) => TurnEnd::Breach(breach),
+            // The prelude threw: it was broken, by a fault of the host or by the plugin.
+            Err(Failure::Exception) => TurnEnd::Breach(Breach::Trap),
+        };
+        if matches!(end, TurnEnd::Breach(_)) {
+            handle.instance = None;
+        }
+        Turn::new(frames, end)
+    }
+
     /// How many sources the cache keeps, for the tests of this crate.
     #[cfg(test)]
     pub(crate) fn cached(&self) -> usize {
@@ -147,37 +180,21 @@ impl PluginRuntime for EngineRuntime {
     }
 
     fn deliver(&mut self, handle: &mut EngineInstance, frame: &[u8], wall: Time) -> Turn {
-        let started = Instant::now();
-        let Some(instance) = handle.instance.as_mut() else {
-            return Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap));
-        };
-        if !stack_enough() || frame.len() > limits::FRAME_BYTES || instance.dead() {
+        if frame.len() > limits::FRAME_BYTES {
             handle.instance = None;
-            return Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap));
         }
-        instance.set_clock(wall.millis());
         let module = handle.module.take();
-        let ticker = self.engine.ticker();
-        let result = instance.run(ticker, handle.event_ms, |i| {
-            i.deliver(frame)?;
+        self.turn(handle, wall, |i| {
+            let left = i.deliver(frame)?;
             match &module {
                 Some(module) => i.start_module(module.bytes()),
-                None => Ok(()),
+                None => Ok(left),
             }
-        });
-        let frames = instance.take_frames();
-        let end = match result {
-            Ok(()) => TurnEnd::Settled {
-                used_us: micros(started),
-            },
-            Err(Failure::Breach(breach)) => TurnEnd::Breach(breach),
-            // The prelude threw: it was broken, by a fault of the host or by the plugin.
-            Err(Failure::Exception) => TurnEnd::Breach(Breach::Trap),
-        };
-        if matches!(end, TurnEnd::Breach(_)) {
-            handle.instance = None;
-        }
-        Turn::new(frames, end)
+        })
+    }
+
+    fn go_on(&mut self, handle: &mut EngineInstance, wall: Time) -> Turn {
+        self.turn(handle, wall, Instance::go_on)
     }
 
     fn stop(&mut self, instance: EngineInstance) {

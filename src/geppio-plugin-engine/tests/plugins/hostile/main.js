@@ -1,6 +1,6 @@
 // The hostile plugin: it does all it can to be on the path of the host's frame. It sets every
 // timer it may at the shortest interval, and on each one computes for a while, emits as many
-// events as it may, sends requests up to its rate, logs past its limit, and sets its timers
+// events as it may, asks far past its pace, logs past its limit, and sets its timers
 // again; each event it would hand to another plugin is one more delivery for the host.
 
 const TIMERS = 16;

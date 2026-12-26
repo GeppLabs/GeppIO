@@ -217,7 +217,12 @@ impl Drawing {
         let drawer = &mut self.plugins[plugin];
         drawer.written += 1;
         let id = RequestId::new(drawer.written).expect("an id");
-        let frame = ToHost::Request { id, call }.encode();
+        let frame = ToHost::Request {
+            id,
+            held: None,
+            call,
+        }
+        .encode();
         drawer.next.borrow_mut().push(frame.into_bytes());
     }
 

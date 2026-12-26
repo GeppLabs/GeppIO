@@ -211,7 +211,11 @@ fn every_interface_frame_reads_back() {
         for call in calls(spec.method) {
             assert_eq!(call.method(), spec.method);
             let id = RequestId::new(1).unwrap();
-            let sent = ToHost::Request { id, call };
+            let sent = ToHost::Request {
+                id,
+                held: None,
+                call,
+            };
             let text = sent.encode();
             match read(ApiLevel::CURRENT, &text) {
                 Received::Frame(frame) => assert_eq!(frame.into_frame(), sent, "{text}"),
@@ -269,7 +273,12 @@ fn an_interface_method_above_the_level_is_refused() {
     for spec in methods() {
         for call in calls(spec.method) {
             let id = RequestId::new(1).unwrap();
-            let text = ToHost::Request { id, call }.encode();
+            let text = ToHost::Request {
+                id,
+                held: None,
+                call,
+            }
+            .encode();
             assert_eq!(refused(read(earlier, &text)), unknown_method(), "{text}");
         }
         // Nor does what is wrong in one say that a later level has it.
@@ -463,7 +472,14 @@ fn a_tree_is_left_unread_until_it_is_asked_for() {
     let Received::Frame(frame) = whole else {
         panic!("{whole:?}");
     };
-    assert_eq!(frame.into_frame(), ToHost::Request { id, call });
+    assert_eq!(
+        frame.into_frame(),
+        ToHost::Request {
+            id,
+            held: None,
+            call
+        }
+    );
 
     let (opened, whole) = open(&json!({"surface": "agents", "tree": {"kind": "canvas"}}));
     let Opened::Render(render) = opened else {
@@ -694,7 +710,11 @@ fn messages_cross_threads_and_show_no_content() {
     };
     for call in calls(Method::UiRender).into_iter().chain([values]) {
         let id = RequestId::new(1).unwrap();
-        let sent = ToHost::Request { id, call };
+        let sent = ToHost::Request {
+            id,
+            held: None,
+            call,
+        };
         assert!(sent.encode().contains("A secret"));
         assert!(!format!("{sent:?}").contains("secret"), "{sent:?}");
     }

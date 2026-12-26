@@ -10,7 +10,7 @@ declare global {
     type DenyReason = "notDeclared" | "noGrant" | "tier" | "trust" | "policy" | "chain";
     type InvalidReason = "method" | "params";
     /** uiValues: what ui.values holds for the plugin, its fields and their bytes. uiTrees: what the latest trees of all its surfaces take, and those of one delivery, each as the request that brought it (enforced by the host). @since 1.1 */
-    type Budget = "rate" | "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues" | "uiTrees";
+    type Budget = "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues" | "uiTrees";
     type Failure = "storage";
     type CallKind = "command" | "service";
     type StartReason = "startup" | "demand";
@@ -22,6 +22,7 @@ declare global {
       readonly reason?: DenyReason | InvalidReason; readonly budget?: Budget; readonly field?: string;
       readonly failure?: Failure;
     }
+    /** The pace of requests: callBurst of them at once, then callsPerSecond. None is refused for coming sooner: the plugin is given nothing more until it made up for them (enforced by the host). */
     interface Budgets {
       readonly memoryMiB: number; readonly eventMs: number; readonly shareMs: number;
       readonly callsPerSecond: number; readonly callBurst: number; readonly messageBytes: number;
@@ -101,7 +102,7 @@ declare global {
         on(name: string, handler: () => void | Promise<void>): void;
       };
       readonly endpoints: {
-        /** Input and result: each at most 253,952 bytes in the host's JSON encoding and 32 levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists and objects included, 88 more for each text, list and object, 112 for each new key, about its bytes once more for a text of Latin letters with a character past U+00FF (a dash, an emoji), 24 for a number with a fraction or a control character, 448 for a number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. One text within those bytes fits, but for one with thousands of control characters, and so do about a thousand small records: give a longer list in parts, or as one list for each member. "messageSize" is said of the input, of the provider's result, and while too much waits for this plugin; "pendingCalls" of too many calls under way, or too much in their inputs at one provider; and "unavailable" also when the provider has no room for another call (enforced by the host). */
+        /** Input and result: each at most 253,952 bytes in the host's JSON encoding and 32 levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists and objects included, 88 more for each text, list and object, 112 for each new key, about its bytes once more for a text of Latin letters with a character past U+00FF (a dash, an emoji), 24 for a number with a fraction or a control character, 448 for a number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. One text within those bytes fits, but for one with thousands of control characters, and so do about a thousand small records: give a longer list in parts, or as one list for each member. "messageSize" is said of the input, of the provider's result, and while too much waits for this plugin; "pendingCalls" of too many calls under way, or too much in their inputs at one provider; "unavailable" also when the provider has no room for another call; and "chain", while this plugin serves a call of another, of a call to that one or to a protected endpoint that it may not use itself, also when a timer started the work: ask again from an event that begins once that call is answered, such as a timer's. timeoutMs counts from when the call goes out: one past 32 under way waits for that (enforced by the host). */
         call(target: Target, input?: Json, options?: { timeoutMs?: number }): Promise<Json>;
         /** Payload: at most 253,952 bytes in the host's JSON encoding and 32 levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists and objects included, 88 more for each text, list and object, 112 for each new key, about its bytes once more for a text of Latin letters with a character past U+00FF (a dash, an emoji), 24 for a number with a fraction or a control character, 448 for a number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. A plugin that takes its events too slowly loses some, and is told how many; this one is not told. Of more than 64 emits at one moment the oldest are lost, and nobody is told (enforced by the host). */
         emit(endpoint: { name: string; version: number }, payload: Json): Promise<void>;

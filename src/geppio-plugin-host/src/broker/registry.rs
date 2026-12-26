@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use geppio_plugin_api::{Manifest, PluginRef, Texts};
 
 use super::instance::{InstanceId, Share};
+use super::rate::{Pace, Tally};
 use crate::error::HostError;
 use crate::identity::{Installation, InstallationId};
 use crate::time::Monotonic;
@@ -81,6 +82,10 @@ pub(crate) struct Plugin {
     pub(crate) instance: Option<InstanceId>,
     /// The computation of its instances in the time share's window.
     pub(crate) share: Share,
+    /// The pace of its instances' requests, and what they owe.
+    pub(crate) pace: Pace,
+    /// Its answers that were too large for their callers, for its log.
+    pub(crate) too_large: Tally,
 }
 
 /// The installed plugins, by installation id.
@@ -132,6 +137,8 @@ impl Registry {
             slow: None,
             instance: None,
             share: Share::default(),
+            pace: Pace::default(),
+            too_large: Tally::default(),
         };
         self.plugins.insert(installation.id(), plugin);
         Ok(())

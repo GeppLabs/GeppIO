@@ -639,6 +639,29 @@
       "text": "{\"type\":\"cancel\",\"id\":1,\"reason\":\"x\"}"
     }
   ],
+  "held": [
+    {"name": "the-first", "text": "{\"type\":\"held\",\"id\":1}"},
+    {
+      "name": "one-that-is-open",
+      "before": ["{\"type\":\"held\",\"id\":1}"],
+      "text": "{\"type\":\"held\",\"id\":1}"
+    },
+    {"name": "not-the-next", "text": "{\"type\":\"held\",\"id\":2}"},
+    {"name": "with-a-caller", "text": "{\"type\":\"held\",\"id\":1,\"caller\":\"acme.notes\"}"}
+  ],
+  "freed": [
+    {
+      "name": "one-that-is-open",
+      "before": ["{\"type\":\"held\",\"id\":1}"],
+      "text": "{\"type\":\"freed\",\"id\":1}"
+    },
+    {"name": "never-opened", "text": "{\"type\":\"freed\",\"id\":1}"},
+    {
+      "name": "twice",
+      "before": ["{\"type\":\"held\",\"id\":1}", "{\"type\":\"freed\",\"id\":1}"],
+      "text": "{\"type\":\"freed\",\"id\":1}"
+    }
+  ],
   "log": [
     {"name": "debug", "text": "{\"type\":\"log\",\"level\":\"debug\",\"message\":\"starting\"}"},
     {"name": "info", "text": "{\"type\":\"log\",\"level\":\"info\",\"message\":\"7 notes\"}"},
@@ -857,6 +880,19 @@
     {"name": "a-guest-frame-type", "text": "{\"type\":\"started\"}"}
   ],
   "sequence": [
+    {
+      "name": "requests-that-waited-name-their-delivery",
+      "frames": [
+        "{\"type\":\"held\",\"id\":1}",
+        "{\"type\":\"started\"}",
+        "{\"type\":\"request\",\"id\":1,\"held\":1,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"held\",\"id\":2}",
+        "{\"type\":\"request\",\"id\":2,\"held\":2,\"method\":\"files.raw\",\"params\":{}}",
+        "{\"type\":\"freed\",\"id\":1}",
+        "{\"type\":\"request\",\"id\":3,\"method\":\"storage.keys\",\"params\":{}}",
+        "{\"type\":\"request\",\"id\":4,\"held\":1,\"method\":\"storage.keys\",\"params\":{}}"
+      ]
+    },
     {
       "name": "request-ids-follow-one-another",
       "frames": [

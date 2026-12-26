@@ -45,8 +45,8 @@ pub const QUEUED_BYTES: usize = 4 * 1_048_576;
 /// request that leaves more of them waiting ends it, a failure ([`EndCause::Owed`]). It takes
 /// one frame for each turn and may ask [`MAX_TURN_FRAMES`](crate::runtime::MAX_TURN_FRAMES)
 /// times in it, so without an end what it is owed could grow for as long as it runs. The number
-/// is one turn's worth, four times what the shipped prelude lets a plugin wait for at once
-/// (`UNANSWERED` in the engine module's `prelude.js`, which says what may come beside it).
+/// is one turn's worth, many times what the shipped prelude lets a plugin wait for at once
+/// (`ASKED` and `CALLED` in the engine module's `prelude.js`).
 ///
 /// What else waits for an instance is no answer and never ends it, and what causes it bounds
 /// it: one `init`, the calls it may have at once ([`PROVIDER_CALLS`](super::PROVIDER_CALLS)), a

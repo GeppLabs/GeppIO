@@ -67,6 +67,12 @@ pub struct RequestId(u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CallId(u64);
 
+/// The number of a delivery whose requests an instance holds back for the pace: 1 to 2^53 - 1,
+/// strictly increasing from 1. The host judges such a request by the delivery it was made in, and
+/// not by the one it comes in: it names that delivery.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct HeldId(u64);
+
 macro_rules! id {
     ($type:ident) => {
         impl $type {
@@ -87,6 +93,7 @@ macro_rules! id {
 
 id!(RequestId);
 id!(CallId);
+id!(HeldId);
 
 /// A log line's level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -166,9 +173,17 @@ pub enum ToHost {
     Request {
         /// Its id.
         id: RequestId,
+        /// The delivery it was made in, when it was held back there.
+        held: Option<HeldId>,
         /// The method and its checked params.
         call: MethodCall,
     },
+    /// The instance holds back requests that it made in this delivery: they come later, and name
+    /// this number. The next number opens; one that is open goes on, and then stands for this
+    /// delivery too.
+    Held(HeldId),
+    /// None of the requests of that number waits any more: no request names it from here on.
+    Freed(HeldId),
     /// The answer to a call the host delivered: a value, or `failed` or `unavailable`. A
     /// reply to a call no longer pending is the broker's to drop.
     Reply {

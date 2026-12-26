@@ -48,7 +48,7 @@ pub enum Capability {
     BackgroundPersistent,
     /// `budget.memory`: a larger memory cap.
     BudgetMemory,
-    /// `budget.time`: a longer computation per event.
+    /// `budget.time`: a longer computation per turn.
     BudgetTime,
     /// `ui.surface`: its own content in the widgets and panels it adds. Built in, so it says
     /// nothing about a grant: each surface also needs the capability of its kind

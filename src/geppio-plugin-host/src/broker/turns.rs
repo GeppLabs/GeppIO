@@ -12,6 +12,16 @@
 //! ([`SHARE_SECONDS`](super::SHARE_SECONDS)), so a new instance starts with what the ended ones
 //! computed, and past the share its deliveries and its next start wait.
 //!
+//! **A delivery may take more turns than one.** The runtime ends a turn with work left
+//! ([`TurnEnd::More`]) when the plugin wrote so much of answers in it, and the driver gives the
+//! instance a turn without a frame ([`Next::GoOn`]) before any other of its own: so it goes on with
+//! the same delivery, and what it asks carries what that one does. Each turn has the whole time
+//! budget and counts for the time share, and waits as any delivery does; between two of them the
+//! other plugins have theirs. The runtime is not taken at its word: only a turn that answered a
+//! call is followed by such a one. Nothing begins in between, so an instance has at most as many of
+//! them in a row as calls it may hold ([`PROVIDER_CALLS`](super::PROVIDER_CALLS)). What a runtime
+//! that says more without an answer left, if anything, runs with the next delivery.
+//!
 //! **A time breach is a failure only when the plugin computed.** The deadline of a delivery is
 //! real time, so a busy machine or a sleep can pass it while the plugin's code waited for the
 //! processor. The host reads the thread's own processor time around each start and turn: a
@@ -32,7 +42,7 @@
 use geppio_fs::Disk;
 
 use super::instance::InstanceId;
-use super::{Broker, Dispatched, EndCause};
+use super::{Broker, Dispatched, Due, EndCause};
 use crate::identity::InstallationId;
 use crate::runtime::{Breach, Launch, Turn, TurnEnd};
 use crate::time::Now;
@@ -66,7 +76,32 @@ impl Measure {
     }
 }
 
+/// What the driver gives an instance next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Next {
+    /// This frame, encoded.
+    Frame(Vec<u8>),
+    /// A turn without a frame, for what the turn before left.
+    GoOn,
+}
+
 impl<D: Disk> Broker<D> {
+    /// What `instance` is given next: what its last turn left before any frame, or `None` when
+    /// nothing waits or its deliveries wait ([`Broker::throttled`]).
+    pub(crate) fn next_turn(&mut self, instance: InstanceId, now: Now) -> Option<Next> {
+        if self.unfinished(instance) {
+            return (!self.throttled(instance, now)).then_some(Next::GoOn);
+        }
+        self.next_frame(instance, now).map(Next::Frame)
+    }
+
+    /// Whether the last turn of `instance` left something that it goes on with.
+    pub(crate) fn unfinished(&self, instance: InstanceId) -> bool {
+        self.instances
+            .get(&instance)
+            .is_some_and(|current| current.unfinished)
+    }
+
     /// The instances that exist now.
     pub(crate) fn live(&self) -> Vec<InstanceId> {
         self.instances.keys().copied().collect()
@@ -95,16 +130,34 @@ impl<D: Disk> Broker<D> {
         })
     }
 
-    /// Whether `instance`'s deliveries wait at `now`: its installation's turns and starts in
-    /// the time share's window computed its share or more.
+    /// Whether `instance`'s deliveries, and its start, wait at `now`: its installation's turns and
+    /// starts in the time share's window computed its share or more, or its requests are owed
+    /// (`rate.rs`).
     pub(crate) fn throttled(&self, instance: InstanceId, now: Now) -> bool {
-        let Some(current) = self.instances.get(&instance) else {
-            return false;
+        self.waits_until(instance, now) > Due::Now
+    }
+
+    /// When `instance` may take its next delivery, or start: now, or once enough of its
+    /// installation's time share left the window and its requests are made up for.
+    pub(super) fn waits_until(&self, instance: InstanceId, now: Now) -> Due {
+        let plugin = self.instances.get(&instance).and_then(|current| {
+            let plugin = self.registry.get(current.installation.id())?;
+            Some((plugin, current.budgets.share_ms().saturating_mul(1_000)))
+        });
+        let Some((plugin, share_us)) = plugin else {
+            return Due::Now;
         };
-        let share_us = current.budgets.share_ms().saturating_mul(1_000);
-        self.registry
-            .get(current.installation.id())
-            .is_some_and(|plugin| plugin.share.used(now.monotonic) >= share_us)
+        let at = now.monotonic;
+        let share = if plugin.share.used(at) < share_us {
+            Due::Now
+        } else {
+            plugin
+                .share
+                .frees_at(share_us, at)
+                .map_or(Due::Never, Due::At)
+        };
+        let pace = plugin.pace.clear_at(at).map_or(Due::Now, Due::At);
+        share.max(pace)
     }
 
     /// The computation `installation`'s instances used in the time share's window that ends at
@@ -171,7 +224,8 @@ impl<D: Disk> Broker<D> {
     /// instance's (the log lines the turn dropped counted in its log), then its end: its cost
     /// charged to the time share, and a breach ending it. A refused request is no failure; one
     /// that leaves more owed to the instance than may wait ends it, and the rest of the turn is
-    /// not read. Whether the instance still exists.
+    /// not read. When it left work and answered a call, the instance goes on with that next
+    /// ([`Next::GoOn`]). Whether the instance still exists.
     pub(crate) fn turn(
         &mut self,
         instance: InstanceId,
@@ -181,7 +235,7 @@ impl<D: Disk> Broker<D> {
     ) -> bool {
         let (frames, end) = turn.into_parts();
         let reported = match end {
-            TurnEnd::Settled { used_us } => used_us,
+            TurnEnd::Settled { used_us } | TurnEnd::More { used_us } => used_us,
             TurnEnd::Breach(_) => 0,
         };
         self.charge(instance, measure.charge(reported), now);
@@ -192,6 +246,7 @@ impl<D: Disk> Broker<D> {
         let Some(current) = self.instances.get(&instance) else {
             return false;
         };
+        let to_answer = current.to_answer();
         if frames.dropped_logs() > 0 {
             let owner = current.installation.clone();
             self.logs.dropped_more(&owner, frames.dropped_logs());
@@ -202,7 +257,17 @@ impl<D: Disk> Broker<D> {
             }
         }
         match end {
-            TurnEnd::Settled { .. } => self.instances.contains_key(&instance),
+            TurnEnd::Settled { .. } | TurnEnd::More { .. } => {
+                let Some(current) = self.instances.get_mut(&instance) else {
+                    return false;
+                };
+                // This bounds the turns in a row, and nothing counts them: each has one call less
+                // to answer than the one before, and gets no other, as `next_turn` gives it no
+                // frame.
+                let more = matches!(end, TurnEnd::More { .. });
+                current.unfinished = more && current.to_answer() < to_answer;
+                true
+            }
             TurnEnd::Breach(breach) => {
                 let cause = self.breach_cause(instance, breach, measure);
                 self.end(instance, cause, now);

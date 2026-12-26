@@ -69,13 +69,16 @@ fn a_value_the_host_could_not_read_fails_its_own_call_and_no_plugin() {
     });
 }
 
-/// A provider that keeps what it is given until its timer lets it answer, with the same value; for
-/// a number it answers at once, with as many empty lists.
+/// A provider that keeps what it is given until its timer lets it answer, with the same value, or
+/// with `later` empty lists when that is what it is given; for a number it answers at once, with as
+/// many empty lists.
 const KEEPER: &str = r#"
 let open;
 const gate = new Promise((resolve) => { open = resolve; });
+const lists = (count) => Array(count).fill([]);
 geppio.endpoints.handle({ kind: "service", name: "keep", version: 1 }, (input) =>
-  typeof input === "number" ? Array(input).fill([]) : gate.then(() => input));
+  typeof input === "number" ? lists(input)
+    : gate.then(() => input.later === undefined ? input : lists(input.later)));
 geppio.timer.on("answer", () => open());
 await geppio.timer.set("answer", { afterMs: 2000 });
 "#;
@@ -143,6 +146,29 @@ fn seven_heavy_calls_do_not_end_a_provider() {
         let said = callers.map(|caller| counted(&lab.lines(caller)));
         let two = [2, 0, 5, 0];
         assert_eq!(said, [[0, 7, 0, 0], two, two, two, [1, 0, 0, 6]]);
+        for plugin in [keeper].into_iter().chain(callers) {
+            assert_eq!(lab.ends(plugin), []);
+        }
+    });
+}
+
+/// The heaviest answers to all the calls a provider may have, six callers', which waited for one
+/// event of it: it writes them over four turns of that delivery, and each caller has every one of
+/// its own.
+#[test]
+fn the_heaviest_answers_of_one_delivery_take_more_turns() {
+    on_host_thread(|| {
+        let shares = [32, 16, 4, 4, 4, 4];
+        let calls = shares.map(|calls| (calls, format!("{{ later: {LISTS} }}")));
+        let (mut lab, keeper, callers) = heavy(calls);
+        lab.start_up();
+        lab.later(1_000);
+        assert_eq!(lab.seen.went_on.get(), 0);
+        lab.later(1_000);
+        assert_eq!(lab.seen.went_on.get(), 3);
+        for (caller, calls) in callers.into_iter().zip(shares) {
+            assert_eq!(counted(&lab.lines(caller)), [calls, 0, 0, 0]);
+        }
         for plugin in [keeper].into_iter().chain(callers) {
             assert_eq!(lab.ends(plugin), []);
         }

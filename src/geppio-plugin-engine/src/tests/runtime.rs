@@ -52,6 +52,7 @@ fn the_module_imports_only_the_host_and_exports_its_abi() {
             "geppio_compile",
             "geppio_compile_prelude",
             "geppio_deliver",
+            "geppio_go_on",
             "geppio_init",
             "geppio_input",
             "geppio_output_len",

@@ -89,6 +89,7 @@ fn a_frame_is_read_only_by_its_own_instances_channel() {
     // it is out of sequence: that instance ends.
     let frame = ToHost::Request {
         id: RequestId::new(2).unwrap(),
+        held: None,
         call: MethodCall::StorageKeys,
     };
     assert_eq!(other.send(&mut w.broker, &frame), Dispatched::Ended);

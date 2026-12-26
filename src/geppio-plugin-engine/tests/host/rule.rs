@@ -3,7 +3,7 @@
 //! plugin: the tick, start-up, the person's controls and reading the broker's state. Plugin
 //! code runs only in a pump, and a pump is bounded by its deadline. The hostile plugin
 //! (`plugins/hostile`) does all it can to get onto that path: every timer it may at the
-//! shortest interval, long turns, requests up to its rate, log lines past their limit and as
+//! shortest interval, long turns, requests far past its pace, log lines past their limit and as
 //! many events as it may, which the audience (`plugins/audience`) takes; the ticker runs
 //! beside them, and the computation hog (`plugins/hog-compute`) brings turns as long as their
 //! budget. Counted, not timed: no start or delivery happens in a frame step, and none begins

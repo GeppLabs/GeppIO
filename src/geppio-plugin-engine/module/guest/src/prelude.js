@@ -48,27 +48,24 @@ const STACK_TRACE_LIMIT = 10;
 const NO_VALUE = 1;
 const TOO_LARGE = 2;
 
-// The pace of the requests (`pacer`): while this many await their answer the others wait here,
-// but each thing under way may have one beside them. Those are the start; the calls taken and
-// not answered, 64 at most; a handler of each timer, 16; and the handlers of events, 33: the host
-// hands an event over only when no answer is left to take, so the earlier ones wait for nothing
-// but calls, of which 32 at most are in flight. So with LEFT at most 498 await an answer, unless
-// the plugin's own code heaps up more: handlers of a repeating timer that outlast its interval or
-// never end, and work it leaves running after it answered a call, as often as others call it.
-// OWED bounds those.
-const UNANSWERED = 256;
-// What waits as the handler of a call ends goes out with its answer, when no more than this many
-// await theirs then. So a caller seldom waits for what the plugin has to do besides, and the
-// plugin's other work is seldom done in the name of a caller whose call only waits to be answered.
-const LEFT = 384;
-// The most that may await an answer: with so many waiting for it, the host ends an instance that
-// asks once more (`OWED_ANSWERS`). One more is refused here instead,
-// `budgetExceeded`/`pendingRequests`.
-const OWED = 1024;
+// The pace of the requests (`pacer`): so many await their answer at once, calls to other plugins
+// apart, since they may take as long as their deadline; the others wait here. A host answers what
+// is no call at once, so few are enough to keep it busy, and the answers that stand before that of
+// one asked later are few too.
+const ASKED = 16;
+const CALLED = 32;
+// While fewer numbers than this are open, each delivery whose requests wait has one of its own.
+// Then a thing that has one goes on with it. With 64 open a host lets nothing more begin
+// (`HELD_BUSY`), and each of the 48 above may bring another as its answer comes: that is less than
+// what may be open (`HELD_OPEN`).
+const OWN_NUMBER = 16;
 // The UTF-16 units of the requests one delivery sends before the others wait: 3 MiB at most, and
 // a frame more. With an answer to each of 64 calls and the log lines, that stays within what the
 // host takes of one delivery (`MAX_TURN_FRAMES`, `TURN_BYTES`).
 const TURN_UNITS = 1048576;
+// How many requests one delivery tells the host to drop. The answer to one more still comes, for
+// nobody.
+const TURN_CANCELS = 64;
 
 let used = false;
 
@@ -186,48 +183,40 @@ function leave(line, item) {
   item.after = null;
 }
 
-// The requests of plugin code, sent at a pace: however much it asks for at once, one delivery
-// sends no more than the host takes of it, and no more answers wait for the instance than may.
-// What is past the pace waits here, in order, and goes out as answers come.
+// The requests of plugin code, sent at a pace: however much it asks for at once, few await their
+// answer and one delivery sends no more than the host takes of it. The others wait here, and go out
+// as answers come, in any delivery. None is refused for coming too soon.
 //
-// Each request keeps to its thing: the start, or the call, the event or the timer's event whose
-// delivery it was made in; an answer goes on with the thing its request was made for. The host
-// decides what a request may do by the delivery it comes in: who called, whose event it is. Sent
-// in another thing's delivery, a request would leave behind the plugin it is made for, or be
-// refused for one it has nothing to do with. So each thing has a line of its own, which only its
-// own deliveries let out, and the first of a line goes out whatever the pace when none of its
-// thing awaits an answer: no other delivery would come to let it go.
+// Each request belongs to a thing: the start, or the call, the event or the timer's event whose
+// delivery it was made in; an answer goes on with the thing its request was made for. What waits of
+// each thing stands in a line of its own, and the lines take turns, so what the plugin asks for one
+// caller, however much, holds nobody else's up for longer than one request of each line; but for
+// calls, of which the next waits, with all behind it in its line, until one of CALLED is answered.
 //
-// A call is a thing that ends: once it is answered, what the plugin sends is no longer for its
-// caller. So the answer waits as well, until no request waits that may have been made for the
-// call: one made since it came and before its handler ended, in whatever thing's delivery, as the
-// handler may have waited there for something it shares with others. When all of them fit in LEFT,
-// those of this delivery's line go out for it past UNANSWERED, but never past TURN_UNITS. Any
-// delivery may carry an answer. The wait ends, since a line goes on with each of its answers, and
-// those come at once or within the time of a call: that time also ends the wait of two plugins for
-// each other's answers. But the caller may stop waiting first: where a handler, of its call or of
-// another, asked for thousands of things, or passed on more than one delivery sends to plugins
-// that are slow.
+// The host decides what a request may do by the delivery it was made in: who called, whose event it
+// is. It knows that of one that comes at once. Of one that has to wait it is told: the delivery
+// that makes it says `held` with a number, the request names that number as it goes out, and
+// `freed` says that none of that number is left. So the answer to a call waits for nothing, and
+// what is sent later for its caller still carries it.
 //
-// What is made after the handler ended holds no answer back, and one case of it escapes the host:
-// made in the delivery of an answer that still carries the caller, past what that delivery sends,
-// a request may go out with another answer of its line, which carries nobody. The host is to
-// judge a request by the delivery it was made in.
+// Something is always awaited while anything waits, so another delivery always comes.
 function pacer(send) {
   let nextRequest = 0;
-  // How many requests await their answer, in all.
-  let unanswered = 0;
-  // How many requests were made, in all: the number of the last. How many wait here, in any line.
-  let made = 0;
-  let waiting = 0;
-  // The calls the plugin has not answered, in the order they came.
-  const calls = fields("first", null, "last", null);
+  // How many await their answer: calls to other plugins, and other requests.
+  let calls = 0;
+  let asks = 0;
   // What this delivery sent: the units of its requests, and its cancels.
   let units = 0;
   let cancels = 0;
-  // The thing this delivery is about: how many of its requests await their answer, and the first
-  // and the last of those that wait here.
+  // The thing this delivery is about, once there is a request of it: the requests that wait of it,
+  // and the last number of its deliveries, while it is open.
   let current = null;
+  // The things that have requests waiting, in the order of their turns.
+  const lines = fields("first", null, "last", null);
+  // The last number, how many are open, and that of this delivery: its id, and how many wait of it.
+  let lastNumber = 0;
+  let open = 0;
+  let number = null;
   // Request id -> the request, until its answer comes or the host was told to drop it.
   const sent = new MapCtor();
   // Promise -> the request, until it settles.
@@ -235,9 +224,18 @@ function pacer(send) {
 
   // A delivery begins, about a thing of its own unless it is an answer.
   function begin() {
+    const before = number;
+    number = null;
+    if (before !== null && before.waits === 0) free(before);
     units = 0;
     cancels = 0;
-    current = fields("unanswered", 0, "first", null, "last", null);
+    current = null;
+  }
+
+  function free(one) {
+    open--;
+    if (one.thing.number === one) one.thing.number = null;
+    send('{"type":"freed","id":' + one.id + "}");
   }
 
   function settle(request, settler, value) {
@@ -248,67 +246,78 @@ function pacer(send) {
   // `request` no longer awaits its answer.
   function forget(request) {
     remove(sent, request.id);
-    request.thing.unanswered--;
-    unanswered--;
+    if (request.call) calls--;
+    else asks--;
   }
 
-  // A call came. `earlier`: how many of those that wait here were made before it.
-  function called() {
-    const call = fields("since", made, "earlier", waiting, "until", 0, "waits", 0, "reply", null,
-      "before", null, "after", null);
-    join(calls, call);
-    return call;
-  }
-
-  // The handler of `call` ended: `reply` sends its answer, now or once none waits that may have
-  // been made for it. It runs no plugin code.
-  function ended(call, reply) {
-    call.until = made;
-    call.waits = waiting - call.earlier;
-    call.reply = reply;
-    if (call.waits === 0) answer(call);
-    else if (unanswered + call.waits <= LEFT) release(LEFT);
-  }
-
-  function answer(call) {
-    leave(calls, call);
-    call.reply();
-  }
-
-  // `request` waits here no more: it went out, was refused here or was given up.
-  function gone(request) {
-    waiting--;
-    let call = calls.first;
-    while (call !== null) {
-      const next = call.after;
-      if (request.number <= call.since) call.earlier--;
-      else if (request.number <= call.until && --call.waits === 0) answer(call);
-      call = next;
-    }
-  }
-
-  // Sends what waits of this delivery's thing, in order, as far as the pace lets it: while fewer
-  // than `most` await their answer.
-  function release(most) {
-    while (current.first !== null) {
-      const paced = unanswered >= most || units >= TURN_UNITS;
-      if (paced && current.unanswered > 0) return;
-      const request = current.first;
-      leave(current, request);
-      const text = '{"type":"request","id":' + (nextRequest + 1) + request.text;
-      request.text = "";
-      const refused =
-        unanswered >= OWED ? "pendingRequests" : send(text) !== 0 ? "messageSize" : null;
-      if (refused === null) {
-        request.id = ++nextRequest;
-        put(sent, request.id, request);
-        current.unanswered++;
-        unanswered++;
-        units += text.length;
-      } else {
-        settle(request, request.reject, local("budgetExceeded", refused));
+  // `request` waits, and this delivery is over before it goes out: it takes the number of this
+  // delivery, which the host is told of once.
+  function hold(request) {
+    if (number === null) {
+      number = open < OWN_NUMBER ? null : current.number;
+      if (number === null) {
+        open++;
+        number = fields("id", ++lastNumber, "waits", 0, "thing", current);
+        current.number = number;
       }
-      gone(request);
+      send('{"type":"held","id":' + number.id + "}");
+    }
+    request.number = number;
+    number.waits++;
+  }
+
+  // `request` leaves its line: it goes out or was given up.
+  function left(request) {
+    const thing = request.thing;
+    leave(thing, request);
+    if (thing.first === null) leave(lines, thing);
+  }
+
+  // None of its number is left, unless this delivery still makes some.
+  function gone(request) {
+    const of = request.number;
+    if (of !== null && --of.waits === 0 && of !== number) free(of);
+  }
+
+  // Whether `request` may go out now. The first one may whatever it is.
+  function mayGo(request) {
+    const some = calls + asks > 0;
+    return (request.call ? calls < CALLED : asks < ASKED) && !(some && units >= TURN_UNITS);
+  }
+
+  function go(request) {
+    const made = request.number === null ? "" : ',"held":' + request.number.id;
+    const text = '{"type":"request","id":' + (nextRequest + 1) + made + request.text;
+    request.text = "";
+    if (send(text) === 0) {
+      request.id = ++nextRequest;
+      put(sent, request.id, request);
+      if (request.call) calls++;
+      else asks++;
+      units += text.length;
+    } else {
+      settle(request, request.reject, local("budgetExceeded", "messageSize"));
+    }
+    gone(request);
+  }
+
+  // Sends what waits, one of each line by turns, as far as the pace lets it.
+  function release() {
+    if (calls >= CALLED && asks >= ASKED) return;
+    let thing = lines.first;
+    while (thing !== null) {
+      let next = thing.after;
+      const request = thing.first;
+      if (mayGo(request)) {
+        left(request);
+        go(request);
+        if (thing.first !== null) {
+          leave(lines, thing);
+          join(lines, thing);
+          if (next === null) next = thing;
+        }
+      }
+      thing = next;
     }
   }
 
@@ -321,13 +330,22 @@ function pacer(send) {
     });
     try {
       const text = ',"method":' + stringify(method) + ',"params":' + build() + "}";
-      const request = fields("id", 0, "number", ++made, "text", text, "thing", current,
-        "before", null, "after", null, "promise", promise, "resolve", resolve,
-        "reject", reject, "voided", voided);
+      if (current === null) {
+        current = fields("first", null, "last", null, "number", null,
+          "before", null, "after", null);
+      }
+      const request = fields("id", 0, "text", text, "call", method === "endpoints.call",
+        "thing", current, "number", null, "before", null, "after", null,
+        "promise", promise, "resolve", resolve, "reject", reject, "voided", voided);
       put(byPromise, promise, request);
-      join(current, request);
-      waiting++;
-      release(UNANSWERED);
+      if (lines.first === null && mayGo(request)) {
+        go(request);
+      } else {
+        if (current.first === null) join(lines, current);
+        join(current, request);
+        release();
+        if (has(byPromise, promise) && request.id === 0) hold(request);
+      }
     } catch (error) {
       reject(error);
     }
@@ -344,38 +362,36 @@ function pacer(send) {
     forget(request);
     if (hasOwn(frame, "error")) settle(request, request.reject, geppioError(frame.error));
     else settle(request, request.resolve, request.voided ? undefined : frame.result);
-    release(UNANSWERED);
+    release();
   }
 
   // `geppio.cancel`: the promise rejects now. A request that waits here just leaves. For one that
-  // went out the host is told, and its answer never comes; except when requests of another thing
-  // wait for that answer to go out, or when this delivery sent as much as it may: then the
-  // answer still comes, for nobody.
+  // went out the host is told, and its answer never comes; except when this delivery sent as much
+  // as it may: then the answer still comes, for nobody, and lets go what waits.
   function cancel(promise) {
     const request = get(byPromise, promise);
     if (request === undefined) return false;
-    const thing = request.thing;
-    const awaited = thing !== current && thing.unanswered === 1 && thing.first !== null;
     if (request.id === 0) {
-      leave(thing, request);
+      left(request);
       gone(request);
-    } else if (!awaited && units < TURN_UNITS && cancels < UNANSWERED) {
+    } else if (units < TURN_UNITS && cancels < TURN_CANCELS) {
       forget(request);
       cancels++;
       send(stringify(fields("type", "cancel", "id", request.id)));
     }
     settle(request, request.reject, local("cancelled"));
-    release(UNANSWERED);
+    release();
     return true;
   }
 
-  return fields("begin", begin, "ask", ask, "answered", answered, "cancel", cancel,
-    "called", called, "ended", ended);
+  return fields("begin", begin, "ask", ask, "answered", answered, "cancel", cancel);
 }
 
 // The module's own code gives `send(text)`, which hands the host one frame (0: admitted), and
-// `write(value, another)`, the JSON text of a value, `undefined` where there is none, or `NO_VALUE`
-// or `TOO_LARGE`; `another`: the value goes to another plugin, so it may weigh less. Neither throws.
+// `write(value, another, answer)`, the JSON text of a value, `undefined` where there is none, or
+// `NO_VALUE` or `TOO_LARGE`; `another`: the value goes to another plugin, so it may weigh less;
+// `answer`: it answers a call, and counts for how much of answers one turn writes before the jobs
+// left wait for the next. Neither throws.
 export function setup(send, write) {
   if (used) throw new TypeErrorCtor("the prelude is set up once");
   used = true;
@@ -417,7 +433,7 @@ export function setup(send, write) {
   // and too many levels; and so is a value of too many parts, or too heavy for `another` plugin
   // (`budgetExceeded`/`messageSize`).
   function encode(value, another) {
-    const text = write(value, another);
+    const text = write(value, another, false);
     if (text === NO_VALUE) throw local("invalid", "params");
     if (text === TOO_LARGE) throw local("budgetExceeded", "messageSize");
     return text === undefined ? "null" : text;
@@ -472,25 +488,21 @@ export function setup(send, write) {
     }
     const state = fields("cancelled", false);
     put(calls, id, state);
-    const call = pace.called();
     const info = create(null);
     defineProperty(info, "caller", fields("value", plainRef(frame.caller), "enumerable", true));
     defineProperty(info, "cancelled", fields("get", () => state.cancelled, "enumerable", true));
     freeze(info);
-    // Written as the handler ends, though it may go out later: the plugin may change its value
-    // meanwhile. An answer that waits keeps nothing of the frame, whose input may be large.
+    // It goes out as the handler ends, whatever the plugin still asks for.
     runHandler(handler, [frame.input, info], (ok, value) => {
       remove(calls, id);
       const reply = ok ? given(id, service ? value : null) : failed(id, value);
-      pace.ended(call, () => {
-        if (send(reply) !== 0) send(tooLarge(id));
-      });
+      if (send(reply) !== 0) send(tooLarge(id));
     });
   }
 
   // The answer to the call `id` whose handler gave `value`.
   function given(id, value) {
-    const text = write(value, true);
+    const text = write(value, true, true);
     if (text === NO_VALUE) return failed(id, local("invalid", "params"));
     if (text === TOO_LARGE) return tooLarge(id);
     return '{"type":"reply","id":' + id + ',"result":' + (text === undefined ? "null" : text) + "}";
@@ -507,21 +519,20 @@ export function setup(send, write) {
     return stringify(fields("type", "reply", "id", id, "error", error));
   }
 
-  function answerEvent(frame) {
-    let handler;
-    let args;
-    if (frame.source === "timer") {
-      handler = get(timers, frame.name);
-      args = [];
-    } else {
-      handler = get(listeners, sourceOf(frame.provider, frame.name, frame.version));
-      args = [
+  // An event's handler, if there is one, runs with `args`; what it gives is nobody's.
+  const heard = (handler, args) => {
+    if (handler !== undefined) runHandler(handler, args, () => {});
+  };
+
+  // What an event does, by its source: the one place that knows the sources.
+  const events = fields(
+    "timer", (frame) => heard(get(timers, frame.name), []),
+    "endpoint", (frame) =>
+      heard(get(listeners, sourceOf(frame.provider, frame.name, frame.version)), [
         frame.payload,
         freeze(fields("provider", plainRef(frame.provider), "dropped", frame.dropped)),
-      ];
-    }
-    if (handler !== undefined) runHandler(handler, args, () => {});
-  }
+      ]),
+  );
 
   function declaresExposure(kind, name, version) {
     for (let i = 0; i < declared.exposes.length; i++) {
@@ -674,16 +685,16 @@ export function setup(send, write) {
         answerCall(frame);
         return;
       case "event":
-        answerEvent(frame);
+        if (events[frame.source] === undefined) break;
+        events[frame.source](frame);
         return;
       case "cancel": {
         const state = get(calls, frame.id);
         if (state !== undefined) state.cancelled = true;
         return;
       }
-      default:
-        throw new TypeErrorCtor("not a host frame");
     }
+    throw new TypeErrorCtor("not a host frame");
   }
 
   return freeze(fields(

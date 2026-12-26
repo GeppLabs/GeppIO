@@ -25,7 +25,7 @@ const IMPORTS: [(&str, &str, Kind); 2] = [
 ];
 
 /// What the module exports.
-const EXPORTS: [(&str, Kind); 10] = [
+const EXPORTS: [(&str, Kind); 11] = [
     ("memory", Kind::Memory),
     ("geppio_input", Kind::Func),
     ("geppio_output_ptr", Kind::Func),
@@ -36,6 +36,7 @@ const EXPORTS: [(&str, Kind); 10] = [
     ("geppio_prelude", Kind::Func),
     ("geppio_deliver", Kind::Func),
     ("geppio_start", Kind::Func),
+    ("geppio_go_on", Kind::Func),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

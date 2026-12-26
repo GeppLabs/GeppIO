@@ -11,6 +11,10 @@
 //!   that instance's, one by one, before anything else happens; a runtime cannot speak for
 //!   another instance, and the frames of an event's turn carry that event's chain whatever the
 //!   runtime does;
+//! - a turn may end with work left ([`TurnEnd::More`]), as when its plugin ends many calls with
+//!   large answers at once: the host gives it another, without a frame, before any frame of its
+//!   own ([`PluginRuntime::go_on`]). The host does not take the runtime's word for it: it goes on
+//!   only with a turn that answered a call (`broker/turns.rs`);
 //! - a turn's frames are collected only through [`Frames`], which the host owns: in the order
 //!   the instance sent them, each at most
 //!   [`limits::FRAME_BYTES`] (a longer one is refused
@@ -47,8 +51,8 @@ pub const MAX_TURN_FRAMES: usize = 1_024;
 /// ([`PROVIDER_CALLS`](crate::broker::PROVIDER_CALLS)), as when their handlers waited for one
 /// thing together, then what the shipped prelude sends of requests in one delivery
 /// (`TURN_UNITS` in the engine module's `prelude.js`, three bytes at most each, and a frame
-/// more) and the log lines a turn may have; a test adds it up, and one of the engine's writes
-/// that many answers within the time of one event.
+/// more) and the log lines a turn may have; a test adds it up. The engine's module ends a turn
+/// long before so many answers (`TURN_ANSWERS` in it).
 pub const TURN_BYTES: usize = 24 * 1_048_576;
 /// The most log lines one turn hands back (the burst of the log's drop limit); later ones are
 /// dropped and counted as the log's drop limit counts them.
@@ -217,6 +221,12 @@ pub enum TurnEnd {
         /// The computation the turn took, in µs, not rounded up.
         used_us: u64,
     },
+    /// It ended with work of the instance left, for [`PluginRuntime::go_on`], having computed for
+    /// `used_us`.
+    More {
+        /// The computation the turn took, in µs, not rounded up.
+        used_us: u64,
+    },
     /// A breach ended it: the instance is gone in the runtime.
     Breach(Breach),
 }
@@ -260,10 +270,14 @@ pub trait PluginRuntime {
     /// `wall` is the time of day the instance sees, its pump's.
     fn start(&mut self, launch: Launch<'_>, wall: Time) -> Result<Self::Instance, Breach>;
 
-    /// Delivers one host frame and runs the instance until the turn settles: the frames it
-    /// sent meanwhile, and how the turn ended. `wall` is the time of day the instance sees:
-    /// the host reads it once per pump, so every delivery of a pump gives the same.
+    /// Delivers one host frame and runs the instance until the turn settles, or stops with work
+    /// left: the frames it sent meanwhile, and how the turn ended. `wall` is the time of day the
+    /// instance sees: the host reads it once per pump, so every delivery of a pump gives the same.
     fn deliver(&mut self, instance: &mut Self::Instance, frame: &[u8], wall: Time) -> Turn;
+
+    /// Goes on with what the turn before left ([`TurnEnd::More`]): one turn more of the same
+    /// delivery, without a frame, with the whole of the time budget again.
+    fn go_on(&mut self, instance: &mut Self::Instance, wall: Time) -> Turn;
 
     /// Stops an instance at once and frees what it holds.
     fn stop(&mut self, instance: Self::Instance);

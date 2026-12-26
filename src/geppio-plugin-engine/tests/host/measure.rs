@@ -1,12 +1,20 @@
 //! What a plugin's trees cost the host, printed on demand (`docs/development/testing.md`,
 //! "Measurements on demand"): the private bytes one takes while it is held, the time to read it
 //! from its file, and what a file of nothing but nested members takes for a moment before it is
-//! refused. The host is to hold the latest tree of each surface.
+//! refused. The host is to hold the latest tree of each surface. And what a plugin's requests and
+//! calls cost, with the engine and the broker.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use geppio_plugin_api::protocol::{MethodCall, Received, ToHost};
+use geppio_plugin_api::{ApiError, ApiLevel, Channel, Tree, limits};
+use geppio_plugin_host::activity::Verdict;
+use geppio_plugin_host::broker::Placement;
+use geppio_plugin_host::runtime::{MAX_TURN_FRAMES, TURN_BYTES};
+
+use super::measure_drawing::{Drawing, PANEL, click, view};
+use super::pace::{consumed, exposed};
 use super::*;
-use geppio_plugin_api::{ApiError, ApiLevel, Tree, limits};
 
 /// Trees held at once: one takes its share of the private bytes they add.
 const HELD: usize = 32;
@@ -92,6 +100,174 @@ fn peak(work: impl FnOnce()) -> u64 {
         done.store(true, Ordering::Release);
         watch.join().expect("it ends").saturating_sub(before)
     })
+}
+
+/// How long each round of a lab that `make` makes takes, two seconds after the one before: a timer
+/// of one of its plugins fires, and `runs` turns do all there is to do. Ten rounds of each of five
+/// labs: a plugin that does nothing but answer its own timer is suspended after 30 s.
+fn rounds(make: impl Fn() -> Lab, runs: u64) -> Vec<Duration> {
+    let ten = |_| -> Vec<Duration> {
+        let mut lab = make();
+        lab.start_up();
+        let round = |_| {
+            lab.clock.pass(2_000, 0);
+            lab.host.tick();
+            let before = lab.seen.runs.get();
+            let begun = Instant::now();
+            lab.drain();
+            let took = begun.elapsed();
+            assert_eq!(lab.seen.runs.get() - before, runs, "all of it done");
+            took
+        };
+        (0..10).map(round).collect()
+    };
+    (0..5).flat_map(ten).collect()
+}
+
+/// Prints how long the rounds of `what` took.
+fn print(what: &str, mut times: Vec<Duration>) {
+    times.sort_unstable();
+    println!(
+        "measured: {what}: {:?}, at least {:?}, at most {:?}",
+        times[times.len() / 2],
+        times[0],
+        times[times.len() - 1]
+    );
+}
+
+/// What a call costs whose answer is a small one, as nearly all are: a hundred one after another,
+/// each two turns.
+#[test]
+#[ignore = "a measurement: prints numbers"]
+fn measure_a_plugins_small_answers() {
+    const CALLS: u64 = 100;
+    const TASKS: &str = r#"
+        geppio.endpoints.handle({ kind: "service", name: "tasks.get", version: 1 },
+          ({ id }) => ({ id, title: "Fix the build", done: false }));"#;
+    let make = || {
+        let mut lab = Lab::new();
+        let shares = exposed("service", "tasks.get");
+        let tasks = lab.install_sharing("acme.tasks", &shares, "", TASKS);
+        let reads = consumed("acme.tasks", "service", "tasks.get");
+        let code = format!(
+            r#"const provider = {{ publisher: "local", id: "acme.tasks" }};
+            const target = {{ provider, kind: "service", name: "tasks.get", version: 1 }};
+            geppio.timer.on("read", async () => {{
+              for (let id = 0; id < {CALLS}; id++) await geppio.endpoints.call(target, {{ id }});
+            }});
+            await geppio.timer.set("read", {{ afterMs: 2000, everyMs: 2000 }});"#
+        );
+        let reader = lab.install_sharing("acme.reader", "", &reads, &code);
+        lab.give_edge(reader, tasks, EndpointKind::Service, "tasks.get");
+        lab
+    };
+    let times = on_host_thread(move || rounds(make, 1 + 2 * CALLS));
+    print(&format!("{CALLS} calls with a small answer"), times);
+}
+
+/// What a request costs while its plugin owes none: a hundred reads at a time, one after another or
+/// all at once, and two seconds between, which make up for them.
+#[test]
+#[ignore = "a measurement: prints numbers"]
+fn measure_a_plugins_reads() {
+    const READS: u64 = 100;
+    for (how, code) in [
+        ("one after another", r#"await geppio.storage.get("k");"#),
+        ("at once", r#"geppio.storage.get("k");"#),
+    ] {
+        let make = move || {
+            let mut lab = Lab::new();
+            lab.install_code(
+                "acme.reader",
+                &format!(
+                    r#"geppio.timer.on("read", async () => {{
+                      for (let i = 0; i < {READS}; i++) {{ {code} }}
+                    }});
+                    await geppio.timer.set("read", {{ afterMs: 2000, everyMs: 2000 }});"#
+                ),
+            );
+            lab
+        };
+        let times = on_host_thread(move || rounds(make, 1 + READS));
+        print(&format!("{READS} reads {how}"), times);
+    }
+}
+
+/// Writes one request more for the next turn: of which round, and which of that turn.
+type Asks<'a> = &'a dyn Fn(&mut Drawing, usize, usize);
+
+/// The request that sets `key` to a text of so many `letters`.
+#[expect(clippy::panic, reason = "a test helper fails the test it runs")]
+fn set(key: usize, letters: usize) -> MethodCall {
+    let params = format!(r#"{{"key":"k{key}","value":"{}"}}"#, "x".repeat(letters));
+    let frame = format!(r#"{{"type":"request","id":1,"method":"storage.set","params":{params}}}"#);
+    let read = Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+    let Ok(Received::Frame(frame)) = read else {
+        panic!("a request");
+    };
+    let ToHost::Request { call, .. } = frame.into_frame() else {
+        panic!("a request");
+    };
+    call
+}
+
+/// What one turn costs the host that holds as many requests as a turn may: only code that writes the
+/// prelude's frames itself sends so many. The time of the pump that runs it: the host reads each
+/// request, does it and queues its answer. The plugin is scripted, so no code of its own is in it.
+#[test]
+#[ignore = "a measurement: prints numbers"]
+fn measure_a_plugins_largest_turns() {
+    const ROUNDS: usize = 5;
+    // What a turn may hold in all, and what the trees of one may, for each request.
+    let letters = TURN_BYTES / MAX_TURN_FRAMES - 200;
+    let bytes = limits::UI_TREES_BYTES / MAX_TURN_FRAMES;
+    let label = r#"{"kind":"text","text":{"data":"a line of a few words"}}"#.to_owned();
+    let allowed = |drawing: &Drawing| -> u64 {
+        let grants = drawing.host.broker().grants();
+        let log = grants.activity(InstallationId::from_bytes([1; 16]));
+        let decisions = log.into_iter().flat_map(|log| log.decisions());
+        let allowed = decisions.filter(|entry| entry.verdict == Verdict::Allowed);
+        allowed.map(|entry| entry.count).sum()
+    };
+    let kinds: [(&str, Asks<'_>); 3] = [
+        ("storage.set of 900 letters", &|drawing, _, n| {
+            drawing.asks(0, set(n, 900));
+        }),
+        ("storage.set of 24 KB", &|drawing, _, n| {
+            drawing.asks(0, set(n % 32, letters));
+        }),
+        ("ui.render of 1 KB", &|drawing, round, n| {
+            let nodes = vec![label.clone(); 12];
+            let taken = drawing.renders(0, PANEL, &view(round * MAX_TURN_FRAMES + n, nodes));
+            assert!((900..=bytes).contains(&taken), "{taken} of {bytes}");
+        }),
+    ];
+    for (what, ask) in kinds {
+        let mut drawing = Drawing::of(1);
+        drawing.renders(0, PANEL, &view(0, Vec::new()));
+        drawing.place(0, PANEL, Placement::Shown);
+        assert_eq!(drawing.changes().len(), 1, "its first tree");
+        let mut times = Vec::with_capacity(ROUNDS);
+        let mut done = 0;
+        for round in 0..ROUNDS {
+            for n in 0..MAX_TURN_FRAMES {
+                ask(&mut drawing, round, n);
+            }
+            // It makes up for the last turn, and takes the answers that waited.
+            drawing.skip(60_000);
+            drawing.changes();
+            drawing.skip(60_000);
+            drawing.does(0, PANEL, click());
+            let before = allowed(&drawing);
+            let begun = Instant::now();
+            // No turn begins after the first, which takes longer than this.
+            drawing.host.pump(1);
+            times.push(begun.elapsed());
+            done = allowed(&drawing) - before;
+        }
+        println!("a turn of {MAX_TURN_FRAMES} {what}: {done} done");
+        print(&format!("a turn of {MAX_TURN_FRAMES} {what}"), times);
+    }
 }
 
 #[test]

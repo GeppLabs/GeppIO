@@ -402,7 +402,8 @@ pub enum FrameProblem {
     /// provider may not send.
     Shape,
     /// An id out of sequence: a request id that does not follow the last, a reply to a call
-    /// never issued, a cancel of a request never sent.
+    /// never issued, a cancel of a request never sent; a held delivery's that is neither open nor
+    /// the next one, or one more than may be open.
     Sequence,
     /// A text longer than its limit.
     Text,

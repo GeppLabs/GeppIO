@@ -20,6 +20,7 @@ const PLUGIN: u32 = 0;
 const COMPILE: u32 = 1;
 const OK: i32 = 0;
 const EXCEPTION: i32 = 1;
+const MORE: i32 = 4;
 
 /// The import's answers: the frame was admitted, or it is too large and was not read.
 const ADMITTED: u32 = 0;
@@ -173,6 +174,7 @@ struct Exports {
     prelude: TypedFunc<u32, i32>,
     deliver: TypedFunc<u32, i32>,
     start: TypedFunc<u32, i32>,
+    go_on: TypedFunc<(), i32>,
 }
 
 /// One instance of the engine module (see the module documentation).
@@ -225,6 +227,7 @@ impl Instance {
             prelude: typed(&instance, &mut store, "geppio_prelude")?,
             deliver: typed(&instance, &mut store, "geppio_deliver")?,
             start: typed(&instance, &mut store, "geppio_start")?,
+            go_on: typed(&instance, &mut store, "geppio_go_on")?,
         };
         store.data_mut().memory = Some(exports.memory);
         let mut started = Instance {
@@ -310,18 +313,25 @@ impl Instance {
         self.status(status)
     }
 
-    /// Hands the prelude one host frame and runs what it leads to.
-    pub(crate) fn deliver(&mut self, frame: &[u8]) -> Result<(), Failure> {
+    /// Hands the prelude one host frame and runs what it leads to; whether some of that is left.
+    pub(crate) fn deliver(&mut self, frame: &[u8]) -> Result<bool, Failure> {
         let len = self.write_input(frame)?;
         let status = self.invoke(|e, store| e.deliver.call(store, len))?;
-        self.status(status)
+        self.left(status)
     }
 
-    /// Evaluates the plugin's module from `bytecode` and runs what it leads to.
-    pub(crate) fn start_module(&mut self, bytecode: &[u8]) -> Result<(), Failure> {
+    /// Evaluates the plugin's module from `bytecode` and runs what it leads to; whether some of
+    /// that is left.
+    pub(crate) fn start_module(&mut self, bytecode: &[u8]) -> Result<bool, Failure> {
         let len = self.write_input(bytecode)?;
         let status = self.invoke(|e, store| e.start.call(store, len))?;
-        self.status(status)
+        self.left(status)
+    }
+
+    /// Runs what was left; whether some of it still is.
+    pub(crate) fn go_on(&mut self) -> Result<bool, Failure> {
+        let status = self.invoke(|e, store| e.go_on.call(store, ()))?;
+        self.left(status)
     }
 
     /// Calls into the module. A trap kills the instance, and so does a growth the limiter
@@ -349,6 +359,15 @@ impl Instance {
     fn die<T>(&mut self, breach: Breach) -> Result<T, Failure> {
         self.dead = true;
         Err(Failure::Breach(breach))
+    }
+
+    /// Whether the operation that returned `status` left something to run: it stopped after so many
+    /// answers (`TURN_ANSWERS` of the module).
+    fn left(&mut self, status: i32) -> Result<bool, Failure> {
+        if status == MORE {
+            return Ok(true);
+        }
+        self.status(status).map(|()| false)
     }
 
     /// A status the module returned: success, the code's exception, or anything else (the

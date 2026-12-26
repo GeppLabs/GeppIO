@@ -14,6 +14,7 @@ use super::*;
 use crate::broker::{
     CALLER_BYTES, FEW_CALLS, ITEM_BYTES, KEPT_CALLS, PROVIDER_BYTES, PROVIDER_CALLS,
 };
+use crate::time::MINUTE;
 
 const BUSY: Result<Json, ReplyError> = Err(ReplyError::Unavailable);
 const FULL: Result<Json, ReplyError> = Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
@@ -271,33 +272,53 @@ fn logged(w: &World<MemoryDisk>) -> Vec<String> {
 /// Nothing else tells the provider's author; but who asks for such an answer again and again does
 /// not fill the log with that line, in which the plugin's own would be lost.
 #[test]
-fn a_providers_log_says_once_in_a_row_that_answers_were_too_large() {
+fn a_providers_log_says_once_a_minute_how_many_answers_were_too_large() {
     let mut w = world(false);
     let store = Guest::start(&mut w.broker, w.store);
     let mut first = caller(&mut w, "acme.first", 10);
-    let mut ask = |w: &mut World<MemoryDisk>, times: usize| {
+    let mut ask = |w: &mut World<MemoryDisk>, times: usize, at: Now| {
         for _ in 0..times {
-            first.request(&mut w.broker, get(json!(0)));
-            let (call, _) = store.call(&mut w.broker);
-            too_large(&store, &mut w.broker, call);
+            first.request_at(&mut w.broker, get(json!(0)), at);
+            let frames = store.frames_at(&mut w.broker, at);
+            let [ToGuest::Call(call)] = frames.as_slice() else {
+                panic!("not one call: {frames:?}");
+            };
+            let frame = says_too_large(call.id);
+            let read = w.broker.dispatch(store.id, frame.as_bytes(), at).unwrap();
+            assert_eq!(read, Dispatched::Read);
+            // The caller hears of each.
+            assert_eq!(first.frames_at(&mut w.broker, at).len(), 1);
         }
     };
-    ask(&mut w, 3);
-    let told = logged(&w);
-    assert_eq!(told.len(), 1, "{told:?}");
-    assert!(told[0].starts_with("endpoints.handle: an answer was too large"));
-    let own = r#"{"type":"log","level":"info","message":"its own"}"#;
-    store.raw(&mut w.broker, own);
-    ask(&mut w, 2);
-    let line = told[0].as_str();
-    assert_eq!(logged(&w), [line, "its own", line]);
+    ask(&mut w, 3, now());
+    store.raw(
+        &mut w.broker,
+        r#"{"type":"log","level":"info","message":"its own"}"#,
+    );
+    ask(&mut w, 2, now().after(MINUTE - 1));
+    ask(&mut w, 2, now().after(MINUTE));
+    let lines = logged(&w);
+    let [first, own, second] = lines.as_slice() else {
+        panic!("{lines:?}");
+    };
+    let what = "endpoints.handle: an answer too large or too heavy";
+    assert!(first.starts_with(what) && first.ends_with(": 1"), "{first}");
+    assert_eq!(own, "its own");
+    assert!(
+        second.starts_with(what) && second.ends_with(": 5"),
+        "{second}"
+    );
 }
 
-/// The prelude of `guest` says that its answer to `call` was too large.
-fn too_large(guest: &Guest, broker: &mut Broker<MemoryDisk>, call: CallId) -> Dispatched {
+/// The frame by which a prelude says that its answer to `call` was too large.
+fn says_too_large(call: CallId) -> String {
     let id = call.get();
-    let text = format!(r#"{{"type":"reply","id":{id},"error":{{"code":"tooLarge"}}}}"#);
-    guest.raw(broker, &text)
+    format!(r#"{{"type":"reply","id":{id},"error":{{"code":"tooLarge"}}}}"#)
+}
+
+/// The prelude of `guest` says it.
+fn too_large(guest: &Guest, broker: &mut Broker<MemoryDisk>, call: CallId) -> Dispatched {
+    guest.raw(broker, &says_too_large(call))
 }
 
 /// It answers its call as any other answer does, and only once.

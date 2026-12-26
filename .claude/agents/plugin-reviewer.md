@@ -20,7 +20,7 @@ Check each invariant against the diff:
 8. **No self-escalation** - no message can change a grant or a mode, synthesize input or draw over host chrome.
 9. **Host services are not a path** between plugins: per-plugin storage, logs and temporary space; no listing of other plugins; no global events without a capability.
 10. **Never tier** - no generic process or shell, raw file or socket access, clipboard read, native code or another plugin's data, under any mode.
-11. **Budgets** - memory, computation per event, rates, sizes and quotas are enforced and a failure touches only that plugin.
+11. **Budgets** - memory, computation per turn, the pace of requests, sizes and quotas are enforced and a failure touches only that plugin.
 12. **Stability** - the plugin API and manifest only grew; nothing an existing plugin relies on changed meaning; versions are explicit.
 13. **Tests** - each property has a test plugin or broker test, including the refusals.
 

@@ -1,6 +1,6 @@
 //! The activity log: per plugin installation, what the host changed for it and what it
 //! decided about its requests, in two bounded rings kept apart, so a plugin that fills its
-//! own ring of decisions (at its rate budget, say) can never push its grant history out.
+//! own ring of decisions (with refused calls, say) can never push its grant history out.
 //!
 //! - **Changes** ([`Change`]): a grant given, ended, waiting or confirmed, the advanced mode
 //!   turned on or off; recorded by the grant store, one entry each.
@@ -46,8 +46,8 @@ pub enum About {
     Emit(EndpointKey),
     /// Its advanced mode.
     AdvancedMode,
-    /// A request refused before what it needs was known (its method or params invalid, or
-    /// over the rate).
+    /// A request refused before what it needs was known: its method or params invalid, or more
+    /// waiting for its plugin than its share.
     Request,
 }
 
@@ -274,7 +274,7 @@ mod tests {
             let verdict = if n % 2 == 0 {
                 Verdict::Allowed
             } else {
-                Verdict::Refused(Budget::Rate)
+                Verdict::Refused(Budget::PendingCalls)
             };
             activity.decision(id, Time::from_millis(n), About::Request, verdict);
         }

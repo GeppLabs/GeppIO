@@ -1,6 +1,6 @@
 //! What a value may hold so that the host can read it in any frame, and what one for another
 //! plugin may weigh. The module refuses more than that in the plugin, for the one request or
-//! answer (`writer` in its own code): a frame the host cannot read ends the instance, and an
+//! answer (`values.rs` of its own code): a frame the host cannot read ends the instance, and an
 //! answer that hands on what its caller sent may hold more than the plugin ever made.
 
 use geppio_plugin_api::limits;
@@ -10,7 +10,7 @@ use super::weight::shapes;
 
 /// The number that the module's own code has as `name`.
 fn number(name: &str) -> usize {
-    const GUEST: &str = include_str!("../../module/guest/src/lib.rs");
+    const GUEST: &str = include_str!("../../module/guest/src/values.rs");
     let begins = format!("\nconst {name}: ");
     let (_, after) = GUEST.split_once(&begins).expect("the module has it");
     let (_, after) = after.split_once(" = ").expect("a value");

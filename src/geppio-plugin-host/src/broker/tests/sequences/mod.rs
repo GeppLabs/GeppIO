@@ -5,16 +5,20 @@
 //! waits for them in turns, as the runtime's driver hands them over (`Broker::turn`), each turn
 //! sending requests, answers and `started`, computing for a generated time, sometimes breaking
 //! a budget or sending a frame the prelude never would, so throttles, failures and
-//! suspensions are generated too. After every step:
+//! suspensions are generated too. Some requests waited in their plugin, and name the delivery they
+//! were made in; and some turns say that they left work. After every step:
 //!
 //! - a request the decision or the chain model refuses when it is dispatched is answered with
-//!   an error, and a call or an emit it refused reaches nobody;
+//!   an error, and a call or an emit it refused reaches nobody; and none is refused for its chain
+//!   against that model;
 //! - a call, an endpoint event or a timer's event reaches an instance only when the decision
 //!   at that moment allows it (a call that spent a grant for once, when every other step still
 //!   allows it);
 //! - no plugin receives another plugin's data: a value read from storage is its own, a call
 //!   names its true caller, an event its true provider, a reply answers its own request, and
 //!   none it stopped waiting for;
+//! - an instance goes on with a delivery, before it is given anything else, after a turn that left
+//!   work and answered a call, and only then; what it asks then has the chain of that delivery;
 //! - what waits for an instance counts what its items count, and its answers and calls are
 //!   those among them;
 //! - the calls that have a place at an instance, those their callers gave up included, are at most
@@ -30,7 +34,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use geppio_plugin_api::protocol::{
-    CallId, Event, MethodCall, ReplyError, RequestId, StartReason, ToGuest, ToHost,
+    CallId, DenyReason, Event, HeldId, MethodCall, ReplyError, RequestId, StartReason, ToGuest,
+    ToHost,
 };
 use geppio_plugin_api::{CallKind, Capability, EndpointKey, EndpointKind, Name};
 use serde_json::{Value, json};
@@ -41,7 +46,7 @@ use crate::authority::{Need, Trust};
 use crate::broker::Run as Running;
 use crate::broker::instance::Ticket;
 use crate::broker::waiting::Waiting;
-use crate::broker::{Measure, PROVIDER_CALLS};
+use crate::broker::{Measure, Next, PROVIDER_CALLS};
 use crate::grant::Subject;
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
 use crate::time::DAY;
@@ -76,6 +81,9 @@ enum Asked {
 struct Side {
     next: u64,
     asked: BTreeMap<u64, (Asked, bool)>,
+    /// The numbers of the deliveries whose requests wait, and the last one it gave.
+    held: BTreeSet<u64>,
+    last_held: u64,
     /// The requests it stopped waiting for.
     cancelled: BTreeSet<u64>,
     calls: Vec<(CallId, Value)>,
@@ -102,6 +110,12 @@ struct Seen {
     calls_withdrawn: usize,
     /// Calls answered after their callers gave them up.
     answered_late: usize,
+    /// Calls that waited which the delivery they were made in refuses, or allows, against the one
+    /// they come in.
+    refused_for_earlier: usize,
+    allowed_for_earlier: usize,
+    /// Turns that went on with a delivery.
+    went_on: usize,
 }
 
 struct Run {
@@ -121,6 +135,8 @@ struct Run {
     /// The instances each installation ran.
     started: BTreeMap<InstallationId, BTreeSet<InstanceId>>,
     suspended: BTreeSet<InstallationId>,
+    /// The instances whose last turn left work and answered a call.
+    left: BTreeSet<InstanceId>,
     seen: Seen,
 }
 
@@ -149,8 +165,11 @@ fn name_of(broker: &Broker<MemoryDisk>, installation: InstallationId) -> String 
 }
 
 /// The frames of one turn, the instance's request ids taken from its side.
+#[derive(Default)]
 struct Building {
     frames: Vec<Vec<u8>>,
+    /// Whether one of them answers a call.
+    answers: bool,
 }
 
 impl Run {
@@ -173,6 +192,7 @@ impl Run {
             calls: BTreeMap::new(),
             started: BTreeMap::new(),
             suspended: BTreeSet::new(),
+            left: BTreeSet::new(),
             seen: Seen::default(),
         }
     }
@@ -423,13 +443,18 @@ impl Run {
         };
         let need = need_of(&call);
         let mut refused = !allowed(&self.broker, holder, &need, self.now);
-        let next = self.sides.get(&id).map_or(1, |side| side.next + 1);
+        let side = self.sides.get(&id);
+        let next = side.map_or(1, |side| side.next + 1);
+        // One of three waited, when any does: a random one of the numbers that are open.
+        let held = side.filter(|side| !side.held.is_empty() && rng.below(3) == 0);
+        let held = held.and_then(|side| side.held.iter().nth(rng.below(side.held.len())).copied());
+        let besides = self.chains.upstream(id, holder, None);
         let made = match asked {
             Asked::Call { tag, .. } => Made::Call(tag),
             Asked::Emit => Made::Emit(tag),
             _ => Made::Other,
         };
-        let upstream = self.chains.made(id, holder, next, made);
+        let upstream = self.chains.made(id, holder, (next, held), made);
         if let Need::Edge { provider, key } = &need {
             let caller = self
                 .broker
@@ -450,10 +475,14 @@ impl Run {
                 if once {
                     self.once.insert(tag);
                 }
-                if !refused && chain_refuses(&self.broker, target.id(), &need, &upstream, self.now)
-                {
-                    refused = true;
-                    self.seen.chain_refusals += 1;
+                let along =
+                    |upstream| chain_refuses(&self.broker, target.id(), &need, upstream, self.now);
+                let (by_chain, by_the_other) = (along(&upstream), along(&besides));
+                if !refused {
+                    self.seen.refused_for_earlier += usize::from(by_chain && !by_the_other);
+                    self.seen.allowed_for_earlier += usize::from(by_the_other && !by_chain);
+                    refused = by_chain;
+                    self.seen.chain_refusals += usize::from(by_chain);
                 }
             }
         }
@@ -468,7 +497,38 @@ impl Run {
         side.asked.insert(next, (asked, refused));
         let frame = ToHost::Request {
             id: RequestId::new(next).unwrap(),
+            held: held.and_then(HeldId::new),
             call,
+        };
+        turn.frames.push(frame.encode().into_bytes());
+    }
+
+    /// `id` says that what it asks now waits, under a new number or one that is open; or that
+    /// nothing of an open one waits any more.
+    fn hold(
+        &mut self,
+        (id, holder): (InstanceId, InstallationId),
+        turn: &mut Building,
+        rng: &mut Lcg,
+    ) {
+        let side = self.sides.entry(id).or_default();
+        let open: Vec<u64> = side.held.iter().copied().collect();
+        let one = open.get(rng.below(4)).copied();
+        let frame = match one {
+            Some(one) if rng.below(2) == 0 => {
+                side.held.remove(&one);
+                self.chains.frees(id, one);
+                ToHost::Freed(HeldId::new(one).unwrap())
+            }
+            _ => {
+                let one = one.unwrap_or_else(|| {
+                    side.last_held += 1;
+                    side.held.insert(side.last_held);
+                    side.last_held
+                });
+                self.chains.holds(id, holder, one);
+                ToHost::Held(HeldId::new(one).unwrap())
+            }
         };
         turn.frames.push(frame.encode().into_bytes());
     }
@@ -565,11 +625,18 @@ impl Run {
         if self.broker.throttled(id, self.now) {
             self.seen.throttled += 1;
         }
-        let Some(bytes) = self.broker.next_frame(id, self.now) else {
-            return;
+        let bytes = match self.broker.next_turn(id, self.now) {
+            None => return,
+            Some(Next::Frame(bytes)) => bytes,
+            Some(Next::GoOn) => {
+                assert!(self.left.remove(&id), "{me} goes on with nothing");
+                self.seen.went_on += 1;
+                return self.act((id, holder), &me, Building::default(), false, rng);
+            }
         };
+        assert!(!self.left.contains(&id), "{me} did not go on first");
         let frame = ToGuest::decode(&bytes).unwrap();
-        let mut turn = Building { frames: Vec::new() };
+        let mut turn = Building::default();
         let mut handling_call = false;
         match frame {
             ToGuest::Init(_) => {
@@ -695,7 +762,19 @@ impl Run {
                 self.answered(id, &me, request.get(), outcome);
             }
         }
-        // Answer a call it holds, sometimes, then ask for more.
+        self.act((id, holder), &me, turn, handling_call, rng);
+    }
+
+    /// The rest of a turn of `id`, named `me`: it answers a call it holds, sometimes, then asks for
+    /// more.
+    fn act(
+        &mut self,
+        (id, holder): (InstanceId, InstallationId),
+        me: &str,
+        mut turn: Building,
+        handling_call: bool,
+        rng: &mut Lcg,
+    ) {
         if rng.below(2) == 0
             && let Some(side) = self.sides.get_mut(&id)
             && let Some((call, input)) = side.calls.pop()
@@ -705,11 +784,15 @@ impl Run {
                 outcome: Ok(super::json(json!({ "by": me, "for": input }))),
             };
             turn.frames.push(reply.encode().into_bytes());
+            turn.answers = true;
             self.seen.answered_late += usize::from(side.given_up.remove(&call));
             self.chains.answered(id, call);
         }
+        if rng.below(3) == 0 {
+            self.hold((id, holder), &mut turn, rng);
+        }
         for _ in 0..rng.below(3) {
-            self.request(id, holder, &me, &mut turn, rng, handling_call);
+            self.request(id, holder, me, &mut turn, rng, handling_call);
         }
         if rng.below(8) == 0 {
             self.cancel(id, &mut turn, rng);
@@ -766,12 +849,15 @@ impl Run {
             Err(ReplyError::Revoked) if matches!(asked, Asked::Call { .. }) => {
                 self.seen.revoked_in_flight += 1;
             }
+            Err(ReplyError::Denied(DenyReason::Chain)) => {
+                assert!(refused, "{me}: refused for a chain it does not have");
+            }
             Err(_) => {}
         }
     }
 
     /// Hands the turn to the broker as the runtime's driver would: a generated computation,
-    /// sometimes a breach or a frame the prelude never sends.
+    /// sometimes work left, a breach or a frame the prelude never sends.
     fn end_turn(&mut self, id: InstanceId, turn: Building, rng: &mut Lcg) {
         let mut frames = Frames::new();
         for frame in turn.frames {
@@ -786,6 +872,14 @@ impl Run {
             2..=5 => TurnEnd::Settled {
                 used_us: (1_500 + rng.next() % 500) * 1_000,
             },
+            6..=45 => {
+                if turn.answers {
+                    self.left.insert(id);
+                }
+                TurnEnd::More {
+                    used_us: rng.next() % 20_000,
+                }
+            }
             _ => TurnEnd::Settled {
                 used_us: rng.next() % 20_000,
             },
@@ -825,6 +919,9 @@ fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
         total.answers_dropped += seen.answers_dropped;
         total.calls_withdrawn += seen.calls_withdrawn;
         total.answered_late += seen.answered_late;
+        total.refused_for_earlier += seen.refused_for_earlier;
+        total.allowed_for_earlier += seen.allowed_for_earlier;
+        total.went_on += seen.went_on;
     }
     // And the run reaches the rarer ones, each many times.
     let rare = [
@@ -839,6 +936,9 @@ fn generated_sequences_keep_every_delivery_within_the_decision_and_the_chain() {
         total.answers_dropped,
         total.calls_withdrawn,
         total.answered_late,
+        total.refused_for_earlier,
+        total.allowed_for_earlier,
+        total.went_on,
     ];
     assert!(rare.iter().all(|n| *n >= 10), "{total:?}");
 }

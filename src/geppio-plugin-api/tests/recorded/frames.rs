@@ -12,10 +12,12 @@ use serde_json::json;
 
 use crate::common::{Cases, Json, Results, bytes, expand};
 
-const GUEST: [&str; 6] = [
+const GUEST: [&str; 8] = [
     "request",
     "reply",
     "cancel",
+    "held",
+    "freed",
     "log",
     "started",
     "startFailed",
@@ -78,8 +80,16 @@ fn written(encoded: String) -> Json {
 fn outcome(read: Result<Received, FrameProblem>) -> Json {
     match read {
         Ok(Received::Frame(frame)) => written(frame.frame().encode()),
-        Ok(Received::Refused { id, error, problem }) => {
+        Ok(Received::Refused {
+            id,
+            held,
+            error,
+            problem,
+        }) => {
             let mut refused = json!({ "id": id.get(), "error": error_json(&error) });
+            if let Some(held) = held {
+                refused["held"] = json!(held.get());
+            }
             if let Some(problem) = problem {
                 refused["problem"] = json!(problem.name());
             }

@@ -12,12 +12,10 @@ use geppio_plugin_host::{PluginRuntime, Turn, TurnEnd};
 
 use super::*;
 
-/// How many requests are unanswered at a time (the prelude's number, which
-/// `the_numbers_of_the_pace_fit_what_the_host_takes` reads).
-pub(super) const UNANSWERED: usize = 256;
-
-/// How many may be as the handler of a call ends and what it leaves goes out (the prelude's too).
-pub(super) const LEFT: usize = 384;
+/// How many requests await their answer at once, calls to other plugins apart (the prelude's
+/// numbers, which `the_numbers_of_the_pace_fit_what_the_host_takes` reads).
+pub(super) const ASKED: usize = 16;
+pub(super) const CALLED: usize = 32;
 
 /// Nothing that a delivery said.
 pub(super) const NOTHING: [&str; 0] = [];
@@ -82,14 +80,24 @@ pub(super) fn news() -> ToGuest {
     })
 }
 
-/// What `frame` says, in a few words: a request of the storage is its key.
+/// What `frame` says, in a few words: a request of the storage is its key, and one held back has
+/// the number of the delivery it was made in after it.
 fn said(frame: &ToHost) -> String {
     match frame {
-        ToHost::Request {
-            call: MethodCall::StorageGet { key } | MethodCall::StorageSet { key, .. },
-            ..
-        } => key.as_str().to_owned(),
-        ToHost::Request { call, .. } => format!("{:?}", call.method()),
+        ToHost::Request { held, call, .. } => {
+            let what = match call {
+                MethodCall::StorageGet { key } | MethodCall::StorageSet { key, .. } => {
+                    key.as_str().to_owned()
+                }
+                call => format!("{:?}", call.method()),
+            };
+            match held {
+                Some(held) => format!("{what} ({})", held.get()),
+                None => what,
+            }
+        }
+        ToHost::Held(id) => format!("held {}", id.get()),
+        ToHost::Freed(id) => format!("freed {}", id.get()),
         ToHost::Cancel(id) => format!("cancel {}", id.get()),
         ToHost::Reply { id, outcome } => {
             let answer = match outcome {
@@ -177,6 +185,18 @@ impl Desk {
         self.raw(frame.encode().as_bytes())
     }
 
+    /// The turns of `frame`, unread: the host goes on with a delivery until nothing of it is left.
+    pub(super) fn turns(&mut self, frame: &ToGuest) -> Vec<Turn> {
+        let mut turns = vec![self.turn(frame)];
+        while matches!(turns.last().map(Turn::end), Some(TurnEnd::More { .. })) {
+            let Started {
+                runtime, instance, ..
+            } = &mut self.plugin;
+            turns.push(runtime.go_on(instance, wall()));
+        }
+        turns
+    }
+
     pub(super) fn raw(&mut self, frame: &[u8]) -> Turn {
         let Started {
             runtime, instance, ..
@@ -187,7 +207,7 @@ impl Desk {
     /// What `turn` says.
     pub(super) fn read(&mut self, turn: &Turn) -> Vec<String> {
         assert!(
-            matches!(turn.end(), TurnEnd::Settled { .. }),
+            !matches!(turn.end(), TurnEnd::Breach(_)),
             "{:?}",
             turn.end()
         );
@@ -201,10 +221,20 @@ impl Desk {
         said
     }
 
-    /// Delivers `frame`; what that delivery says.
+    /// Delivers `frame`, which takes one turn; what it says.
     pub(super) fn deliver(&mut self, frame: &ToGuest) -> Vec<String> {
         let turn = self.turn(frame);
-        self.read(&turn)
+        self.settled(&turn)
+    }
+
+    /// The same of a turn that leaves nothing.
+    fn settled(&mut self, turn: &Turn) -> Vec<String> {
+        assert!(
+            matches!(turn.end(), TurnEnd::Settled { .. }),
+            "{:?}",
+            turn.end()
+        );
+        self.read(turn)
     }
 
     /// Delivers a call of `x.get`; what that delivery says.
@@ -227,20 +257,19 @@ impl Desk {
         let input = format!(r#""input":{input}"#);
         let frame = call.encode().replace(r#""input":null"#, &input);
         let turn = self.raw(frame.as_bytes());
-        self.read(&turn)
+        self.settled(&turn)
     }
 
-    /// How long the delivery of the timer `name` takes, in seconds, and the bytes it sends.
+    /// How long the delivery of the timer `name` takes, in seconds and in all its turns, and the
+    /// bytes it sends.
     pub(super) fn timed(&mut self, name: &str) -> (f64, usize) {
         let begun = Instant::now();
-        let turn = self.turn(&timer(name));
+        let turns = self.turns(&timer(name));
         let took = begun.elapsed().as_secs_f64();
-        assert!(
-            matches!(turn.end(), TurnEnd::Settled { .. }),
-            "{:?}",
-            turn.end()
-        );
-        (took, turn.frames().iter().map(<[u8]>::len).sum())
+        let end = turns.last().map(Turn::end);
+        assert!(matches!(end, Some(TurnEnd::Settled { .. })), "{end:?}");
+        let frames = turns.iter().flat_map(|turn| turn.frames().iter());
+        (took, frames.map(<[u8]>::len).sum())
     }
 
     /// How many times as long the delivery of the timer `one` takes as that of the timer `other`,

@@ -1,22 +1,23 @@
 //! The hogs (`plugins/hog-*`): computation, memory, messages (more requests at once than a turn
-//! may hold; and requests past the rate with log lines past their limit) and storage. The first
+//! may hold; and requests past the pace with log lines past their limit) and storage. The first
 //! two are stopped within their budget with the cause recorded, while the host and another plugin
 //! go on; three real breaches suspend a plugin, requests that wait or are refused do not.
 
 use geppio_plugin_api::Budget;
 use geppio_plugin_host::activity::Verdict;
 
+use super::pace::unhurried;
 use super::*;
 
-/// How many of `installation`'s requests were refused by `budget`.
-fn refused(lab: &Lab, installation: InstallationId, budget: Budget) -> u64 {
+/// How many of `installation`'s requests were judged so.
+fn judged(lab: &Lab, installation: InstallationId, verdict: &Verdict) -> u64 {
     lab.host
         .broker()
         .grants()
         .activity(installation)
         .map_or(0, |log| {
             log.decisions()
-                .filter(|entry| entry.verdict == Verdict::Refused(budget))
+                .filter(|entry| entry.verdict == *verdict)
                 .map(|entry| entry.count)
                 .sum()
         })
@@ -53,8 +54,34 @@ fn each_hog_is_stopped_within_its_budget_and_three_real_breaches_suspend_it() {
     });
 }
 
+/// The author of the messages hog reads why it is slow, though it logged all that it may. The time
+/// passes as the plugins' thread lives it, which wakes as soon as a request is made up for.
 #[test]
-fn refused_requests_never_suspend_a_plugin() {
+fn a_plugin_that_logs_all_it_may_reads_why_it_waits() {
+    on_host_thread(|| {
+        let mut lab = Lab::new();
+        let messages = lab.install(plugin!("hog-messages"));
+        lab.start_up();
+        lab.later(1_000);
+        let own = lab.lines(messages);
+        assert_eq!(own.len(), 100, "as many lines as it may write at once");
+        for _ in 0..150 {
+            lab.later(17);
+        }
+        let lines = lab.lines(messages).into_iter();
+        let why = "requests came faster than 60 a second";
+        let told: Vec<String> = lines.filter(|line| line.contains(why)).collect();
+        assert!(
+            matches!(&*told, [one] if one.starts_with("61 ")),
+            "{told:?}"
+        );
+        assert_eq!(lab.ends(messages), []);
+    });
+}
+
+/// However far past its pace a plugin asks, it waits for its answers and has them all.
+#[test]
+fn requests_that_wait_or_are_refused_never_suspend_a_plugin() {
     on_host_thread(|| {
         let mut lab = Lab::new();
         let flood = lab.install(plugin!("hog-flood"));
@@ -66,19 +93,25 @@ fn refused_requests_never_suspend_a_plugin() {
         for _ in 0..4 {
             lab.later(1_000);
         }
-        // Of the 1,100 asked for in one delivery each came out and was answered.
-        assert_eq!(lab.lines(flood), vec!["settled: 1100"; 4]);
-        assert!(refused(&lab, flood, Budget::Rate) >= 4 * (1_100 - 120));
-        // Past the burst of 120, the rest of each 200 is refused for its rate; log lines past
-        // their limit are dropped and counted.
-        assert!(refused(&lab, messages, Budget::Rate) >= 4 * 80);
+        unhurried(&mut lab);
+        // What it and the timer itself asked, each once and none refused; the log lines past their
+        // limit are dropped and counted.
+        for (hog, asked, done) in [
+            (flood, 4 * 1_100, "answered: 1100"),
+            (messages, 4 * 200, "answered: 200"),
+        ] {
+            let answered = lab.lines(hog).iter().filter(|line| *line == done).count();
+            assert_eq!(answered, 4, "{done}");
+            assert_eq!(judged(&lab, hog, &Verdict::Allowed), asked + 1, "{done}");
+        }
         assert!(lab.host.broker().log_dropped(messages) > 0);
         // The storage hog's data stops at its quota: 17 values of 60,002 bytes fit in 1 MiB.
         assert_eq!(
             lab.lines(storage),
             vec!["refused at 17: budgetExceeded storage"; 4]
         );
-        assert_eq!(refused(&lab, storage, Budget::Storage), 4);
+        let full = Verdict::Refused(Budget::Storage);
+        assert_eq!(judged(&lab, storage, &full), 4);
         for (hog, first) in hogs.into_iter().zip(first) {
             assert_eq!(lab.run_state(hog), Some(Run::Enabled));
             assert!(lab.ends(hog).is_empty(), "never ended");

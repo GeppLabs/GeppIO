@@ -64,6 +64,7 @@ fn recursion_at_the_stack_limit_never_overflows_the_thread() {
         let (end, lines) = on_a_tight_thread(source, 128 * 1_024);
         match end {
             TurnEnd::Settled { .. } => assert!(!lines.is_empty(), "{source}: seen"),
+            TurnEnd::More { .. } => panic!("{source}: it answered nothing"),
             // The engine's own trap, or its memory: either ends the instance.
             TurnEnd::Breach(breach) => {
                 assert!(

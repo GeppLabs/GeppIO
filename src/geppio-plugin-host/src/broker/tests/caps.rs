@@ -18,8 +18,8 @@ pub(super) fn sized(weight: usize) -> serde_json::Value {
     json!("x".repeat(weight - LEAST))
 }
 
-/// A plugin `id` (installation byte `n`) that consumes `store.get`, granted, started.
-pub(super) fn caller<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> Guest {
+/// Installs a plugin `id` (installation byte `n`) that consumes `store.get`, granted.
+pub(super) fn may_call<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> InstallationId {
     let made = manifest(
         id,
         json!([]),
@@ -37,7 +37,13 @@ pub(super) fn caller<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> Guest {
         .install(installed.clone(), made, Vec::new(), now())
         .unwrap();
     w.grant(installed.id(), w.store, EndpointKind::Service, "store.get");
-    Guest::start(&mut w.broker, installed.id())
+    installed.id()
+}
+
+/// The same plugin, started.
+pub(super) fn caller<D: Disk>(w: &mut World<D>, id: &str, n: u8) -> Guest {
+    let installed = may_call(w, id, n);
+    Guest::start(&mut w.broker, installed)
 }
 
 /// A world whose store's instance exists and has not started: calls wait for it.

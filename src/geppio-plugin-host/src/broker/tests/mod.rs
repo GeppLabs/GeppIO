@@ -19,12 +19,14 @@ mod events;
 mod fair;
 mod gestures;
 mod given_up;
+mod go_on;
 mod host;
 mod lab;
 mod lifecycle;
 mod only;
 mod order;
 mod owed;
+mod pace;
 mod pump;
 mod restarts;
 mod sequences;
@@ -38,7 +40,9 @@ use std::time::Duration;
 
 use geppio_fs::Disk;
 pub(super) use geppio_fs::disk::memory::MemoryDisk;
-use geppio_plugin_api::protocol::{CallId, MethodCall, RequestId, StartReason, ToGuest, ToHost};
+use geppio_plugin_api::protocol::{
+    CallId, HeldId, MethodCall, RequestId, StartReason, ToGuest, ToHost,
+};
 use geppio_plugin_api::{
     CallKind, EndpointKind, EndpointVersion, Json, Locale, Manifest, Name, StorageKey,
 };
@@ -112,11 +116,20 @@ pub(super) struct Guest {
 impl Guest {
     /// Starts an instance of `installation`, takes its `init` and answers `started`.
     pub(super) fn start<D: Disk>(broker: &mut Broker<D>, installation: InstallationId) -> Guest {
+        Guest::start_at(broker, installation, now())
+    }
+
+    /// The same at `at`.
+    pub(super) fn start_at<D: Disk>(
+        broker: &mut Broker<D>,
+        installation: InstallationId,
+        at: Now,
+    ) -> Guest {
         let id = broker
-            .activate(installation, StartReason::Demand, now())
+            .activate(installation, StartReason::Demand, at)
             .unwrap();
         let guest = Guest { id, next: 0 };
-        let init = guest.frames(broker);
+        let init = guest.frames_at(broker, at);
         assert!(matches!(init.as_slice(), [ToGuest::Init(_)]), "{init:?}");
         assert_eq!(guest.send(broker, &ToHost::Started), Dispatched::Read);
         guest
@@ -139,13 +152,40 @@ impl Guest {
         call: MethodCall,
         at: Now,
     ) -> RequestId {
+        self.sends(broker, None, call, at)
+    }
+
+    /// Sends a request with the next id at `at`, made in the delivery `held` if it waited.
+    fn sends<D: Disk>(
+        &mut self,
+        broker: &mut Broker<D>,
+        held: Option<HeldId>,
+        call: MethodCall,
+        at: Now,
+    ) -> RequestId {
         self.next += 1;
         let id = RequestId::new(self.next).unwrap();
-        let frame = ToHost::Request { id, call };
+        let frame = ToHost::Request { id, held, call };
         broker
             .dispatch(self.id, frame.encode().as_bytes(), at)
             .unwrap();
         id
+    }
+
+    /// Says that requests of the delivery it handles wait, under the number `n`.
+    pub(super) fn holds<D: Disk>(&self, broker: &mut Broker<D>, n: u64) {
+        let frame = ToHost::Held(HeldId::new(n).unwrap());
+        assert_eq!(self.send(broker, &frame), Dispatched::Read);
+    }
+
+    /// Sends a request that waited since the delivery it held under the number `n`.
+    pub(super) fn request_held<D: Disk>(
+        &mut self,
+        broker: &mut Broker<D>,
+        n: u64,
+        call: MethodCall,
+    ) -> RequestId {
+        self.sends(broker, HeldId::new(n), call, now())
     }
 
     /// Sends a request with the next id.
@@ -166,7 +206,12 @@ impl Guest {
 
     /// Every frame waiting for the instance, each delivery's turn ended after it.
     pub(super) fn frames<D: Disk>(&self, broker: &mut Broker<D>) -> Vec<ToGuest> {
-        std::iter::from_fn(|| self.next(broker, now())).collect()
+        self.frames_at(broker, now())
+    }
+
+    /// The same at `at`.
+    pub(super) fn frames_at<D: Disk>(&self, broker: &mut Broker<D>, at: Now) -> Vec<ToGuest> {
+        std::iter::from_fn(|| self.next(broker, at)).collect()
     }
 
     /// The one reply waiting, to `id`.

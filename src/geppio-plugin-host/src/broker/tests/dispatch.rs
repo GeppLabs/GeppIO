@@ -1,5 +1,5 @@
-//! One instance's frames through the broker: identity, the start, the rate budget before any
-//! other answer, its own data, timers and log, and what the activity log records.
+//! One instance's frames through the broker: identity, the start, the pace that counts every
+//! request, its own data, timers and log, and what the activity log records.
 
 use geppio_plugin_api::protocol::{
     DenyReason, InvalidReason, LogLevel, Method, MethodCall, ReplyError, RequestId, ToGuest, ToHost,
@@ -71,64 +71,44 @@ fn a_failed_start_ends_the_instance_and_keeps_its_text_as_the_plugins() {
     assert_eq!(kept.escaped(), "boom\\u{202e}");
 }
 
+/// One that comes past the pace is done as any other, and then the plugin is handed nothing until
+/// it made up for it.
 #[test]
-fn every_request_counts_toward_the_rate_and_the_rate_is_answered_first() {
+fn every_request_counts_toward_the_pace_and_none_is_refused_for_it() {
     let mut w = world(false);
     let mut reader = Guest::start(&mut w.broker, w.reader);
     for n in 0..60 {
         reader.request(&mut w.broker, get(&format!("k{n}")));
     }
-    // A request the channel refuses (an unknown method) still takes its share.
+    // A request the channel refuses (an unknown method) counts as well.
+    let unknown =
+        |n: u64| format!(r#"{{"type":"request","id":{n},"method":"storage.list","params":{{}}}}"#);
     for n in 61..=120 {
-        let unknown =
-            format!(r#"{{"type":"request","id":{n},"method":"storage.list","params":{{}}}}"#);
-        reader.raw(&mut w.broker, &unknown);
+        reader.raw(&mut w.broker, &unknown(n));
     }
     let replies = reader.frames(&mut w.broker);
-    assert_eq!(replies.len(), 120);
-    let refused = r#"{"type":"request","id":121,"method":"storage.list","params":{}}"#;
-    reader.raw(&mut w.broker, refused);
-    // Requests 61 to 120 used ids the guest did not count; continue from 122.
-    let frame = ToHost::Request {
-        id: geppio_plugin_api::protocol::RequestId::new(122).unwrap(),
-        call: get("x"),
+    assert_eq!(replies.len(), 120, "so many at once it may make");
+    reader.raw(&mut w.broker, &unknown(121));
+    let last = |broker: &Broker<MemoryDisk>| {
+        let log = broker.grants().activity(w.reader).unwrap();
+        let last = log.decisions().last().unwrap();
+        (last.about.clone(), last.verdict, last.count)
     };
-    reader.send(&mut w.broker, &frame);
-    let over: Vec<_> = reader.frames(&mut w.broker);
-    assert_eq!(over.len(), 2);
-    for frame in over {
-        let geppio_plugin_api::protocol::ToGuest::Reply { outcome, .. } = frame else {
-            panic!("{frame:?}");
-        };
-        assert_eq!(
-            outcome,
-            Err(ReplyError::BudgetExceeded(Budget::Rate)),
-            "before invalid"
-        );
-    }
-    let log = w.broker.grants().activity(w.reader).unwrap();
-    let last = log.decisions().last().unwrap();
     assert_eq!(
-        (last.about.clone(), last.verdict, last.count),
-        (About::Request, Verdict::Refused(Budget::Rate), 2)
+        last(&w.broker),
+        (About::Request, Verdict::Invalid, 61),
+        "refused for what it is, and at once"
     );
-    // A second later the bucket holds 60 more.
-    let later = now().after(crate::time::SECOND);
-    let frame = ToHost::Request {
-        id: geppio_plugin_api::protocol::RequestId::new(123).unwrap(),
-        call: get("x"),
+    // A sixtieth of a second makes up for one.
+    assert!(w.broker.throttled(reader.id, now()));
+    assert_eq!(reader.frames_at(&mut w.broker, now().after(16)), []);
+    let replies = reader.frames_at(&mut w.broker, now().after(17));
+    let [ToGuest::Reply { id, outcome }] = replies.as_slice() else {
+        panic!("not one answer: {replies:?}");
     };
-    w.broker
-        .dispatch(reader.id, frame.encode().as_bytes(), later)
-        .unwrap();
-    assert!(
-        reader
-            .reply(
-                &mut w.broker,
-                geppio_plugin_api::protocol::RequestId::new(123).unwrap()
-            )
-            .is_ok()
-    );
+    assert_eq!(id.get(), 121);
+    let (reason, field) = (InvalidReason::Method, None);
+    assert_eq!(*outcome, Err(ReplyError::Invalid { reason, field }));
 }
 
 #[test]
@@ -384,16 +364,17 @@ fn a_plugin_of_1_0_has_no_request_of_the_interface() {
     assert_eq!(decided, [(About::Request, Verdict::Invalid, 4)]);
 }
 
-/// The requests of the interface share the rate of all the others, and it is answered first.
+/// The requests of the interface count toward the pace of all the others.
 #[test]
-fn an_interface_request_takes_its_share_of_the_rate() {
+fn an_interface_request_takes_its_share_of_the_pace() {
     let (mut broker, agents) = with_agents();
     let mut guest = Guest::start(&mut broker, agents);
     for _ in 0..121 {
         guest.request(&mut broker, sample(Method::UiShow));
     }
+    assert_eq!(guest.frames(&mut broker), []);
     let answers = guest
-        .frames(&mut broker)
+        .frames_at(&mut broker, now().after(17))
         .into_iter()
         .map(|frame| match frame {
             ToGuest::Reply {
@@ -402,9 +383,7 @@ fn an_interface_request_takes_its_share_of_the_rate() {
             } => error,
             other => panic!("{other:?}"),
         });
-    let mut expected = vec![not_its_own(); 120];
-    expected.push(ReplyError::BudgetExceeded(Budget::Rate));
-    assert_eq!(answers.collect::<Vec<_>>(), expected);
+    assert_eq!(answers.collect::<Vec<_>>(), vec![not_its_own(); 121]);
 }
 
 /// The answer to a request about a surface that the plugin's manifest does not have.

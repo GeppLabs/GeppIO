@@ -11,7 +11,7 @@
 //!   answer to a call of its own), breaks a budget only the runtime holds (memory, the
 //!   computation of one delivery, a trap), floods its turn or asks for much more than it takes
 //!   ([`EndCause::Owed`]) ends, and that is one of its plugin's failures. A refused request
-//!   (`rate`, `pendingRequests`, `pendingCalls`, `messageSize`, `storage`, `timers`, `uiValues`,
+//!   (`pendingRequests`, `pendingCalls`, `messageSize`, `storage`, `timers`, `uiValues`,
 //!   `uiTrees`) only refuses that request and is recorded in the activity log: it does not
 //!   count, so no plugin can get another suspended by driving it into refusals. Three failures
 //!   within ten minutes suspend the plugin ([`Run::Suspended`]) until the person resumes it, as

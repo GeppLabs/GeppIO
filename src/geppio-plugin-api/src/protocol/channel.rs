@@ -15,8 +15,10 @@
 //!    within the depth of a plugin value and its error only `failed`, `unavailable` or
 //!    `tooLarge`;
 //! 6. the sequence: request ids follow one another from 1, a reply names a call the host
-//!    issued, a cancel names a request sent, `started` or `startFailed` once, before any reply,
-//!    nothing after `startFailed`;
+//!    issued, a cancel names a request sent, the numbers of the deliveries whose requests wait
+//!    follow one another from 1, at most [`limits::HELD_OPEN`] of them open, and a request and a
+//!    `freed` name an open one, `started` or `startFailed` once, before any reply, nothing after
+//!    `startFailed`;
 //! 7. a request's method, known at the plugin's level (`invalid`/`method`);
 //! 8. its params, exactly the method's record (`invalid`/`params` and the member);
 //! 9. each plugin value within [`limits::VALUE_DEPTH`] levels (`invalid`/`params`);
@@ -32,12 +34,10 @@
 //!
 //! The host never relies on the prelude's own checks: everything is enforced on the frame.
 //!
-//! **Order with the broker's checks.** Every request read here counts toward the instance's
-//! `rate` budget, a refused one included, and the broker checks `rate` before anything else:
-//! a request over the rate is answered `budgetExceeded`/`rate` even when this channel refused
-//! it, so a refusal never tells more than the rate already did (design §4.4).
+//! Every request read here counts for the pace of its plugin, one refused here included.
 
 use alloc::boxed::Box;
+use alloc::collections::BTreeSet;
 use alloc::string::String;
 use core::fmt;
 
@@ -48,7 +48,7 @@ use super::decode::json;
 use super::fields::{exactly, id, member, object, string, text};
 use super::method::{self, Asked, Method, MethodCall};
 use super::reply::{GuestError, InvalidReason, ReplyError};
-use super::{CallId, FRAME_LIMITS, LogLevel, RequestId, ToHost, frame_problem, ui};
+use super::{CallId, FRAME_LIMITS, HeldId, LogLevel, RequestId, ToHost, frame_problem, ui};
 use crate::error::{FrameProblem, ViewProblem};
 use crate::id::SurfaceName;
 use crate::level::ApiLevel;
@@ -90,6 +90,8 @@ pub enum Received {
     Refused {
         /// The request's id.
         id: RequestId,
+        /// The delivery it was made in, when it was held back there.
+        held: Option<HeldId>,
         /// The error to reply with.
         error: ReplyError,
         /// For a tree, what is wrong at the place the error names. The reply does not say it: it
@@ -125,6 +127,7 @@ pub enum Opened {
 #[derive(PartialEq)]
 pub struct Render {
     id: RequestId,
+    held: Option<HeldId>,
     surface: SurfaceName,
     /// The whole frame, which holds the tree.
     frame: Document,
@@ -135,6 +138,11 @@ impl Render {
     /// The request's id.
     pub fn id(&self) -> RequestId {
         self.id
+    }
+
+    /// The delivery it was made in, when it was held back there.
+    pub fn held(&self) -> Option<HeldId> {
+        self.held
     }
 
     /// The surface to draw in, a name of its grammar: whether the plugin has it is the broker's
@@ -151,16 +159,21 @@ impl Render {
     }
 
     fn read(self) -> Received {
-        let id = self.id;
+        let (id, held) = (self.id, self.held);
         match self.tree() {
             Ok(tree) => {
                 let call = MethodCall::UiRender {
                     surface: self.surface,
                     tree: Box::new(tree),
                 };
-                Received::Frame(GuestFrame(ToHost::Request { id, call }))
+                Received::Frame(GuestFrame(ToHost::Request { id, held, call }))
             }
-            Err((error, problem)) => Received::Refused { id, error, problem },
+            Err((error, problem)) => Received::Refused {
+                id,
+                held,
+                error,
+                problem,
+            },
         }
     }
 }
@@ -183,7 +196,8 @@ enum Start {
 }
 
 /// The reader of one instance's frames: its level, the last request id it received, the last
-/// call id the host issued, whether its module started, and whether it ended. Not `Clone`: one
+/// call id the host issued, the deliveries whose requests wait, whether its module started, and
+/// whether it ended. Not `Clone`: one
 /// instance has one sequence. After any [`FrameProblem`] the channel is dead: every later
 /// [`Channel::open`] is [`FrameProblem::Order`] and [`Channel::next_call_id`] is `None`.
 #[derive(Debug)]
@@ -191,9 +205,15 @@ pub struct Channel {
     level: ApiLevel,
     last_request: u64,
     pub(super) last_call: u64,
+    /// The last number of a delivery whose requests wait, and those that are open.
+    last_held: u64,
+    held: BTreeSet<HeldId>,
     start: Start,
     dead: bool,
 }
+
+/// A request's id, the delivery it was made in when it was held back there, and what it asks.
+type Asking = (RequestId, Option<HeldId>, Result<Asked, ReplyError>);
 
 impl Channel {
     /// A new instance's channel, for a plugin at `level`.
@@ -202,6 +222,8 @@ impl Channel {
             level,
             last_request: 0,
             last_call: 0,
+            last_held: 0,
+            held: BTreeSet::new(),
             start: Start::Waiting,
             dead: false,
         }
@@ -286,17 +308,19 @@ impl Channel {
         let accepted = |frame: ToHost| Ok(Opened::Read(Received::Frame(GuestFrame(frame))));
         match kind {
             "request" => {
-                let (id, asked) = self.request(frame)?;
+                let (id, held, asked) = self.request(frame)?;
                 match asked {
-                    Ok(Asked::Call(call)) => accepted(ToHost::Request { id, call }),
+                    Ok(Asked::Call(call)) => accepted(ToHost::Request { id, held, call }),
                     Ok(Asked::Render(surface)) => Ok(Opened::Render(Render {
                         id,
+                        held,
                         surface,
                         frame: document,
                         level: self.level,
                     })),
                     Err(error) => Ok(Opened::Read(Received::Refused {
                         id,
+                        held,
                         error,
                         problem: None,
                     })),
@@ -310,6 +334,20 @@ impl Channel {
                     return Err(FrameProblem::Sequence);
                 }
                 accepted(ToHost::Cancel(RequestId(id)))
+            }
+            "held" => {
+                exactly(frame, &["type", "id"], &[])?;
+                let id = HeldId(id(member(frame, "id")?)?);
+                self.hold(id)?;
+                accepted(ToHost::Held(id))
+            }
+            "freed" => {
+                exactly(frame, &["type", "id"], &[])?;
+                let id = HeldId(id(member(frame, "id")?)?);
+                if !self.held.remove(&id) {
+                    return Err(FrameProblem::Sequence);
+                }
+                accepted(ToHost::Freed(id))
             }
             "log" => {
                 exactly(frame, &["type", "level", "message"], &[])?;
@@ -341,16 +379,27 @@ impl Channel {
         Ok(())
     }
 
-    /// A request's id, which counts whatever becomes of it, and what it asks.
-    fn request(
-        &mut self,
-        frame: &Map<String, Value>,
-    ) -> Result<(RequestId, Result<Asked, ReplyError>), FrameProblem> {
-        exactly(frame, &["type", "id", "method", "params"], &[])?;
+    /// Requests of the delivery `id` wait: one that is open, or the next.
+    fn hold(&mut self, id: HeldId) -> Result<(), FrameProblem> {
+        if self.held.contains(&id) {
+            return Ok(());
+        }
+        if id.0 != self.last_held + 1 || self.held.len() >= limits::HELD_OPEN {
+            return Err(FrameProblem::Sequence);
+        }
+        self.last_held = id.0;
+        self.held.insert(id);
+        Ok(())
+    }
+
+    /// The request in `frame`. Its id counts whatever becomes of it.
+    fn request(&mut self, frame: &Map<String, Value>) -> Result<Asking, FrameProblem> {
+        exactly(frame, &["type", "id", "method", "params"], &["held"])?;
+        let held = frame.get("held").map(id).transpose()?.map(HeldId);
         let id = id(member(frame, "id")?)?;
         let name = string(member(frame, "method")?)?;
         let params = object(member(frame, "params")?)?;
-        if id != self.last_request + 1 {
+        if id != self.last_request + 1 || held.is_some_and(|held| !self.held.contains(&held)) {
             return Err(FrameProblem::Sequence);
         }
         self.last_request = id;
@@ -361,7 +410,7 @@ impl Channel {
                 field: None,
             }),
         };
-        Ok((RequestId(id), asked))
+        Ok((RequestId(id), held, asked))
     }
 
     fn reply(&mut self, frame: &Map<String, Value>) -> Result<Received, FrameProblem> {

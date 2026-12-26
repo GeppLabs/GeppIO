@@ -86,6 +86,7 @@ pub fn render() -> String {
         line(&union(name, &members));
     }
     line(fixed::INTERFACES);
+    line(fixed::PACE);
     line("    interface Budgets {");
     let names: Vec<String> = budget::DEFAULTS
         .members()
@@ -198,11 +199,16 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              one with thousands of control characters, and so do about a thousand small records: \
              give a longer list in parts, or as one list for each member. \"{}\" is said of the \
              input, of the provider's result, and while too much waits for this plugin; \"{}\" of \
-             too many calls under way, or too much in their inputs at one provider; and \
-             \"unavailable\" also when the provider has no room for another call (enforced by the \
-             host).",
+             too many calls under way, or too much in their inputs at one provider; \
+             \"unavailable\" also when the provider has no room for another call; and \"{}\", \
+             while this plugin serves a call of another, of a call to that one or to a protected \
+             endpoint that it may not use itself, also when a timer started the work: ask again \
+             from an event that begins once that call is answered, such as a timer's. timeoutMs \
+             counts from when the call goes out: one past 32 under way waits for that (enforced by \
+             the host).",
             Budget::MessageSize.name(),
             Budget::PendingCalls.name(),
+            DenyReason::Chain.name(),
         )),
         Method::EndpointsEmit => Some(format!(
             "Payload: at most {value}. A plugin that takes its events too slowly loses some, and \

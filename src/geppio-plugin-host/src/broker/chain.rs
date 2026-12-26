@@ -12,6 +12,10 @@
 //!   when it emitted; for the reply to one of B's own requests, that request's chain. So what
 //!   B does after awaiting something it asked for while serving a call or handling an event
 //!   still carries that call's or that event's chain. B itself is not in its chain.
+//! - A request that waited in B carries, in place of the frame B is handling as it comes, what the
+//!   delivery it was made in carried, the calls not answered then included (`made_in.rs`): what B
+//!   asks for a caller, however much at once, carries that caller, and what it asks by itself
+//!   carries nobody because another plugin's event let it go.
 //! - **Cycles and depth**, for every call: refused (`denied`/`chain`) when the provider is in
 //!   the chain, or when the chain holds 8 plugins or more.
 //! - **Protected exposures:** a call to one is delivered only when every plugin of the chain
@@ -21,17 +25,14 @@
 //!
 //! The rule is conservative: while B serves any call, all its requests carry that call's
 //! chain, even one a timer started. It is exact for a plugin that forwards inside its
-//! handler, awaits included: the shipped prelude sends a request in the deliveries of the thing
-//! it was asked in and in no other, and answers a call only once what was asked while its
-//! handler ran went out. **Residual risk, stated:** a plugin that keeps data it received
+//! handler, awaits included: the shipped prelude names, for each request that waited, the delivery
+//! it was made in. **Residual risk, stated:** a plugin that keeps data it received
 //! and acts on it on a later, unrelated delivery (a timer, another plugin's call or event)
 //! after it answered the call or handled the event is not caught: neither is in its chain
 //! any more. The consent screen for a protected exposure says so (R-07), and data already
-//! delivered cannot be recalled. **A second one, to be closed:** what the plugin asks after it
-//! answered the call, in the delivery of an answer that still carries the caller, waits in the
-//! prelude when the pace holds it back, and may come with an answer that carries nobody, or
-//! another caller, whose grants then decide. A request is to name the delivery it was made in,
-//! and be judged by what that one carried too.
+//! delivered cannot be recalled. A plugin that does not use the prelude as it is can do the same at
+//! once, by naming another delivery of its own than the one a request was made in; the calls it has
+//! not answered count all the same.
 
 use std::collections::BTreeSet;
 

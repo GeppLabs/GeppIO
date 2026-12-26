@@ -14,7 +14,6 @@
 use geppio_fs::Disk;
 
 use super::Broker;
-use super::instance::InstanceId;
 use super::registry::Run;
 use crate::grant::{Grant, unused_span};
 use crate::grants_file::GrantsFile;
@@ -71,7 +70,7 @@ impl<D: Disk> Broker<D> {
         let mut due = Due::Never;
         for (id, instance) in &self.instances {
             if self.has_work(*id) {
-                due = due.min(self.turn_due(*id, now));
+                due = due.min(self.waits_until(*id, now));
             }
             let calls = instance.requests.values().map(|call| call.deadline);
             due = due.min(Due::at(calls.min(), now));
@@ -85,20 +84,6 @@ impl<D: Disk> Broker<D> {
             due = due.min(Due::At(now.monotonic.after(EXPIRY_CHECK_MS)));
         }
         due
-    }
-
-    /// When `instance`, which has work, may take a turn: now, or once enough of its
-    /// installation's time share left the window.
-    fn turn_due(&self, instance: InstanceId, now: Now) -> Due {
-        if !self.throttled(instance, now) {
-            return Due::Now;
-        }
-        let frees_at = self.instances.get(&instance).and_then(|current| {
-            let plugin = self.registry.get(current.installation.id())?;
-            let share_us = current.budgets.share_ms().saturating_mul(1_000);
-            plugin.share.frees_at(share_us, now.monotonic)
-        });
-        Due::at(frees_at, now)
     }
 
     /// What the plugins' surfaces wait for: the end of an act of the person that a plugin

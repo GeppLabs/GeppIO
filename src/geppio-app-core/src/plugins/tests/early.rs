@@ -129,6 +129,10 @@ impl PluginRuntime for BreaksDown {
         self.runtime.deliver(instance, frame, wall)
     }
 
+    fn go_on(&mut self, instance: &mut Self::Instance, wall: Time) -> Turn {
+        self.runtime.go_on(instance, wall)
+    }
+
     fn stop(&mut self, instance: Self::Instance) {
         self.runtime.stop(instance);
     }

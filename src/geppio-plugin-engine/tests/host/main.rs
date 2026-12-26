@@ -10,6 +10,7 @@
 //! pump's bound), with generous bounds.
 
 mod answers;
+mod callers;
 mod data;
 mod deputy;
 mod hogs;
@@ -120,11 +121,12 @@ impl Plugin {
 }
 
 /// What the runtime around the engine saw: every frame an instance handed back, when each
-/// start and delivery began, and how many there were. Plugin code runs only in a start or a
-/// delivery.
+/// start and each turn of a delivery began, and how many there were, those that went on with a
+/// delivery also by themselves. Plugin code runs only in a start or such a turn.
 #[derive(Default)]
 struct Seen {
     runs: Cell<u64>,
+    went_on: Cell<u64>,
     stops: Cell<u64>,
     begun: RefCell<Vec<Instant>>,
     frames: RefCell<Vec<SeenFrame>>,
@@ -138,7 +140,7 @@ struct SeenFrame {
     plugin: String,
     /// Which start made its instance, counted from 1.
     instance: u64,
-    /// Which run (start or delivery) handed it back, counted from 1.
+    /// Which run (a start, or a turn of a delivery) handed it back, counted from 1.
     turn: u64,
     bytes: Vec<u8>,
 }
@@ -186,6 +188,29 @@ struct WatchedInstance {
     start: u64,
 }
 
+impl Watched {
+    /// A turn of `instance`, watched.
+    fn turn(
+        &mut self,
+        instance: &mut WatchedInstance,
+        run: impl FnOnce(&mut EngineRuntime, &mut EngineInstance) -> Turn,
+    ) -> Turn {
+        self.seen.begun.borrow_mut().push(Instant::now());
+        self.seen.runs.set(self.seen.runs.get() + 1);
+        let turn = run(&mut self.inner, &mut instance.inner);
+        let mut frames = self.seen.frames.borrow_mut();
+        for bytes in turn.frames().iter() {
+            frames.push(SeenFrame {
+                plugin: instance.plugin.clone(),
+                instance: instance.start,
+                turn: self.seen.runs.get(),
+                bytes: bytes.to_vec(),
+            });
+        }
+        turn
+    }
+}
+
 impl PluginRuntime for Watched {
     type Instance = WatchedInstance;
 
@@ -204,19 +229,12 @@ impl PluginRuntime for Watched {
     }
 
     fn deliver(&mut self, instance: &mut WatchedInstance, frame: &[u8], wall: Time) -> Turn {
-        self.seen.begun.borrow_mut().push(Instant::now());
-        self.seen.runs.set(self.seen.runs.get() + 1);
-        let turn = self.inner.deliver(&mut instance.inner, frame, wall);
-        let mut frames = self.seen.frames.borrow_mut();
-        for bytes in turn.frames().iter() {
-            frames.push(SeenFrame {
-                plugin: instance.plugin.clone(),
-                instance: instance.start,
-                turn: self.seen.runs.get(),
-                bytes: bytes.to_vec(),
-            });
-        }
-        turn
+        self.turn(instance, |engine, inner| engine.deliver(inner, frame, wall))
+    }
+
+    fn go_on(&mut self, instance: &mut WatchedInstance, wall: Time) -> Turn {
+        self.seen.went_on.set(self.seen.went_on.get() + 1);
+        self.turn(instance, |engine, inner| engine.go_on(inner, wall))
     }
 
     fn stop(&mut self, instance: WatchedInstance) {

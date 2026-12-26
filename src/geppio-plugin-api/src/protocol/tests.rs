@@ -55,6 +55,7 @@ fn request_ids_follow_one_another_from_one() {
         refused,
         Ok(Received::Refused {
             id: RequestId::new(1).unwrap(),
+            held: None,
             error: ReplyError::Invalid {
                 reason: InvalidReason::Method,
                 field: None
@@ -70,6 +71,112 @@ fn request_ids_follow_one_another_from_one() {
         take(&mut c, r#"{"type":"cancel","id":3}"#),
         Err(FrameProblem::Sequence)
     );
+}
+
+fn held(id: u64) -> String {
+    format!(r#"{{"type":"held","id":{id}}}"#)
+}
+
+fn freed(id: u64) -> String {
+    format!(r#"{{"type":"freed","id":{id}}}"#)
+}
+
+/// The request `id`, made in the delivery `held`.
+fn made_in(id: u64, held: u64) -> String {
+    format!(r#"{{"type":"request","id":{id},"held":{held},"method":"storage.keys","params":{{}}}}"#)
+}
+
+#[test]
+fn a_request_that_waited_names_the_delivery_it_was_made_in() {
+    let mut c = channel();
+    let id = |n| HeldId::new(n).unwrap();
+    assert_eq!(accepted(take(&mut c, &held(1))), ToHost::Held(id(1)));
+    // It may be said again, and others opened beside it, in the order of their numbers.
+    for frame in [held(1), held(2)] {
+        assert!(take(&mut c, &frame).is_ok(), "{frame}");
+    }
+    for (request, of) in [(1, 1), (2, 2), (3, 1)] {
+        let read = accepted(take(&mut c, &made_in(request, of)));
+        let ToHost::Request { held, .. } = read else {
+            panic!("{read:?}");
+        };
+        assert_eq!(held, Some(id(of)));
+        assert_eq!(read.encode(), made_in(request, of));
+    }
+    assert_eq!(accepted(take(&mut c, &freed(1))), ToHost::Freed(id(1)));
+    // One of them that is refused keeps its delivery.
+    let unknown = made_in(4, 2).replace("storage.keys", "storage.list");
+    let read = take(&mut c, &unknown);
+    let Ok(Received::Refused { held, .. }) = read else {
+        panic!("{read:?}");
+    };
+    assert_eq!(held, Some(id(2)));
+    // And one that did not wait names none.
+    assert!(take(&mut c, &request(5, "storage.keys", "{}")).is_ok());
+}
+
+/// Each is a frame the shipped prelude never sends.
+#[test]
+fn a_number_of_a_delivery_that_is_not_open_ends_the_instance() {
+    let cases: [(&str, &[String], String); 9] = [
+        ("not the next number", &[], held(2)),
+        ("one left out", &[held(1)], held(3)),
+        ("one that was freed", &[held(1), freed(1)], held(1)),
+        ("a request of one never opened", &[], made_in(1, 1)),
+        ("a request of the next one", &[held(1)], made_in(1, 2)),
+        (
+            "a request of one that was freed",
+            &[held(1), freed(1)],
+            made_in(1, 1),
+        ),
+        ("freed and never opened", &[], freed(1)),
+        ("freed twice", &[held(1), freed(1)], freed(1)),
+        (
+            "freed twice, with another open",
+            &[held(1), held(2), freed(1)],
+            freed(1),
+        ),
+    ];
+    for (what, before, frame) in cases {
+        let mut c = channel();
+        for frame in before {
+            assert!(take(&mut c, frame).is_ok(), "{what}: {frame}");
+        }
+        assert_eq!(take(&mut c, &frame), Err(FrameProblem::Sequence), "{what}");
+        assert!(c.dead(), "{what}");
+    }
+    for frame in [
+        held(0),
+        r#"{"type":"held","id":"1"}"#.to_owned(),
+        r#"{"type":"held"}"#.to_owned(),
+        r#"{"type":"held","id":1,"caller":"acme.notes"}"#.to_owned(),
+        r#"{"type":"freed","id":1,"all":true}"#.to_owned(),
+        made_in(1, 0),
+        made_in(1, 1).replace(r#""held":1"#, r#""held":null"#),
+    ] {
+        let mut c = channel();
+        assert_eq!(take(&mut c, &frame), Err(FrameProblem::Shape), "{frame}");
+    }
+}
+
+#[test]
+fn so_many_deliveries_may_be_open_and_not_one_more() {
+    let most = u64::try_from(limits::HELD_OPEN).unwrap();
+    let opened = || {
+        let mut c = channel();
+        for n in 1..=most {
+            assert!(take(&mut c, &held(n)).is_ok(), "{n}");
+        }
+        c
+    };
+    assert_eq!(
+        take(&mut opened(), &held(most + 1)),
+        Err(FrameProblem::Sequence)
+    );
+    let mut c = opened();
+    assert!(take(&mut c, &freed(7)).is_ok());
+    assert!(take(&mut c, &held(most + 1)).is_ok(), "one left");
+    assert_eq!(take(&mut c, &held(most + 2)), Err(FrameProblem::Sequence));
 }
 
 #[test]
@@ -207,7 +314,7 @@ fn a_provider_can_only_fail_be_unavailable_or_answer_too_much() {
         r#"{"code":"denied","reason":"noGrant"}"#,
         r#"{"code":"revoked"}"#,
         r#"{"code":"timeout"}"#,
-        r#"{"code":"budgetExceeded","budget":"rate"}"#,
+        r#"{"code":"budgetExceeded","budget":"messageSize"}"#,
         r#"{"code":"invalid","reason":"params"}"#,
         r#"{"code":"unavailable","message":"x"}"#,
         r#"{"code":"tooLarge","message":"x"}"#,
@@ -371,6 +478,7 @@ fn a_value_is_bounded_in_depth_then_in_size() {
         take(&mut c, &set(2, &nested(33))),
         Ok(Received::Refused {
             id: RequestId::new(2).unwrap(),
+            held: None,
             error: ReplyError::invalid_params("value"),
             problem: None
         })
@@ -385,6 +493,7 @@ fn a_value_is_bounded_in_depth_then_in_size() {
         take(&mut c, &set(4, &text(limits::VALUE_BYTES + 1))),
         Ok(Received::Refused {
             id: RequestId::new(4).unwrap(),
+            held: None,
             error: ReplyError::BudgetExceeded(crate::Budget::MessageSize),
             problem: None
         })

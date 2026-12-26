@@ -1,7 +1,7 @@
 //! Call chains: a protected endpoint reached through an intermediary, the residual of a
 //! plugin that answers first and calls later, cycles, depth, and an event's chain.
 
-use geppio_plugin_api::protocol::{DenyReason, Event, ReplyError, ToGuest};
+use geppio_plugin_api::protocol::{DenyReason, Event, MethodCall, ReplyError, ToGuest};
 use geppio_plugin_api::{CallKind, EndpointKind};
 use serde_json::json;
 
@@ -141,6 +141,114 @@ fn what_a_deputy_does_once_a_request_made_while_serving_is_answered_carries_the_
     );
     assert_eq!(
         reader.reply(&mut w.broker, put),
+        Err(ReplyError::Denied(DenyReason::Chain))
+    );
+    assert!(store.frames(&mut w.broker).is_empty());
+}
+
+/// `store.put`, which each plugin of a chain needs its own grant for.
+fn put() -> MethodCall {
+    call(STORE, CallKind::Command, "store.put", json!(1))
+}
+
+/// What the deputy asks for a caller may wait in it for the pace, and come after the answer to that
+/// caller, here in the delivery of the deputy's own timer. It names the delivery of the call, so it
+/// still carries the caller; what the timer asks beside it carries nobody.
+#[test]
+fn a_request_that_waited_carries_the_caller_it_was_made_for() {
+    let (mut w, mut reader, store, mut other) = forwarded(false);
+    let timer = super::lab::timer("tick.later", 1_000, None);
+    let set = reader.request(&mut w.broker, timer);
+    assert!(reader.reply(&mut w.broker, set).is_ok());
+    let asked = other.request(
+        &mut w.broker,
+        call(READER, CallKind::Service, "reader.list", json!({})),
+    );
+    let (served, _) = reader.call(&mut w.broker);
+    reader.holds(&mut w.broker, 1);
+    reader.answer(&mut w.broker, served, json!([]));
+    let answered = other.reply(&mut w.broker, asked);
+    assert!(answered.is_ok(), "what waits is nothing to its caller");
+
+    w.broker.tick(now().after(1_000));
+    let event = reader.next(&mut w.broker, now());
+    assert!(matches!(event, Some(ToGuest::Event(Event::Timer { .. }))));
+    let waited = reader.request_held(&mut w.broker, 1, put());
+    assert!(store.frames(&mut w.broker).is_empty());
+    reader.request(&mut w.broker, put());
+    assert_eq!(store.frames(&mut w.broker).len(), 1, "the timer's own");
+    assert_eq!(
+        reader.reply(&mut w.broker, waited),
+        Err(ReplyError::Denied(DenyReason::Chain))
+    );
+}
+
+/// The other way round: what a plugin asked by itself goes out in the delivery of the store's
+/// event, and the store is not in its chain for that. Without the number it would call the store
+/// back.
+#[test]
+fn a_request_that_waited_carries_nobody_for_the_delivery_that_lets_it_go() {
+    let mut w = world(false);
+    w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
+    w.grant(w.reader, w.store, EndpointKind::Event, "store.changed");
+    let mut reader = Guest::start(&mut w.broker, w.reader);
+    let mut store = Guest::start(&mut w.broker, w.store);
+    reader.holds(&mut w.broker, 1);
+    let told = store.request(&mut w.broker, emit("store.changed", json!(1)));
+    assert!(store.reply(&mut w.broker, told).is_ok());
+    w.broker.tick(now());
+    let event = reader.next(&mut w.broker, now());
+    assert!(matches!(
+        event,
+        Some(ToGuest::Event(Event::Endpoint { .. }))
+    ));
+
+    let get = || call(STORE, CallKind::Service, "store.get", json!(1));
+    let of_the_event = reader.request(&mut w.broker, get());
+    assert!(store.frames(&mut w.broker).is_empty());
+    reader.request_held(&mut w.broker, 1, get());
+    assert_eq!(store.frames(&mut w.broker).len(), 1, "its own");
+    assert_eq!(
+        reader.reply(&mut w.broker, of_the_event),
+        Err(ReplyError::Denied(DenyReason::Chain))
+    );
+}
+
+/// A number takes nobody out of a chain. The caller of a call that is not answered as the request
+/// comes is in it, though the delivery it names was the plugin's own.
+#[test]
+fn a_request_that_waited_carries_the_calls_not_answered_as_it_comes() {
+    let (mut w, mut reader, store, mut other) = forwarded(false);
+    reader.holds(&mut w.broker, 1);
+    other.request(
+        &mut w.broker,
+        call(READER, CallKind::Service, "reader.list", json!({})),
+    );
+    reader.call(&mut w.broker);
+    let waited = reader.request_held(&mut w.broker, 1, put());
+    assert_eq!(
+        reader.reply(&mut w.broker, waited),
+        Err(ReplyError::Denied(DenyReason::Chain))
+    );
+    assert!(store.frames(&mut w.broker).is_empty());
+}
+
+/// Nor does one that stands for several deliveries: its requests carry whom any of them did.
+#[test]
+fn a_number_said_in_two_deliveries_carries_the_callers_of_both() {
+    let (mut w, mut reader, store, mut other) = forwarded(false);
+    reader.holds(&mut w.broker, 1);
+    let asked = other.request(
+        &mut w.broker,
+        call(READER, CallKind::Service, "reader.list", json!({})),
+    );
+    let (served, _) = reader.call(&mut w.broker);
+    reader.holds(&mut w.broker, 1);
+    reader.answer(&mut w.broker, served, json!([]));
+    assert!(other.reply(&mut w.broker, asked).is_ok());
+    let waited = reader.request_held(&mut w.broker, 1, put());
+    assert_eq!(
+        reader.reply(&mut w.broker, waited),
         Err(ReplyError::Denied(DenyReason::Chain))
     );
     assert!(store.frames(&mut w.broker).is_empty());

@@ -1,7 +1,8 @@
 //! A value that another plugin sends weighs what it takes in an instance (`Json::weight`): each
 //! shape a value may have, as heavy as may be, against the memory the engine keeps for it; and,
 //! printed on demand (`docs/development/testing.md`, "Measurements on demand"), the time an
-//! instance takes to read one and to write many answers in one delivery.
+//! instance takes to read one and to write the most answers a delivery may ask for, in all and in
+//! the longest of the turns it takes for them.
 
 use std::time::{Duration, Instant};
 
@@ -255,6 +256,16 @@ fn most(made: &Made) -> usize {
     fits
 }
 
+/// What a delivery took: in all its turns, and in the longest one.
+#[derive(Default)]
+struct Took {
+    whole: Duration,
+    longest: Duration,
+    turns: usize,
+    /// How many of its answers told that they were too large.
+    too_large: usize,
+}
+
 /// A plugin that runs [`KEEPS`] with the most memory and time a plugin may have.
 struct Keeper {
     started: Started,
@@ -280,12 +291,11 @@ impl Keeper {
         let value = (self.made)(seed, self.count);
         let (weight, length, call) = self.call("keep", &value);
         assert!(weight <= limits::VALUE_WEIGHT, "{weight}");
-        (weight, length, self.deliver(&call).0)
+        (weight, length, self.deliver(&call).whole)
     }
 
-    /// Has it write so many answers in one delivery; the time it took, and how many of them it told
-    /// were too large.
-    fn answer(&mut self, answers: usize, too_much: bool) -> (Duration, usize) {
+    /// Has it write so many answers in one delivery.
+    fn answer(&mut self, answers: usize, too_much: bool) -> Took {
         for _ in 0..answers {
             let (_, _, call) = self.call("give", &too_much.to_string());
             self.deliver(&call);
@@ -302,19 +312,31 @@ impl Keeper {
         (weight, length, ToGuest::Call(call))
     }
 
-    fn deliver(&mut self, frame: &ToGuest) -> (Duration, usize) {
+    fn deliver(&mut self, frame: &ToGuest) -> Took {
         let frame = frame.encode();
         let Started {
             runtime, instance, ..
         } = &mut self.started;
-        let from = Instant::now();
-        let turn = runtime.deliver(instance, frame.as_bytes(), wall());
-        let took = from.elapsed();
-        let (frames, end) = turn.into_parts();
-        assert!(matches!(end, TurnEnd::Settled { .. }), "{end:?}");
-        let too_large = br#""error":{"code":"tooLarge"}}"#;
-        let said = frames.iter().filter(|frame| frame.ends_with(too_large));
-        (took, said.count())
+        let mut took = Took::default();
+        let mut from = Instant::now();
+        let mut turn = runtime.deliver(instance, frame.as_bytes(), wall());
+        loop {
+            let one = from.elapsed();
+            took.whole += one;
+            took.longest = took.longest.max(one);
+            took.turns += 1;
+            let (frames, end) = turn.into_parts();
+            let too_large = br#""error":{"code":"tooLarge"}}"#;
+            let said = frames.iter().filter(|frame| frame.ends_with(too_large));
+            took.too_large += said.count();
+            match end {
+                TurnEnd::Settled { .. } => return took,
+                TurnEnd::More { .. } => {}
+                TurnEnd::Breach(breach) => panic!("it broke its {breach:?}"),
+            }
+            from = Instant::now();
+            turn = runtime.go_on(instance, wall());
+        }
     }
 
     fn memory(&self) -> usize {
@@ -347,7 +369,7 @@ fn a_message_of_many_values_weighs_what_it_takes() {
         let more = if name.ends_with(LOOSE) { weight / 5 } else { 0 };
         let most = weight + more + PAGE;
         assert!(kept <= most, "{name}: {kept} bytes kept, weigh {weight}");
-        assert_eq!(keeper.answer(1, false).1, 0, "{name}: not let out");
+        assert_eq!(keeper.answer(1, false).too_large, 0, "{name}: not let out");
     }
 }
 
@@ -358,17 +380,23 @@ fn measure_what_a_value_takes() {
         const VALUES: usize = 4;
         let mut keeper = Keeper::new(made);
         let (kept, weight, length, read) = keeper.kept(VALUES);
-        let (refused, stopped) = keeper.answer(ANSWERS, true);
-        assert_eq!(stopped, ANSWERS, "{name}");
-        let (wrote, said) = keeper.answer(ANSWERS, false);
-        assert_eq!(said, 0, "{name}");
+        let refused = keeper.answer(ANSWERS, true);
+        assert_eq!(refused.too_large, ANSWERS, "{name}");
+        let wrote = keeper.answer(ANSWERS, false);
+        assert_eq!(wrote.too_large, 0, "{name}");
+        let of = |took: &Took| {
+            let Took { whole, longest, .. } = took;
+            format!("{whole:?}, the longest of {} turns {longest:?}", took.turns)
+        };
         println!(
             "{name}: {} items, {length} bytes, weighs {}, {} kept ({:.2}); read in {read:?} at \
-             most; {ANSWERS} answers in {wrote:?}, as many too large in {refused:?}",
+             most; {ANSWERS} answers in {}, as many too large in {}",
             keeper.count,
             weight / VALUES,
             kept / VALUES,
             kept as f64 / weight as f64,
+            of(&wrote),
+            of(&refused),
         );
     }
 }

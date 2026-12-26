@@ -13,7 +13,7 @@
 //! holds its handles.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -26,10 +26,14 @@ use crate::time::{Clock, Monotonic, Now, Time};
 /// What a plugin does with each host frame.
 pub type Script = Box<dyn FnMut(&ToGuest, &mut Guest<'_>)>;
 
+/// What a script leaves of a delivery for a turn of its own.
+type Rest = Box<dyn FnOnce(&mut Guest<'_>)>;
+
 /// One turn of a scripted instance: the frames it sends and how long it computes.
 pub struct Guest<'a> {
     frames: &'a mut Frames,
     next: &'a mut u64,
+    left: &'a mut VecDeque<Rest>,
     used_ms: u64,
     waited_ms: u64,
     breach: Option<Breach>,
@@ -76,7 +80,11 @@ impl Guest<'_> {
     pub fn request(&mut self, call: MethodCall) -> Option<RequestId> {
         let id = RequestId::new(self.next.saturating_add(1))?;
         *self.next = id.get();
-        self.send(&ToHost::Request { id, call });
+        self.send(&ToHost::Request {
+            id,
+            held: None,
+            call,
+        });
         Some(id)
     }
 
@@ -103,6 +111,12 @@ impl Guest<'_> {
     /// sleep): it counts toward the deadline, which is real time, but not as computation.
     pub fn wait(&mut self, ms: u64) {
         self.waited_ms = self.waited_ms.saturating_add(ms);
+    }
+
+    /// Leaves `rest` of what it does: the turn ends saying there is more, and `rest` runs in a turn
+    /// of its own once the host goes on with this one, or else with the next frame.
+    pub fn leave(&mut self, rest: impl FnOnce(&mut Guest<'_>) + 'static) {
+        self.left.push_back(Box::new(rest));
     }
 
     /// Breaks a budget only the runtime holds, or traps: the turn ends with it there.
@@ -135,6 +149,7 @@ pub struct MemoryInstance {
     plugin: String,
     script: Script,
     next: u64,
+    left: VecDeque<Rest>,
     budgets: Budgets,
 }
 
@@ -181,7 +196,7 @@ impl MemoryRuntime {
         self.start_costs.borrow_mut().insert(plugin.to_owned(), ms);
     }
 
-    /// The time of day each delivery was given, in order.
+    /// The time of day each delivery was given, and each turn that went on with one, in order.
     pub fn walls(&self) -> Vec<Time> {
         self.walls.borrow().clone()
     }
@@ -213,6 +228,40 @@ impl MemoryRuntime {
     pub fn stops(&self) -> usize {
         self.stops.get()
     }
+
+    /// One turn of `instance`, in which it does what `run` does with its script.
+    fn turn(
+        &self,
+        instance: &mut MemoryInstance,
+        run: impl FnOnce(&mut Script, &mut Guest<'_>),
+    ) -> Turn {
+        let mut frames = Frames::new();
+        let mut guest = Guest {
+            frames: &mut frames,
+            next: &mut instance.next,
+            left: &mut instance.left,
+            used_ms: 0,
+            waited_ms: 0,
+            breach: None,
+            flooded: false,
+            budgets: instance.budgets,
+        };
+        run(&mut instance.script, &mut guest);
+        let (used_ms, late, breach) = (guest.used_ms, guest.late(), guest.breach);
+        let budget = instance.budgets.event_ms();
+        if let Some(clock) = &self.clock {
+            let elapsed = used_ms.saturating_add(guest.waited_ms).min(budget);
+            clock.pass(elapsed, used_ms.min(elapsed));
+        }
+        let used_us = used_ms.saturating_mul(1_000);
+        let end = match breach {
+            Some(breach) => TurnEnd::Breach(breach),
+            None if late => TurnEnd::Breach(Breach::Time),
+            None if !instance.left.is_empty() => TurnEnd::More { used_us },
+            None => TurnEnd::Settled { used_us },
+        };
+        Turn::new(frames, end)
+    }
 }
 
 impl PluginRuntime for MemoryRuntime {
@@ -237,6 +286,7 @@ impl PluginRuntime for MemoryRuntime {
             plugin,
             script,
             next: 0,
+            left: VecDeque::new(),
             budgets: launch.budgets,
         })
     }
@@ -249,31 +299,23 @@ impl PluginRuntime for MemoryRuntime {
         self.received
             .borrow_mut()
             .push((instance.plugin.clone(), decoded.clone()));
-        let mut frames = Frames::new();
-        let mut guest = Guest {
-            frames: &mut frames,
-            next: &mut instance.next,
-            used_ms: 0,
-            waited_ms: 0,
-            breach: None,
-            flooded: false,
-            budgets: instance.budgets,
-        };
-        (instance.script)(&decoded, &mut guest);
-        let (used_ms, late, breach) = (guest.used_ms, guest.late(), guest.breach);
-        let budget = instance.budgets.event_ms();
-        if let Some(clock) = &self.clock {
-            let elapsed = used_ms.saturating_add(guest.waited_ms).min(budget);
-            clock.pass(elapsed, used_ms.min(elapsed));
-        }
-        let end = match breach {
-            Some(breach) => TurnEnd::Breach(breach),
-            None if late => TurnEnd::Breach(Breach::Time),
-            None => TurnEnd::Settled {
-                used_us: used_ms.saturating_mul(1_000),
-            },
-        };
-        Turn::new(frames, end)
+        let left = std::mem::take(&mut instance.left);
+        self.turn(instance, |script, guest| {
+            script(&decoded, guest);
+            for rest in left {
+                rest(guest);
+            }
+        })
+    }
+
+    fn go_on(&mut self, instance: &mut MemoryInstance, wall: Time) -> Turn {
+        self.walls.borrow_mut().push(wall);
+        let rest = instance.left.pop_front();
+        self.turn(instance, |_, guest| {
+            if let Some(rest) = rest {
+                rest(guest);
+            }
+        })
     }
 
     fn stop(&mut self, _instance: MemoryInstance) {
@@ -384,7 +426,7 @@ impl Counts {
         self.starts.load(Ordering::SeqCst)
     }
 
-    /// How many deliveries.
+    /// How many deliveries, the turns that went on with one included.
     pub fn deliveries(&self) -> u64 {
         self.deliveries.load(Ordering::SeqCst)
     }
@@ -438,6 +480,11 @@ impl<R: PluginRuntime> PluginRuntime for Counted<R> {
     fn deliver(&mut self, instance: &mut R::Instance, frame: &[u8], wall: Time) -> Turn {
         self.counts.deliveries.fetch_add(1, Ordering::SeqCst);
         self.inner.deliver(instance, frame, wall)
+    }
+
+    fn go_on(&mut self, instance: &mut R::Instance, wall: Time) -> Turn {
+        self.counts.deliveries.fetch_add(1, Ordering::SeqCst);
+        self.inner.go_on(instance, wall)
     }
 
     fn stop(&mut self, instance: R::Instance) {

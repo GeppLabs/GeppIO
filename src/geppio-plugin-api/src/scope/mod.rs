@@ -84,7 +84,7 @@ enum Inner {
 pub enum ScopeView<'a> {
     /// The memory cap, in MiB.
     Memory(u32),
-    /// The computation per event, in ms.
+    /// The computation per turn, in ms.
     Time(u32),
     /// The own-data quota, in MiB.
     Storage(u32),

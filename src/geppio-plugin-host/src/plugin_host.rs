@@ -17,11 +17,12 @@
 //! remains for the next pump ([`Pumped::More`]); the code that embeds the host reads the
 //! messages that came before it pumps again, and never loops on a pump. Instances take turns: each
 //! round, and each pump, begins after the instance served last, so one with endless work keeps
-//! no other waiting. No turn begins after the deadline, so a pump ends at most one turn's
-//! budget past it, and what the broker then takes to act on that turn's frames. The time of day
-//! every instance sees is read once per pump and frozen
-//! through it, so the time of day tells no plugin how long the others' turns took between its
-//! own; the broker schedules by the monotonic clock as it is at each step.
+//! no other waiting. A turn that left some of its delivery ([`TurnEnd::More`]) ends the row, so the
+//! others have a turn before it goes on. No turn begins after the deadline, so a pump ends at most
+//! one turn's budget past it, and what the broker then takes to act on that turn's frames. The time
+//! of day every instance sees is read once per pump and frozen through it, so the time of day tells
+//! no plugin how long the others' turns took between its own; the broker schedules by the monotonic
+//! clock as it is at each step.
 //!
 //! **The host measures each start and turn** on the monotonic clock and the thread's processor
 //! time, and hands the broker that measure with the turn: the broker charges the larger of it
@@ -30,7 +31,7 @@
 //! the frame, and then to read the turn's frames and act on them, it measures too and charges to
 //! the same share: a plugin pays for the work it gives the host.
 //!
-//! A runtime that panics in `start`, `deliver` or `stop` is a trap for the instance it was
+//! A runtime that panics, whatever it was asked, is a trap for the instance it was
 //! running: that handle is discarded, the instance ends (a failure), and the host goes on.
 //! Dropping the host stops every handle it still holds and hands what changed in plugins' own
 //! data to be kept.
@@ -51,8 +52,8 @@ use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
 
 use crate::authority::{Policy, Trust};
 use crate::broker::{
-    Act, Broker, DataChoice, Due, Edition, Give, InstanceId, InterfaceChange, Measure, Placement,
-    Saved,
+    Act, Broker, DataChoice, Due, Edition, Give, InstanceId, InterfaceChange, Measure, Next,
+    Placement, Saved,
 };
 use crate::error::HostError;
 use crate::grant::Subject;
@@ -259,13 +260,13 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
                         }
                         continue;
                     }
-                    let Some(frame) = self.broker.next_frame(id, now) else {
+                    let Some(next) = self.broker.next_turn(id, now) else {
                         break;
                     };
                     *used += 1;
                     progressed = true;
                     self.last_served = Some(id);
-                    if !self.deliver(id, &frame, since, wall) {
+                    if !self.turn(id, &next, since, wall) || self.broker.unfinished(id) {
                         break;
                     }
                 }
@@ -299,24 +300,27 @@ impl<R: PluginRuntime, D: Disk> PluginHost<R, D> {
         })
     }
 
-    /// Delivers `frame`, which the broker was asked for at `since` (in µs), to `id`'s handle and
-    /// hands its turn to the broker with the host's measure of it; whether the instance goes on.
+    /// Gives `next`, which the broker was asked for at `since` (in µs), to `id`'s handle and hands
+    /// the turn to the broker with the host's measure of it; whether the instance goes on.
     /// Its plugin is charged for all that passes from `since` until the broker acted on the turn.
     /// A panic of the runtime is a trap.
-    fn deliver(&mut self, id: InstanceId, frame: &[u8], since: u64, wall: Time) -> bool {
+    fn turn(&mut self, id: InstanceId, next: &Next, since: u64, wall: Time) -> bool {
         let start = self.mark();
         let Some(handle) = self.bound.get_mut(&id) else {
             return false;
         };
         let runtime = &mut self.runtime;
-        let (turn, panicked) =
-            match catch_unwind(AssertUnwindSafe(|| runtime.deliver(handle, frame, wall))) {
-                Ok(turn) => (turn, false),
-                Err(_) => (
-                    Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap)),
-                    true,
-                ),
-            };
+        let run = AssertUnwindSafe(|| match next {
+            Next::Frame(frame) => runtime.deliver(handle, frame, wall),
+            Next::GoOn => runtime.go_on(handle, wall),
+        });
+        let (turn, panicked) = match catch_unwind(run) {
+            Ok(turn) => (turn, false),
+            Err(_) => (
+                Turn::new(Frames::new(), TurnEnd::Breach(Breach::Trap)),
+                true,
+            ),
+        };
         let measure = self.measure(start);
         let now = self.moment(wall);
         let installation = self.broker.installation_of(id);

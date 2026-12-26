@@ -18,6 +18,10 @@ pub(super) fn at(ms: u64) -> Now {
     now().after(ms)
 }
 
+/// After so long a plugin that sent as many requests as one turn may hold has made up for them, and
+/// has its burst again.
+pub(super) const MADE_UP_MS: u64 = 18_000;
+
 /// The bound of a pump in the lab: far past anything a test does.
 pub(super) const PUMP_MS: u64 = 60_000;
 

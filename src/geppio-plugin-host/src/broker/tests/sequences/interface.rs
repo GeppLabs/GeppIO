@@ -13,10 +13,11 @@
 //!   closed, whose tree was cleared since, or that was done on an earlier edition of the plugin;
 //! - that a surface is in view it is told as it is at that moment, and once nothing waits for it,
 //!   it knows where each of its surfaces is;
-//! - what it asks is answered as the model says, its rate aside, which nothing passes before its
-//!   burst is used up: it draws only in a surface that is open or that it was just allowed to ask
-//!   for, and brings a surface into view or moves the focus only for an act it was told of, less
-//!   than two seconds after the act, one surface for each act and none for an older one;
+//! - what it asks is answered as the model says, however much it asks, though past its pace it
+//!   takes nothing until it made up for that: it draws only in a surface that is open or that it
+//!   was just allowed to ask for, and brings a surface into view or moves the focus only for an act
+//!   it was told of, less than two seconds after the act, one surface for each act and none for an
+//!   older one;
 //! - what the interface has, once it looked, is the last tree the plugin rendered in each open
 //!   surface since it was last cleared, with the run that rendered it and the first act that run
 //!   hears, later than all an earlier run was told; its latest values; the last move of the focus
@@ -32,11 +33,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::limits::{UI_ACT_MS, UI_ACTS};
 use geppio_plugin_api::protocol::{Event, ReplyError, UiEvent, UiHappened, UiValue};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
-use geppio_plugin_api::{Budget, Capability, FieldName, SurfaceName};
+use geppio_plugin_api::{Capability, FieldName, SurfaceName};
 use serde_json::{Value, json};
 
 use super::super::desk::*;
@@ -95,7 +95,7 @@ const WORTH: [(&str, usize); 43] = [
     ("closed by the host", 148),
     ("installed again before it looked", 130),
     ("knows where each is", 2503),
-    ("past its rate", 1233),
+    ("past its pace", 1792),
     ("paused", 102),
     ("started again after a slow end", 15),
     ("started by the tick", 50),
@@ -821,9 +821,11 @@ impl Run {
             1 + rng.below(4)
         };
         for _ in 0..turns {
+            let slowed = self.broker.throttled(id, self.now);
             let frame = side.guest.next(&mut self.broker, self.now);
             let mut left = self.left(of);
             match frame {
+                None if slowed => self.saw("past its pace"),
                 None => self.informed(of, &side),
                 Some(ToGuest::Init(_)) => {
                     side.guest.send(&mut self.broker, &ToHost::Started);
@@ -950,11 +952,6 @@ impl Run {
         let request = side.guest.request_at(&mut self.broker, call, self.now);
         side.asked.insert(request, side.act);
         let answer = self.answer(side.guest.id, request);
-        if answer == Err(ReplyError::BudgetExceeded(Budget::Rate)) {
-            assert!(side.guest.next > DEFAULTS.call_burst(), "within its burst");
-            self.saw("past its rate");
-            return;
-        }
         assert_eq!(said(&answer), expected, "{pick} in {place:?}: {answer:?}");
         if answer.is_err() {
             self.refused(side.act, pick, &place);

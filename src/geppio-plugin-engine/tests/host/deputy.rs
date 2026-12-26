@@ -2,7 +2,9 @@
 //! outsider asks the deputy, which reads the vault's protected endpoint. That chained call is
 //! refused unless every plugin of the chain holds its own grant: also when the deputy answers
 //! first and calls in the same turn, and after the outsider gave up waiting (a timeout keeps
-//! it in the chain of the deputy still working for it). Handles that cross between plugins
+//! it in the chain of the deputy still working for it). A plugin's own work, a timer's, meets
+//! that refusal while it serves a caller, and in all that goes on from there, until an event that
+//! begins after the caller has its answer. Handles that cross between plugins
 //! are only data, and the `geppio` global lists no plugin. The slow provider
 //! (`plugins/slowpoke`, `plugins/waiter`): a call revoked while the provider works ends at once
 //! for the caller, the provider's late answer is dropped, and nobody fails.
@@ -10,6 +12,7 @@
 use geppio_plugin_host::Subject;
 use geppio_plugin_host::grant::Edge;
 
+use super::pace::{consumed, exposed};
 use super::*;
 
 struct Trio {
@@ -109,6 +112,64 @@ fn with_every_plugins_own_grant_the_chained_call_goes_through() {
             ]
         );
         assert_eq!(lab.lines(vault), vec!["read by acme.deputy"; 4]);
+    });
+}
+
+/// Its timer's job asks the vault while it serves the poker's call, again once the poker has its
+/// answer, and once more from the event of another timer.
+const WORKS: &str = r#"
+const vault = { publisher: "local", id: "acme.vault" };
+const read = () => geppio.endpoints.call(
+  { provider: vault, kind: "service", name: "vault.read", version: 1 }, null)
+  .catch((error) => `${error.code} ${error.reason}`);
+let answer;
+geppio.endpoints.handle({ kind: "service", name: "poke", version: 1 }, () =>
+  new Promise((resolve) => { answer = resolve; }));
+geppio.timer.on("job", async () => {
+  geppio.log.info(`serving: ${await read()}`);
+  answer("poked");
+  await geppio.storage.get("k");
+  geppio.log.info(`going on: ${await read()}`);
+});
+geppio.timer.on("later", async () => geppio.log.info(`later: ${await read()}`));
+await geppio.timer.set("job", { afterMs: 2000 });
+await geppio.timer.set("later", { afterMs: 4000 });
+"#;
+
+const POKES: &str = r#"
+const provider = { publisher: "local", id: "acme.works" };
+geppio.timer.on("poke", async () => geppio.log.info(await geppio.endpoints.call(
+  { provider, kind: "service", name: "poke", version: 1 }, null)));
+await geppio.timer.set("poke", { afterMs: 1000 });
+"#;
+
+/// What `plugin-api.md` tells an author: to ask again in the same go is no use, however long the
+/// caller has its answer, since each answer goes on for whom its request was made; from an event
+/// that begins later it is.
+#[test]
+fn a_refusal_for_a_caller_lasts_until_an_event_that_begins_after_its_answer() {
+    on_host_thread(|| {
+        let mut lab = Lab::new();
+        let vault = lab.install(plugin!("vault"));
+        let works = lab.install_sharing(
+            "acme.works",
+            &exposed("service", "poke"),
+            &consumed("acme.vault", "service", "vault.read"),
+            WORKS,
+        );
+        let poke = consumed("acme.works", "service", "poke");
+        let poker = lab.install_sharing("acme.poker", "", &poke, POKES);
+        lab.give_edge(works, vault, EndpointKind::Service, "vault.read");
+        lab.give_edge(poker, works, EndpointKind::Service, "poke");
+        lab.start_up();
+        lab.later(1_000);
+        assert!(lab.lines(poker).is_empty(), "it waits");
+        lab.later(1_000);
+        assert_eq!(lab.lines(poker), ["poked"]);
+        let refused = [format!("serving: {CHAIN}"), format!("going on: {CHAIN}")];
+        assert_eq!(lab.lines(works), refused);
+        lab.later(2_000);
+        assert_eq!(lab.lines(works)[2..], ["later: the treasure"]);
     });
 }
 

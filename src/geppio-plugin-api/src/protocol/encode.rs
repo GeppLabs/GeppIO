@@ -200,11 +200,17 @@ impl ToHost {
     /// The frame as the shipped prelude writes it (test runtimes and recorded results).
     pub fn encode(&self) -> String {
         match self {
-            ToHost::Request { id, call } => Object::new()
-                .text("type", "request")
-                .number("id", id.get())
+            ToHost::Request { id, held, call } => {
+                let object = Object::new().text("type", "request").number("id", id.get());
+                match held {
+                    Some(held) => object.number("held", held.get()),
+                    None => object,
+                }
                 .text("method", call.method().name())
-                .raw("params", &params(call)),
+                .raw("params", &params(call))
+            }
+            ToHost::Held(id) => Object::new().text("type", "held").number("id", id.get()),
+            ToHost::Freed(id) => Object::new().text("type", "freed").number("id", id.get()),
             ToHost::Reply { id, outcome } => {
                 let object = Object::new().text("type", "reply").number("id", id.get());
                 match outcome {

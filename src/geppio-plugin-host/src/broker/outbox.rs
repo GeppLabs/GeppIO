@@ -7,7 +7,8 @@
 //! the provider's chain, or for a reply, the chain of the request it answers) opens when the
 //! frame is taken and closes only when the next frame is taken for that instance: whatever the
 //! instance sends in between, in that turn, carries it, whether or not it already answered the
-//! call, whatever order the code that drives the runtime calls things in.
+//! call, whatever order the code that drives the runtime calls things in; but for a request that
+//! names another delivery, in which it was made (`made_in.rs`).
 //!
 //! What idle counts from moves with every frame taken except those about the instance's own
 //! timers (a timer's event, and the answers to requests made while handling one).
@@ -25,9 +26,11 @@ use crate::time::Now;
 
 impl<D: Disk> Broker<D> {
     /// The next frame for `instance`, encoded, or `None` when nothing waits or its deliveries
-    /// wait for its time share. Before the instance started, only its `init` and replies are
-    /// taken; then what waits in its outbox (a call is given its id as it is taken), then the
-    /// events queued for it, each authorized as it is taken.
+    /// wait ([`Broker::throttled`]); the driver asks for it only when no turn left something
+    /// ([`Broker::next_turn`]). Until it may begin something
+    /// ([`Instance::may_begin`](super::instance::Instance::may_begin)), only its `init`, its
+    /// answers and each `cancel` are taken; then what waits in its outbox (a call is given its id
+    /// as it is taken), then the events queued for it, each authorized as it is taken.
     pub(crate) fn next_frame(&mut self, instance: InstanceId, now: Now) -> Option<Vec<u8>> {
         if self.throttled(instance, now) {
             return None;
@@ -35,8 +38,8 @@ impl<D: Disk> Broker<D> {
         loop {
             let current = self.instances.get_mut(&instance)?;
             current.trees = 0;
-            let started = current.channel.started();
-            let Some(item) = current.outbox.take_next(started) else {
+            let (started, begins) = (current.channel.started(), current.may_begin());
+            let Some(item) = current.outbox.take_next(begins) else {
                 break;
             };
             let installation = current.installation.id();
@@ -82,7 +85,7 @@ impl<D: Disk> Broker<D> {
             current.slice = carried;
             return Some(bytes);
         }
-        if !self.instances.get(&instance)?.channel.started() {
+        if !self.instances.get(&instance)?.may_begin() {
             return None;
         }
         let (event, chain, provider) = self.next_event(instance, now)?;
@@ -92,17 +95,18 @@ impl<D: Disk> Broker<D> {
         Some(ToGuest::Event(event).encode().into_bytes())
     }
 
-    /// Whether `instance` has a frame it could take now, its time share aside: a frame waiting
-    /// in its outbox it may take (before it started, only its `init` and replies), or, once it
-    /// started, an event queued for it. A waiting item the broker drops as it is taken (a timer
-    /// the policy now refuses, an act on a node that is gone) counts, once.
+    /// Whether `instance` has a turn it could take now, its time share and its pace aside: for what
+    /// its last one left, for a frame waiting in its outbox it may take, or, when it may begin
+    /// something, for an event queued for it. A waiting item the broker drops as it is taken (a
+    /// timer the policy now refuses, an act on a node that is gone) counts, once.
     pub(crate) fn has_work(&self, instance: InstanceId) -> bool {
         let Some(current) = self.instances.get(&instance) else {
             return false;
         };
-        let started = current.channel.started();
-        current.outbox.has_next(started)
-            || (started && self.events.waiting(current.installation.id()))
+        let begins = current.may_begin();
+        current.unfinished
+            || current.outbox.has_next(begins)
+            || (begins && self.events.waiting(current.installation.id()))
     }
 
     /// `instance` takes the call `ticket`: its channel gives it an id now. `None` when the

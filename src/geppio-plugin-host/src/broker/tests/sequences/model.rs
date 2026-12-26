@@ -146,20 +146,31 @@ pub(super) enum Made {
 /// delivery its instance handles carries (a call's caller and the caller's upstream, an
 /// event's provider and the provider's upstream, a reply's request's upstream, nothing for
 /// anything else), with every call it took and has not answered, its caller's upstream and
-/// the caller; never the instance itself.
+/// the caller; never the instance itself. One that waited under a number has, in place of what the
+/// delivery it comes in carries, the upstream of what was made in each delivery that said so.
 #[derive(Debug, Default)]
 pub(super) struct Chains {
     serving: BTreeMap<InstanceId, BTreeMap<CallId, Upstream>>,
     slice: BTreeMap<InstanceId, Upstream>,
+    held: BTreeMap<(InstanceId, u64), Upstream>,
     calls: BTreeMap<u64, Upstream>,
     emits: BTreeMap<u64, Upstream>,
     requests: BTreeMap<(InstanceId, u64), Upstream>,
 }
 
 impl Chains {
-    /// The upstream of a request `id` (of `me`) makes now.
-    pub(super) fn upstream(&self, id: InstanceId, me: InstallationId) -> Upstream {
-        let mut upstream = self.slice.get(&id).cloned().unwrap_or_default();
+    /// The upstream of a request `id` (of `me`) makes now, or made in the deliveries `held`.
+    pub(super) fn upstream(
+        &self,
+        id: InstanceId,
+        me: InstallationId,
+        held: Option<u64>,
+    ) -> Upstream {
+        let carried = match held {
+            Some(held) => self.held.get(&(id, held)),
+            None => self.slice.get(&id),
+        };
+        let mut upstream = carried.cloned().unwrap_or_default();
         if let Some(calls) = self.serving.get(&id) {
             for caller in calls.values() {
                 upstream.extend(caller.iter().copied());
@@ -169,16 +180,27 @@ impl Chains {
         upstream
     }
 
-    /// `id` makes its request `request`: what it carries is kept for its answer, a call's
-    /// and an emit's (with `me`) for their delivery.
+    /// Requests that `id` (of `me`) makes now wait under the number `held`.
+    pub(super) fn holds(&mut self, id: InstanceId, me: InstallationId, held: u64) {
+        let now = self.upstream(id, me, None);
+        self.held.entry((id, held)).or_default().extend(now);
+    }
+
+    /// Nothing of `id` waits under the number `held` any more.
+    pub(super) fn frees(&mut self, id: InstanceId, held: u64) {
+        self.held.remove(&(id, held));
+    }
+
+    /// `id` makes its request `request`, or sends one that waited: what it carries is kept for its
+    /// answer, a call's and an emit's (with `me`) for their delivery.
     pub(super) fn made(
         &mut self,
         id: InstanceId,
         me: InstallationId,
-        request: u64,
+        (request, held): (u64, Option<u64>),
         made: Made,
     ) -> Upstream {
-        let upstream = self.upstream(id, me);
+        let upstream = self.upstream(id, me, held);
         self.requests.insert((id, request), upstream.clone());
         let mut with_me = upstream.clone();
         with_me.insert(me);
@@ -238,6 +260,7 @@ impl Chains {
         self.serving.retain(|id, _| live.contains(id));
         self.slice.retain(|id, _| live.contains(id));
         self.requests.retain(|(id, _), _| live.contains(id));
+        self.held.retain(|(id, _), _| live.contains(id));
     }
 }
 

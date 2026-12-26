@@ -120,7 +120,7 @@ pub const REVISION_MAX: u64 = ID_MAX;
 
 /// `budget.memory`: the memory a grant raises the cap to, in MiB.
 pub const MEMORY_MIB: RangeInclusive<u64> = 33..=128;
-/// `budget.time`: the computation per event a grant raises the cap to, in ms.
+/// `budget.time`: the computation per turn a grant raises the cap to, in ms.
 pub const EVENT_MS: RangeInclusive<u64> = 2_001..=10_000;
 /// `budget.storage` (reserved): the own data a grant raises the quota to, in MiB.
 pub const STORAGE_MIB: RangeInclusive<u64> = 2..=64;
@@ -147,6 +147,9 @@ pub const FRAME_DEPTH: usize = 40;
 pub const FRAME_VALUES: usize = 65_536;
 /// The deepest nesting of a plugin value.
 pub const VALUE_DEPTH: usize = 32;
+/// The deliveries whose requests wait for the pace ([`HeldId`](crate::protocol::HeldId)) that an
+/// instance may have open at once: more than the shipped prelude ever has.
+pub const HELD_OPEN: usize = 128;
 /// The most values of a plugin value, counted as a frame's: of [`FRAME_VALUES`], what stays beside
 /// those of the frame that carries it, twelve at most (`endpoints.call`).
 pub const VALUE_PARTS: usize = FRAME_VALUES - 16;

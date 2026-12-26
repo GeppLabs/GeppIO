@@ -166,6 +166,10 @@ impl PluginRuntime for Late {
         Turn::new(frames, end)
     }
 
+    fn go_on(&mut self, instance: &mut LateInstance, wall: Time) -> Turn {
+        self.inner.go_on(&mut instance.inner, wall)
+    }
+
     fn stop(&mut self, instance: LateInstance) {
         self.inner.stop(instance.inner);
     }
@@ -307,6 +311,10 @@ impl PluginRuntime for Panicky {
 
     fn deliver(&mut self, instance: &mut MemoryInstance, frame: &[u8], wall: Time) -> Turn {
         self.inner.deliver(instance, frame, wall)
+    }
+
+    fn go_on(&mut self, instance: &mut MemoryInstance, wall: Time) -> Turn {
+        self.inner.go_on(instance, wall)
     }
 
     fn stop(&mut self, instance: MemoryInstance) {

@@ -4,12 +4,14 @@
 //! `Broker::dispatch` (private to the crate), which reads it with that instance's own channel (the contract's strict
 //! reader, so only a frame the channel accepted, a `GuestFrame`, is ever acted on), resolves
 //! the caller from the instance the broker created (never from the frame), and for a request
-//! checks, in the order the design fixes: the rate budget; the channel's own refusals; the
+//! checks, in the order the design fixes: the channel's own refusals; what waits for it; the
 //! effective authority ([`authorize`](crate::authority::authorize)); for a call, the chain;
 //! the other budgets; whether the target is available; and last what a tree holds, which is
 //! not read before. Only then does a service act, on the
 //! [`Permit`](crate::authority::Permit) the authorization gave. What the host sends an
-//! instance waits in its outbox, encoded, until the runtime's driver takes it.
+//! instance waits in its outbox, encoded, until the runtime's driver takes it. No request is
+//! refused for coming too soon: a plugin that asks faster than its pace waits (`rate.rs`). One
+//! that waited in the plugin is judged by the delivery it was made in (`made_in.rs`).
 //!
 //! Frames move only through the runtime's driver ([`PluginHost`](crate::PluginHost)), which
 //! holds the binding between each instance and its runtime handle: the broker's frame-level
@@ -39,6 +41,7 @@ pub mod host;
 mod instance;
 mod interface;
 mod lifecycle;
+mod made_in;
 mod mark;
 mod outbox;
 pub(crate) mod rate;
@@ -70,13 +73,14 @@ pub use held::InterfaceChange;
 pub use host::{DataChoice, Give, Saved};
 pub use instance::{Handling, InstanceId, REPLY_TAKE_MS, SHARE_SECONDS, START_MS};
 pub use lifecycle::{FAILURE_SPAN, FAILURES, RESTART_WAITS_MS};
+pub use made_in::HELD_BUSY;
 pub use mark::PluginMark;
 pub use rate::{LOG_BURST, LOG_PER_SECOND};
 pub use registry::{Edition, Numbers, Run};
 pub use surfaces::Placement;
 pub use tick::{IDLE_MS, OWED_ANSWERS, QUEUED_BYTES};
 pub use turns::COMPUTED_PERCENT;
-pub(crate) use turns::Measure;
+pub(crate) use turns::{Measure, Next};
 pub use waiting::{ACTS_BYTES, ITEM_BYTES};
 
 use crate::authority::{Conditions, Policy, Trust};

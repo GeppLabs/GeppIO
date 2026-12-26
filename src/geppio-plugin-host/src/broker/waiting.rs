@@ -1,7 +1,9 @@
 //! What waits for an instance ([`Outbox`]), in the order it came, and what each item counts: from
 //! its arrival until it leaves, whichever way it leaves, by what it is, so what is given back is
-//! what was counted. Until the instance started, calls, timers' events and what happened in its
-//! surfaces stay, and it takes what its start may wait for: its `init` and its answers.
+//! what was counted. While the instance may begin nothing
+//! ([`may_begin`](super::instance::Instance::may_begin)), as before it started, calls, timers'
+//! events and what happened in its surfaces stay, and it takes what it may wait for: its `init`,
+//! its answers and each `cancel`.
 //!
 //! **What happened in its surfaces** ([`Happened`]) waits among the rest, in the order it
 //! happened. At most [`UI_ACTS`](limits::UI_ACTS) acts of the person wait in one surface, and one
@@ -61,8 +63,8 @@ pub(crate) enum Waiting {
 }
 
 impl Waiting {
-    /// Whether it gives the instance something to begin, which one that has not started
-    /// cannot take. (A `cancel` tells of a call it took, so none waits before it started.)
+    /// Whether it gives the instance something to begin. (A `cancel` tells of a call it took, so
+    /// none waits before it started.)
     fn begins(&self) -> bool {
         matches!(
             self,
@@ -131,21 +133,21 @@ impl Outbox {
         }
     }
 
-    /// Takes the next item of an instance that has, or has not, `started` (see the module
+    /// Takes the next item of an instance that may, or may not, take what `begins` (see the module
     /// documentation).
-    pub(crate) fn take_next(&mut self, started: bool) -> Option<Waiting> {
-        let place = self.next_place(started)?;
+    pub(crate) fn take_next(&mut self, begins: bool) -> Option<Waiting> {
+        let place = self.next_place(begins)?;
         self.take(place)
     }
 
     /// Whether there is one.
-    pub(crate) fn has_next(&self, started: bool) -> bool {
-        self.next_place(started).is_some()
+    pub(crate) fn has_next(&self, begins: bool) -> bool {
+        self.next_place(begins).is_some()
     }
 
-    fn next_place(&self, started: bool) -> Option<u64> {
+    fn next_place(&self, begins: bool) -> Option<u64> {
         let mut items = self.items.iter();
-        let next = items.find(|(_, item)| started || !item.begins());
+        let next = items.find(|(_, item)| begins || !item.begins());
         next.map(|(place, _)| *place)
     }
 

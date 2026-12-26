@@ -36,8 +36,8 @@
 //! refuses edges it is still allowed, and reaches nobody, since each consumer's delivery is an
 //! edge the policy refuses.
 //!
-//! The rate budget and the reading of a request come before these steps, the call chain and
-//! the other budgets after them: they belong to the broker, which asks this module first.
+//! The reading of a request comes before these steps, the call chain and the budgets after them:
+//! they belong to the broker, which asks this module first.
 
 mod counts;
 #[cfg(test)]
