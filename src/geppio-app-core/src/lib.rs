@@ -19,6 +19,8 @@ pub mod plugins;
 pub mod questions;
 /// A wake-up for a task, from any thread.
 pub mod signal;
+/// What the window can show to work with, where, and what draws it.
+pub mod surfaces;
 /// The interface's texts in the current language.
 pub mod text;
 /// The messages of the window's toast, and the timer that ends them.

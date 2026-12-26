@@ -2,6 +2,11 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.111
+
+- Inside GeppIO, the Explorer, the editor, the terminal and "Git changes" are now registered in one list, each with the places it can be in, and the Workbench asks that list for what a frame, the floating Sidebar and a maximized widget show. This is the place where a plugin's own areas will enter; none can yet. What you see stays the same, but for the next point, and every stored file is read and written as before.
+- In Edit, the picture of "Git changes" is its title over an empty frame, as that of the other widgets, both while it follows the pointer and while it flies after you let it go. Before, "Test widget" was written in it.
+
 ## 0.2.0-beta.110
 
 - Four more characters that nobody sees show as a �: U+200E, U+200F, U+061C and U+070F. After one, numbers and signs could stand in other places than their own, so `1 - 2` could be read as `2 - 1`, in the name of a file as in code. Before, only the nine that turn a whole text had the mark. The text itself does not change: what is opened, copied, searched and saved has the true characters. Hebrew and Arabic stay readable, and what joins or parts their letters stays as it is. U+206A to U+206F, old controls that nothing is to use any more, and U+FFF9 to U+FFFB, which set a note between the lines, have the mark too.

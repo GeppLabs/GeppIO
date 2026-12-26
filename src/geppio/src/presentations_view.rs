@@ -3,7 +3,8 @@
 //! (100/280 ms), free panel drags, the docked panel divider and the presentation menu.
 use std::collections::{HashMap, HashSet};
 
-use geppio_core::layout::{Axis, Bounds, Size};
+use geppio_app_core::surfaces;
+use geppio_core::layout::{Axis, Bounds, Region, Size};
 use geppio_core::workbench::model::snapshot_constraints;
 use geppio_core::workbench::presentations::{
     EDGES, Edge, PANEL_BAR_HEIGHT, PANEL_MIN, Presentation, PresentationLayout, PresentationPatch,
@@ -15,7 +16,7 @@ use geppui::{Accessible, AutomationId};
 use geppui::{AnchorHandle, Metrics, Rect, Theme, anchor_probe, menu_item, popover};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, div,
+    MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder,
 };
 
@@ -845,6 +846,7 @@ impl Workbench {
         m: Metrics,
         t: Theme,
         editing: bool,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(layout) = self.edit.panel.layout.clone() else {
@@ -868,14 +870,10 @@ impl Workbench {
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (id, g) in &layout.panels {
             let state = &g.state;
-            let Some(fixture) = self
-                .session
-                .registry()
-                .get(&state.type_id)
-                .and_then(|t| t.fixture.clone())
-            else {
+            let Some(surface) = self.surfaces.of_type(&state.type_id) else {
                 continue;
             };
+            let (surface, title) = (surface.id.clone(), surface.title());
             let overlay = state.presentation == Presentation::Overlay;
             let menu_open = self.panel_menu_open(id);
             let revealed = self.edit.panel.revealed.contains(id) || menu_open;
@@ -939,11 +937,11 @@ impl Workbench {
                     self.edit.panel.motion.remove(id);
                 }
             }
-            let window = tween
+            let at = tween
                 .filter(|tw| !tw.done(now))
                 .map_or(target, |tw| tw.at(now));
-            self.edit.panel.painted.insert(id.clone(), window);
-            let p = m.place(window);
+            self.edit.panel.painted.insert(id.clone(), at);
+            let p = m.place(at);
             let vertical = !shown && matches!(state.anchor, Some(Edge::Left | Edge::Right));
             let free = overlay && state.anchor.is_none();
             let compact = state.presentation == Presentation::Docked && !shown;
@@ -955,16 +953,13 @@ impl Workbench {
                 .entry(id.clone())
                 .or_insert_with(|| cx.focus_handle())
                 .clone();
-            let content = self.widget_content(
-                &fixture,
-                false,
-                window.w.into(),
-                !editing && shown,
-                editing,
-                m,
-                t,
-                cx,
-            );
+            let widget = surfaces::Presentation::Widget {
+                region: Region::Main,
+                live: shown,
+                locked: editing,
+            };
+            let showing = widgets::showing(widget, at.w, at.h, false, m, t);
+            let content = self.surface_content(&surface, showing, window, cx);
             let content = div()
                 .w_full()
                 .track_focus(&scope)
@@ -979,8 +974,8 @@ impl Workbench {
                 cx.notify();
             }
             let frame = widgets::frame(
-                &fixture,
-                false,
+                &surface,
+                title.clone(),
                 m,
                 t,
                 content,
@@ -994,6 +989,7 @@ impl Workbench {
                     // `content-visibility: auto`, whose paint containment clips the frame's
                     // ink overflow.
                     locked: editing,
+                    fill: self.surface_scrolls(&surface),
                     ..Default::default()
                 },
             );
@@ -1019,7 +1015,6 @@ impl Workbench {
             // reveals it and, in Edit, moves it ("Painel de {0}").
             if compact || free {
                 let (down_id, key_id) = (id.clone(), id.clone());
-                let title = widgets::title(&fixture);
                 let key = format!("panel-bar-{}", crate::identity::kebab(id));
                 let handle = self.controls.handle(&key, cx);
                 let bar_focus = handle.clone();
@@ -1071,7 +1066,6 @@ impl Workbench {
             if editing {
                 let control = self.presentation_control(id, vertical, free && !shown, m, t, cx);
                 let rid = id.clone();
-                let title = widgets::title(&fixture);
                 let remove = div()
                     .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
                     .accessible_role(gpui::Role::Button)
@@ -1119,7 +1113,7 @@ impl Workbench {
             // The divider of an open docked panel (`presentation-splitter`), hidden while a
             // surface is maximized (`[data-maximized-surface] .presentation-trigger-area`).
             if state.presentation == Presentation::Docked && g.shown && !maximized {
-                dividers.push(self.panel_divider(id, state, window, m, t, cx));
+                dividers.push(self.panel_divider(id, state, at, m, t, cx));
             }
         }
         let mut out = docked;

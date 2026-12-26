@@ -62,6 +62,8 @@ pub struct Workbench {
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
+    /// What the window can show to work with, and what draws each ([`crate::surfaces`]).
+    pub(crate) surfaces: geppio_app_core::surfaces::Surfaces<Workbench>,
     /// The rail's profile avatar (the profile menu opens beside it).
     pub(crate) profile_anchor: AnchorHandle,
     /// The "Todos os aplicativos" chevron's turn (0 down, 1 up while the list is open).
@@ -156,10 +158,6 @@ pub struct Triggers {
     pub project: FocusHandle,
 }
 
-fn regions_width(_s: &ShellLayout) -> f64 {
-    geppio_core::shell::SIDEBAR_LIMITS.initial
-}
-
 /// The normal line height of Segoe UI.
 fn normal_line(size: f32) -> f32 {
     (size * 1.33).round()
@@ -179,6 +177,7 @@ impl Workbench {
         // (`organization.chrome`).
         let store = FileStore::new(options.profile.clone(), options.writer());
         let widgets = options.widgets();
+        let surfaces = crate::surfaces::built_in();
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let session = match store.get() {
             Ok(stored) => EditSession::open(widgets, stored.as_deref()),
@@ -270,6 +269,7 @@ impl Workbench {
             prefs,
             regions,
             menu: None,
+            surfaces,
             profile_anchor: AnchorHandle::default(),
             chevron: Transition::new(0.0),
             panels: Panels::new(cx),
@@ -314,7 +314,7 @@ impl Workbench {
             session,
             store,
             edit: EditUi::new(search),
-            ports: Ports::of(&initial, regions_width(&initial)),
+            ports: Ports::of(&initial, shell::SIDEBAR_LIMITS.initial),
             metrics: Metrics::default(),
             scrolls: HashMap::new(),
             sidebar_scroll: ScrollHandle::new(),
@@ -1688,7 +1688,7 @@ impl Render for Workbench {
             (s.floating.h - 2.0 - shell::SIDEBAR_HEADER - 18.0) as f32,
         );
         let (floating_frames, floating_world) = if self.regions.floating && !code {
-            self.floating_frames(floating_port.0, floating_port.1, m, t, cx)
+            self.floating_frames(floating_port.0, floating_port.1, m, t, window, cx)
         } else {
             (Vec::new(), 0.0)
         };
@@ -1767,7 +1767,7 @@ impl Render for Workbench {
                 .into_any_element()
         });
         if !code {
-            let panel_layer = self.panel_layer(m, t, editing, cx);
+            let panel_layer = self.panel_layer(m, t, editing, window, cx);
             layers.extend(panel_layer);
             // The maximized surface and its backdrop sit above Main's frames and panels.
             let maximized = self.maximize_layer(m, t, window, cx);

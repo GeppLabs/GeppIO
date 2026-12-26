@@ -2,6 +2,11 @@
 //! fixed English texts, drawn by their fixture name, and the Properties sample's state. Only a
 //! build with the `automation` feature has this module; geometry and type are measured at
 //! 1280×800.
+use geppio_app_core::surfaces::{
+    Contributor, Offer, Presentation, Showing, Surface, SurfaceId, Widget,
+};
+use geppio_core::layout::Region;
+use geppio_core::workbench::samples::WIDGETS;
 use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, css_weight, icon, spaced_text};
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Rgba,
@@ -10,9 +15,24 @@ use gpui::{
 
 use crate::workbench::Workbench;
 
-/// The title of a sample by its fixture name.
-pub fn title(fixture: &str) -> Option<&'static str> {
-    geppio_core::workbench::samples::title(fixture)
+/// The samples as surfaces: each has the name of its fixture for its id, and draws a picture of
+/// its own while it is dragged.
+pub(crate) fn entries() -> impl Iterator<Item = Surface<Workbench>> {
+    WIDGETS.into_iter().map(|(fixture, title, _)| {
+        let widget = Widget {
+            type_id: format!("host:{fixture}").into(),
+            scrolls: false,
+        };
+        let id = SurfaceId::new_static(fixture);
+        Surface::new(
+            id,
+            Contributor::BuiltIn,
+            title,
+            move |wb: &mut Workbench, showing, _, cx| wb.sample_content(fixture, showing, cx),
+        )
+        .with(Offer::Widget(widget))
+        .with(Offer::Picture)
+    })
 }
 
 /// The catalog icon of a sample type (`host:<fixture>`).
@@ -78,35 +98,25 @@ impl SampleState {
 }
 
 impl Workbench {
-    /// The content of a sample frame, or `None` when `key` names no sample (see
-    /// [`Workbench::widget_content`]).
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn sample_content(
+    /// The content of the sample `key`.
+    fn sample_content(
         &mut self,
         key: &str,
-        bottom: bool,
-        width: f64,
-        live: bool,
-        locked: bool,
-        m: Metrics,
-        t: Theme,
+        showing: &Showing,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        title(key)?;
+    ) -> AnyElement {
+        let (m, t, locked) = (showing.m, showing.t, showing.at.locked());
+        let bottom = match showing.at {
+            Presentation::Widget { region, .. } => region == Region::Bottom,
+            Presentation::Picture { compact } => compact,
+            Presentation::Maximized => false,
+        };
+        let fit = Fit::new(bottom, showing.width.into());
         let props = self.samples.properties.clone();
-        let name = (live && key == "properties")
+        let name = (showing.at.live() && !locked && key == "properties")
             .then(|| self.samples.name_field.clone().into_any_element());
         let on_props = self.props_handler(cx);
-        Some(content(
-            key,
-            Fit::new(bottom, width),
-            m,
-            t,
-            &props,
-            on_props,
-            name,
-            locked,
-        ))
+        content(key, fit, m, t, &props, on_props, name, locked)
     }
 
     /// Updates the Properties sample; content is inert while editing.
@@ -174,7 +184,7 @@ impl Ink {
 struct Fit {
     /// The Bottom variants (`[data-owner-region="bottom"]`).
     bottom: bool,
-    /// The frame's width in CSS pixels, border included.
+    /// The width of its content box in CSS pixels.
     width: f64,
 }
 
@@ -183,7 +193,7 @@ impl Fit {
         Self { bottom, width }
     }
     fn within(self, max: f64) -> bool {
-        self.width - 2.0 <= max
+        self.width <= max
     }
     /// `@container (max-width: 220px)`.
     fn narrow(self) -> bool {
@@ -196,8 +206,8 @@ impl Fit {
 }
 
 /// A sample's content by fixture name. `fit.bottom` selects the Bottom variants. `name`: the
-/// live "Example name" field of the visible frame; copies (drag pictures, the floating
-/// Sidebar) show its text.
+/// live "Example name" field of the visible frame; copies (drag pictures, the docked Sidebar
+/// under the floating one) show its text.
 #[allow(clippy::too_many_arguments)]
 fn content(
     id: &str,
@@ -725,26 +735,23 @@ mod tests {
 
     #[test]
     fn fit_follows_the_container_queries() {
-        // The content box is the frame minus its 1px border.
-        assert!(!Fit::new(false, 223.0).narrow());
-        assert!(Fit::new(false, 222.0).narrow() && !Fit::new(false, 222.0).tight());
-        assert!(!Fit::new(false, 212.0).tight());
-        assert!(Fit::new(false, 211.0).tight() && Fit::new(false, 211.0).narrow());
+        assert!(!Fit::new(false, 221.0).narrow());
+        assert!(Fit::new(false, 220.0).narrow() && !Fit::new(false, 220.0).tight());
+        assert!(!Fit::new(false, 210.0).tight());
+        assert!(Fit::new(false, 209.0).tight() && Fit::new(false, 209.0).narrow());
         // The floating Sidebar's frames (238px panel) are tight; the docked default is not.
-        assert!(Fit::new(false, 205.0).tight());
-        assert!(!Fit::new(false, 250.0).narrow());
+        assert!(Fit::new(false, 203.0).tight());
+        assert!(!Fit::new(false, 248.0).narrow());
     }
 
     #[test]
-    fn every_sample_has_a_title_and_a_glyph() {
-        for (fixture, _, _) in geppio_core::workbench::samples::WIDGETS {
-            assert!(super::title(fixture).is_some(), "{fixture}");
+    fn every_sample_has_a_glyph() {
+        for (fixture, _, _) in super::WIDGETS {
             assert!(
                 super::glyph(&format!("host:{fixture}")).is_some(),
                 "{fixture}"
             );
         }
-        assert_eq!(super::title("file-editor"), None);
         assert_eq!(super::glyph("host:file-editor"), None);
     }
 }

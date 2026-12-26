@@ -82,6 +82,7 @@ mod samples;
 mod search_fs;
 mod search_results;
 mod search_view;
+mod surfaces;
 mod terminal_ed;
 mod terminal_session;
 mod terminal_view;

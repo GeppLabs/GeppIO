@@ -1,35 +1,9 @@
-//! Widget frames and the render keys of the widgets the workbench draws itself. The sample
-//! widgets of the test-only build are drawn by `samples`.
+//! Widget frames: the border, the heading and the room of the content, whatever surface it is.
+use geppio_app_core::surfaces::{Presentation, Showing, SurfaceId};
 use geppui::{Metrics, Theme, css_weight, scroll_area};
 use gpui::{
-    AnyElement, Context, Div, IntoElement, ParentElement, ScrollHandle, SharedString, Styled, div,
-    prelude::FluentBuilder,
+    AnyElement, Div, ParentElement, ScrollHandle, SharedString, Styled, div, prelude::FluentBuilder,
 };
-
-use crate::i18n::Msg;
-use crate::workbench::Workbench;
-
-/// The render key of the host Explorer widget (`host:file-explorer`).
-pub const FILE_EXPLORER: &str = "file-explorer";
-/// The render key of the host file editor widget (`host:file-editor`).
-pub const FILE_EDITOR: &str = "file-editor";
-/// The render key of the host terminal widget (`host:terminal`).
-pub const TERMINAL: &str = "terminal";
-/// The render key of "Alterações Git" (`host:git-changes`).
-pub const GIT_CHANGES: &str = "git-changes";
-
-/// What this host draws for a widget type: a widget it renders itself (the Explorer, the
-/// file editor, the terminal, Git changes) or a type with a fixed view identity (the samples
-/// of the test-only build). Other types are not placeable here.
-pub fn render_key(t: &geppio_core::workbench::WidgetType) -> Option<String> {
-    t.fixture.clone().or_else(|| match t.id.as_str() {
-        "host:file-explorer" => Some(FILE_EXPLORER.to_owned()),
-        "host:file-editor" => Some(FILE_EDITOR.to_owned()),
-        "host:terminal" => Some(TERMINAL.to_owned()),
-        geppio_core::git::WIDGET_TYPE => Some(GIT_CHANGES.to_owned()),
-        _ => None,
-    })
-}
 
 /// The icon of a widget type in the catalog and the bar form: the grid, or a sample's own
 /// in the test-only build.
@@ -42,27 +16,24 @@ pub fn glyph(type_id: &str) -> &'static str {
     "squares-2x2"
 }
 
-/// Whether the host draws this render key's content itself (it scrolls itself).
-pub fn host_drawn(key: &str) -> bool {
-    key == FILE_EXPLORER || key == FILE_EDITOR || key == TERMINAL || key == GIT_CHANGES
-}
-
-/// The title of a frame by its render key, in the current language.
-pub fn title(key: &str) -> SharedString {
-    let msg = match key {
-        FILE_EXPLORER => Msg::WidgetsFileExplorer,
-        FILE_EDITOR => Msg::WidgetsFileEditor,
-        TERMINAL => Msg::CommonTerminal,
-        GIT_CHANGES => Msg::WidgetsGitChanges,
-        _ => {
-            #[cfg(feature = "automation")]
-            if let Some(title) = crate::samples::title(key) {
-                return title.into();
-            }
-            Msg::WidgetsTestWidget
-        }
-    };
-    crate::i18n::t(msg)
+/// The showing of a surface in a frame of this size: its content has what the 1px border and the
+/// heading leave, a heading of one line (`compact`: the Bottom's, 28px; else 42px).
+pub fn showing(
+    at: Presentation,
+    width: f32,
+    height: f32,
+    compact: bool,
+    m: Metrics,
+    t: Theme,
+) -> Showing {
+    let heading = if compact { 28.0 } else { 42.0 };
+    Showing {
+        at,
+        width: width - 2.0,
+        height: height - 2.0 - heading,
+        m,
+        t,
+    }
 }
 
 /// How a frame is drawn while editing.
@@ -88,13 +59,15 @@ pub struct FrameLook {
     pub fill: bool,
     /// The header holds the surface actions (`padding-right: 42px` for the maximize button).
     pub surface_actions: bool,
+    /// The Bottom heading (28px, 13/18 title).
+    pub compact: bool,
 }
 
 /// The frame of a widget: 1px border, 12px radius, surface background, heading and a
-/// scrolling content area. `compact` is the Bottom heading (28px, 13/18 title).
+/// scrolling content area.
 pub fn frame(
-    id: &str,
-    compact: bool,
+    id: &SurfaceId,
+    title: SharedString,
     m: Metrics,
     t: Theme,
     content: AnyElement,
@@ -103,7 +76,7 @@ pub fn frame(
 ) -> Div {
     let (heading_h, pad_y, title_size, title_line) = if look.bar {
         (31.0, 6.0, 11.0, 18.0)
-    } else if compact {
+    } else if look.compact {
         (28.0, 5.0, 13.0, 18.0)
     } else {
         (42.0, 11.0, 16.0, 20.0)
@@ -133,7 +106,7 @@ pub fn frame(
         })
         .bg(t.surface)
         .when(look.vertical, |el| {
-            let name = title(id);
+            let name = title.clone();
             el.child(
                 div()
                     .flex_none()
@@ -180,19 +153,19 @@ pub fn frame(
                             .when(look.bar, |el| {
                                 el.overflow_hidden().whitespace_nowrap().text_ellipsis()
                             })
-                            .child(title(id)),
+                            .child(title),
                     ),
             )
         })
         .when(!look.bar, |el| {
             el.child(
-                if compact || look.fill {
+                if look.compact || look.fill {
                     // Bottom content clips instead of scrolling (`[data-owner-region="bottom"] .widget-content`).
                     div().flex_1().min_h_0().overflow_hidden().child(content)
                 } else {
                     div().flex_1().min_h_0().child(
                         scroll_area(
-                            format!("widget-scroll-{}", crate::identity::kebab(id)),
+                            format!("widget-scroll-{}", crate::identity::kebab(id.as_str())),
                             scroll,
                         )
                         .thin()
@@ -204,40 +177,4 @@ pub fn frame(
                 .relative(),
             )
         })
-}
-
-impl Workbench {
-    /// The content of a frame by its render key: a sample in the test-only build, an empty
-    /// copy of a widget the workbench draws in place (the Explorer, the editor, the terminal:
-    /// a drag picture or a flight), or the placeholder text. `bottom` and `width` are the
-    /// frame's region and width; `live` is the visible frame outside Edit, whose sample
-    /// fields take input; `locked` draws controls without interaction.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn widget_content(
-        &mut self,
-        key: &str,
-        bottom: bool,
-        width: f64,
-        live: bool,
-        locked: bool,
-        m: Metrics,
-        t: Theme,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        #[cfg(feature = "automation")]
-        if let Some(content) = self.sample_content(key, bottom, width, live, locked, m, t, cx) {
-            return content;
-        }
-        let _ = (bottom, width, live, locked, cx);
-        match key {
-            FILE_EXPLORER | FILE_EDITOR | TERMINAL => div().into_any_element(),
-            _ => div()
-                .text_size(m.px(13.0))
-                .line_height(m.px(17.0))
-                .font_weight(css_weight(400.0))
-                .text_color(t.text)
-                .child(crate::i18n::t(Msg::WidgetsTestWidget))
-                .into_any_element(),
-        }
-    }
 }

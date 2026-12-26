@@ -32,14 +32,6 @@ pub const WIDGETS: [(&str, &str, Msg); 7] = [
     ("chart", "Rhythm", INDICATORS),
 ];
 
-/// The title of a sample widget by its fixture name.
-pub fn title(fixture: &str) -> Option<&'static str> {
-    WIDGETS
-        .iter()
-        .find(|(name, _, _)| *name == fixture)
-        .map(|(_, title, _)| *title)
-}
-
 fn define(width: f64, height: f64, regions: &[Region], dw: f64, dh: f64) -> Constraint {
     Constraint {
         min: Size::new(width, height),

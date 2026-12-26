@@ -1,5 +1,5 @@
-//! Maximize and restore of a Main widget, for the Explorer,
-//! file editor and terminal widgets, the surfaces this host can show maximized.
+//! Maximize and restore of a Main widget whose surface can be shown maximized
+//! ([`crate::surfaces`]).
 //!
 //! - The frame header's "Maximizar {0}" / "Restaurar {0}" button (`.widget-surface-actions`,
 //!   arrows pointing out/in) shows outside Edit and recovery on a surface the core rule
@@ -22,6 +22,7 @@
 //!   motion (the flight is cancelled when the maximize motion goes
 //!   away). Escape does not restore; the Main pair dividers
 //!   and the docked panels' splitters are hidden meanwhile.
+use geppio_app_core::surfaces::Presentation;
 use geppio_core::layout::Region;
 use geppio_core::workbench::maximize::{Maximize, Phase, maximizable_surface};
 use geppui::{Metrics, Rect, Theme, Tween, icon, motion};
@@ -30,18 +31,9 @@ use gpui::{
     Styled, Window, div,
 };
 
-use crate::edit_view::scene;
 use crate::i18n::Msg;
 use crate::widgets;
 use crate::workbench::Workbench;
-
-/// The widget types this host can show maximized.
-const MAXIMIZE_TYPES: [&str; 4] = [
-    "host:file-explorer",
-    "host:file-editor",
-    "host:terminal",
-    geppio_core::git::WIDGET_TYPE,
-];
 
 /// The maximize presentation of this window.
 #[derive(Default)]
@@ -129,14 +121,16 @@ impl MaximizeUi {
 }
 
 impl Workbench {
-    /// Whether the surface `id` may show the maximize button (outside Edit and recovery, for the types this host can maximize).
+    /// Whether the widget `id` may show the maximize button: outside Edit and recovery, for a
+    /// surface that can be maximized.
     pub(crate) fn maximizable(&self, id: &str) -> bool {
         let draft = self.session.draft();
         !self.editing()
             && !self.session.recovery()
             && draft
                 .type_of(id)
-                .is_some_and(|t| MAXIMIZE_TYPES.contains(&t))
+                .and_then(|t| self.surfaces.of_type(t))
+                .is_some_and(|surface| surface.offers(Presentation::Maximized))
             && maximizable_surface(draft, self.session.registry(), id)
     }
 
@@ -176,7 +170,7 @@ impl Workbench {
         let Some(id) = self.maximized_surface().map(str::to_owned) else {
             return;
         };
-        let (_, frames, _) = scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         let Some(frame) = frames
             .into_iter()
             .find(|f| f.id == id && f.region == Region::Main)
@@ -205,20 +199,19 @@ impl Workbench {
     pub(crate) fn maximize_button(
         &self,
         id: &str,
-        fixture: &str,
+        title: &str,
         expanded: bool,
         m: Metrics,
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let title = widgets::title(fixture);
         let label = crate::i18n::f(
             if expanded {
                 Msg::WidgetsRestoreNamed
             } else {
                 Msg::WidgetsMaximizeNamed
             },
-            &[&title],
+            &[title],
         );
         let key = SharedString::from(format!("maximize-{}", crate::identity::kebab(id)));
         let surface = id.to_owned();
@@ -273,7 +266,7 @@ impl Workbench {
         else {
             return Vec::new();
         };
-        let (_, frames, _) = scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         let Some(frame) = frames
             .iter()
             .find(|f| f.id == id && f.region == Region::Main)
@@ -308,31 +301,25 @@ impl Workbench {
         } else {
             Vec::new()
         };
-        let content = if frame.fixture == widgets::FILE_EDITOR {
-            self.document_card(shown.w - 2.0, false, m, t, window, cx)
-                .into_any_element()
-        } else if frame.fixture == widgets::TERMINAL {
-            self.terminal_panel(false, m, t, cx)
-        } else if frame.fixture == widgets::GIT_CHANGES {
-            self.git_panel(crate::git_view::Surface::Widget, true, false, m, t, cx)
-        } else {
-            self.explorer_panel(shown.w - 2.0, shown.h - 2.0 - 42.0, true, false, m, t, cx)
-        };
+        let maximized = Presentation::Maximized;
+        let showing = widgets::showing(maximized, shown.w, shown.h, false, m, t);
+        let content = self.surface_content(&frame.surface, showing, window, cx);
+        let title = self.surface_title(&frame.surface);
         let scroll = self.scroll_handle(&format!("maximized-{id}"));
         let card = widgets::frame(
-            &frame.fixture,
-            false,
+            &frame.surface,
+            title.clone(),
             m,
             t,
             content,
             &scroll,
             widgets::FrameLook {
-                fill: true,
+                fill: self.surface_scrolls(&frame.surface),
                 surface_actions: true,
                 ..Default::default()
             },
         );
-        let button = self.maximize_button(&id, &frame.fixture, state.expanded(), m, t, cx);
+        let button = self.maximize_button(&id, &title, state.expanded(), m, t, cx);
         let viewport = m.place(full);
         let at = m.place(Rect::new(
             shown.x - full.x,

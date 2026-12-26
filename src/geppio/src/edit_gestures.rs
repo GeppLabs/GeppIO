@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use geppio_app_core::surfaces::{Presentation, SurfaceId};
 use geppio_core::layout::{Direction, Region, regions};
 use geppio_core::shell::ShellLayout;
 use geppio_core::workbench::Presence;
@@ -20,11 +21,14 @@ use gpui::{AnyElement, App, Context, IntoElement, MouseDownEvent, SharedString, 
 
 use crate::edit::{FocusRequest, region};
 use crate::edit_board::SessionModel;
-use crate::edit_view::{self, Frame};
+use crate::edit_view::Frame;
 use crate::i18n::{Msg, Text};
 use crate::labels::{gesture_label, zone_label};
 use crate::widgets;
 use crate::workbench::Workbench;
+
+/// The id of no surface: what a picture without a widget has.
+const NONE: SurfaceId = SurfaceId::new_static("");
 
 /// What the edit UI says after a gesture: the gesture as it was before it ended, and
 /// whether it was a pointer gesture over a format slot.
@@ -83,6 +87,7 @@ impl Workbench {
         let mut model = SessionModel {
             session: &mut self.session,
             surfaces: self.ports.surfaces,
+            shown: &self.surfaces,
         };
         f(&mut self.edit.board, &scene, &mut model)
     }
@@ -153,7 +158,7 @@ impl Workbench {
                 )
             });
         // A single-view widget that is already placed moves: the picture is its frame.
-        let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         let draft = self.session.draft();
         let source = single
             .then(|| {
@@ -188,7 +193,7 @@ impl Workbench {
 
     /// The focus for the widget of the type `type_id` that the area `r` shows: on its grip.
     pub(crate) fn grip_focus(&self, r: Region, type_id: &str) -> Option<FocusRequest> {
-        let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         let draft = self.session.draft();
         let own = |f: &&Frame| f.region == r && draft.type_of(&f.id) == Some(type_id);
         let grip = BoardIds::sole().grip(&frames.iter().find(own)?.id);
@@ -504,30 +509,31 @@ impl Workbench {
         let floating = self.edit.board.floating(&scene);
         let mut drawn = Vec::with_capacity(floating.len());
         if !floating.is_empty() {
-            let (_, frames, _) = edit_view::scene(&self.session, &self.ports.surfaces);
+            let (_, frames, _) = self.scene();
             for shown in &floating {
-                let fixture = if shown.external {
-                    self.session
-                        .registry()
-                        .get(&shown.id)
-                        .and_then(widgets::render_key)
+                let surface = if shown.external {
+                    let surface = self.surfaces.of_type(&shown.id);
+                    surface.map(|surface| surface.id.clone())
                 } else {
-                    frames
-                        .iter()
-                        .find(|f| f.id == shown.id)
-                        .map(|f| f.fixture.clone())
+                    let frame = frames.iter().find(|f| f.id == shown.id);
+                    frame.map(|f| f.surface.clone())
                 }
-                .unwrap_or_default();
+                .unwrap_or(NONE);
                 let bottom = shown.area == Some(Region::Bottom);
                 let (compact, key) = match shown.place {
                     Place::Picture => (shown.external && bottom, format!("picture-{}", shown.id)),
                     _ => (bottom, "flight".to_owned()),
                 };
                 let scroll = self.scroll_handle(&key);
-                let w = shown.rect.w.into();
-                let content = self.widget_content(&fixture, compact, w, false, true, m, t, cx);
-                let look = widgets::FrameLook::default();
-                let frame = widgets::frame(&fixture, compact, m, t, content, &scroll, look);
+                let at = Presentation::Picture { compact };
+                let showing = widgets::showing(at, shown.rect.w, shown.rect.h, compact, m, t);
+                let content = self.surface_content(&surface, showing, window, cx);
+                let title = self.surface_title(&surface);
+                let look = widgets::FrameLook {
+                    compact,
+                    ..Default::default()
+                };
+                let frame = widgets::frame(&surface, title, m, t, content, &scroll, look);
                 drawn.push(frame.into_any_element());
             }
         }

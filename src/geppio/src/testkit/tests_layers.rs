@@ -18,7 +18,7 @@ fn layers(app: &mut ViewTest<Workbench>) -> Vec<String> {
 }
 
 /// Presses the primary button at the centre of `id` and keeps it down. Gives the place.
-fn hold(app: &mut ViewTest<Workbench>, id: &str) -> Point<Pixels> {
+pub(super) fn hold(app: &mut ViewTest<Workbench>, id: &str) -> Point<Pixels> {
     let at = app.bounds(id).center();
     app.hover(id);
     let press = Modifiers::none();
@@ -42,13 +42,13 @@ fn still(app: &mut ViewTest<Workbench>, id: &str) {
 }
 
 /// Moves the pointer to `at` with the primary button down.
-fn drag_to(app: &mut ViewTest<Workbench>, at: Point<Pixels>) {
+pub(super) fn drag_to(app: &mut ViewTest<Workbench>, at: Point<Pixels>) {
     let held = Some(MouseButton::Left);
     app.cx().simulate_mouse_move(at, held, Modifiers::none());
     app.settle();
 }
 
-fn release(app: &mut ViewTest<Workbench>, at: Point<Pixels>) {
+pub(super) fn release(app: &mut ViewTest<Workbench>, at: Point<Pixels>) {
     let none = Modifiers::none();
     app.cx().simulate_mouse_up(at, MouseButton::Left, none);
     app.settle();

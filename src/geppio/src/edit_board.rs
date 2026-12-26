@@ -2,6 +2,7 @@
 //! ([`SessionModel`]): its frames, pick-up, previews, commits and transfers, the format
 //! slots as drop targets, catalog drags and the Sidebar's insertion line. The gestures
 //! themselves run in the component (`edit_gestures` wires it to the Workbench).
+use geppio_app_core::surfaces::Surfaces;
 use geppio_core::layout::{Constraint, Direction, Gesture, Region, Status};
 use geppio_core::workbench::compositions::{SlotIntention, project_session_slot};
 use geppio_core::workbench::{EditSession, PointerFrame, SessionSlot, SessionSurfaces};
@@ -9,12 +10,16 @@ use geppui::Rect;
 use geppui_board_view::board::{Pointer, Refusal};
 use geppui_board_view::{BoardModel, DragKind, DropTarget, Held, Preview, WidgetFrame};
 
+use crate::workbench::Workbench;
+
 /// GeppIO's model seam: the Board component's gestures over the edit session, measured at
 /// the current ports. The session keeps its own committed, draft and checkpoint state (its
 /// committed state is the persisted workbench); a refusal carries the session's message.
 pub(crate) struct SessionModel<'a> {
     pub session: &'a mut EditSession,
     pub surfaces: SessionSurfaces,
+    /// What the window can show: the frames are of the widgets that have a surface.
+    pub shown: &'a Surfaces<Workbench>,
 }
 
 impl SessionModel<'_> {
@@ -36,7 +41,7 @@ impl SessionModel<'_> {
 
 impl BoardModel<Region> for SessionModel<'_> {
     fn frames(&self) -> Vec<WidgetFrame<Region>> {
-        crate::edit_view::scene(self.session, &self.surfaces)
+        crate::edit_view::scene(self.session, &self.surfaces, self.shown)
             .1
             .into_iter()
             .map(|f| WidgetFrame {

@@ -8,12 +8,12 @@ src/geppio/src/bars.rs 2216
 src/geppio/src/catalog.rs 964
 src/geppio/src/compositions_view.rs 2371
 src/geppio/src/document_view.rs 2602
-src/geppio/src/edit_view.rs 1695
+src/geppio/src/edit_view.rs 1671
 src/geppio/src/explorer_view.rs 935
 src/geppio/src/git_fs.rs 1360
 src/geppio/src/git_view.rs 1584
 src/geppio/src/panels.rs 1253
-src/geppio/src/presentations_view.rs 1171
+src/geppio/src/presentations_view.rs 1165
 src/geppio/src/recovery_view.rs 838
 src/geppio/src/search_view.rs 1569
 src/geppio/src/terminal_view.rs 1955

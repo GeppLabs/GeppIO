@@ -5,6 +5,7 @@
 //! keyboard shortcuts.
 use std::rc::Rc;
 
+use geppio_app_core::surfaces::{Presentation, SurfaceId, Surfaces};
 use geppio_core::layout::regions;
 use geppio_core::layout::{PerRegion, Region, Size};
 use geppio_core::shell::ShellLayout;
@@ -85,15 +86,18 @@ impl Ports {
 #[derive(Clone, Debug)]
 pub struct Frame {
     pub id: String,
-    pub fixture: String,
+    pub surface: SurfaceId,
     pub region: Region,
     /// Content coordinates inside the region port.
     pub rect: Rect,
 }
 
+/// The layout projected on `surfaces`, the frames of the widgets that something of `shown` draws,
+/// and the height of the Sidebar's.
 pub fn scene(
     session: &EditSession,
     surfaces: &SessionSurfaces,
+    shown: &Surfaces<Workbench>,
 ) -> (WorkbenchSnapshot, Vec<Frame>, f32) {
     let (view, _) = session.view(surfaces);
     let registry = session.registry();
@@ -104,13 +108,10 @@ pub fn scene(
         .into_iter()
         .filter(|p| !panels.contains(&p.id))
         .filter_map(|p| {
-            let fixture = view
-                .type_of(&p.id)
-                .and_then(|t| registry.get(t))
-                .and_then(widgets::render_key)?;
+            let type_id = view.type_of(&p.id).filter(|t| registry.has(t))?;
             Some(Frame {
                 id: p.id.clone(),
-                fixture,
+                surface: shown.of_type(type_id)?.id.clone(),
                 region: p.region,
                 rect: Rect::new(p.x as f32, p.y as f32, p.width as f32, p.height as f32),
             })
@@ -125,6 +126,11 @@ pub fn scene(
 }
 
 impl Workbench {
+    /// The scene on the window's regions as they are.
+    pub(crate) fn scene(&self) -> (WorkbenchSnapshot, Vec<Frame>, f32) {
+        scene(&self.session, &self.ports.surfaces, &self.surfaces)
+    }
+
     pub(crate) fn editing(&self) -> bool {
         self.session.editing()
     }
@@ -149,7 +155,7 @@ impl Workbench {
     }
 
     pub(crate) fn frame_rects(&self) -> Vec<(String, Rect)> {
-        let (_, frames, _) = scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         frames
             .iter()
             .map(|f| (f.id.clone(), self.window_rect(f)))
@@ -547,7 +553,7 @@ impl Workbench {
         registry
             .types()
             .iter()
-            .filter(|t| widgets::render_key(t).is_some())
+            .filter(|t| self.surfaces.of_type(&t.id).is_some())
             .filter(|t| {
                 chosen
                     .as_ref()
@@ -741,10 +747,7 @@ impl Workbench {
                     self.toasts.show(self.session.message(), now);
                     // The Sidebar scrolls to the moved frame.
                     if r == Region::Sidebar
-                        && let Some(f) = scene(&self.session, &self.ports.surfaces)
-                            .1
-                            .into_iter()
-                            .find(|f| f.id == *view)
+                        && let Some(f) = self.scene().1.into_iter().find(|f| f.id == *view)
                     {
                         let m = self.metrics;
                         self.sidebar_scroll
@@ -1077,7 +1080,7 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let (_, frames, _) = scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         let own: Vec<WidgetFrame<Region>> = frames
             .iter()
             .filter(|f| f.region == region)
@@ -1112,6 +1115,9 @@ impl Workbench {
         // The maximized surface is drawn by the maximize layer; while one shows, no other
         // frame offers the button.
         let maximized = self.maximized_surface().map(str::to_owned);
+        // One live copy: a docked Sidebar painted under the floating peek is static.
+        let live = !(region == Region::Sidebar && self.regions.floating);
+        let compact = region == Region::Bottom;
         let mut out = Vec::new();
         for (s, f) in shown
             .iter()
@@ -1120,60 +1126,32 @@ impl Workbench {
             if region == Region::Main && maximized.as_deref() == Some(f.id.as_str()) {
                 continue;
             }
+            let title = self.surface_title(&f.surface);
             let maximize =
                 (region == Region::Main && maximized.is_none() && self.maximizable(&f.id))
-                    .then(|| self.maximize_button(&f.id, &f.fixture, false, m, t, cx));
+                    .then(|| self.maximize_button(&f.id, &title, false, m, t, cx));
             let local = s.rect;
             let scroll = self.scroll_handle(&f.id);
-            let explorer = f.fixture == widgets::FILE_EXPLORER;
-            let content = if explorer {
-                // One live copy: a docked Sidebar painted under the floating peek is static.
-                let live = !(region == Region::Sidebar && self.regions.floating);
-                self.explorer_panel(local.w - 2.0, local.h - 2.0 - 42.0, live, editing, m, t, cx)
-            } else if f.fixture == widgets::FILE_EDITOR {
-                // Main only: one live copy (the maximized surface is drawn by its layer).
-                self.document_card(local.w - 2.0, editing, m, t, window, cx)
-                    .into_any_element()
-            } else if f.fixture == widgets::TERMINAL {
-                // Main or Bottom, single view: one live copy; inert while editing.
-                self.terminal_panel(editing, m, t, cx)
-            } else if f.fixture == widgets::GIT_CHANGES {
-                // One live copy: a docked Sidebar painted under the floating peek is static.
-                let live = !(region == Region::Sidebar && self.regions.floating);
-                self.git_panel(crate::git_view::Surface::Widget, live, editing, m, t, cx)
-            } else {
-                self.widget_content(
-                    &f.fixture,
-                    region == Region::Bottom,
-                    local.w.into(),
-                    !editing,
-                    editing,
-                    m,
-                    t,
-                    cx,
-                )
+            let at = Presentation::Widget {
+                region,
+                live,
+                locked: editing,
             };
+            let showing = widgets::showing(at, local.w, local.h, compact, m, t);
+            let content = self.surface_content(&f.surface, showing, window, cx);
             let look = widgets::FrameLook {
                 selected: s.state.selected,
                 invalid: s.state.blocked,
                 focused: s.state.focused,
                 locked: editing,
-                fill: widgets::host_drawn(&f.fixture),
+                fill: self.surface_scrolls(&f.surface),
+                compact,
                 surface_actions: maximize.is_some(),
                 ..Default::default()
             };
-            let frame = widgets::frame(
-                &f.fixture,
-                region == Region::Bottom,
-                m,
-                t,
-                content,
-                &scroll,
-                look,
-            );
+            let frame = widgets::frame(&f.surface, title.clone(), m, t, content, &scroll, look);
             let id = f.id.clone();
             let group = self.edit.board.group(&id);
-            let title = widgets::title(&f.fixture);
             // The component's chrome: the move heading, the resize zones the region's
             // constraint allows and the grip (a short click opens the move destination; it
             // is the widget's keyboard handle).
@@ -1286,30 +1264,30 @@ impl Workbench {
         out
     }
 
-    /// Non-interactive frames of the floating Sidebar, projected at the panel width.
+    /// The frames of the floating Sidebar, projected at the panel width: the copy that takes the
+    /// input.
     pub(crate) fn floating_frames(
         &mut self,
         width: f32,
         height: f32,
         m: Metrics,
         t: Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, f32) {
         let mut surfaces = self.ports.surfaces;
         surfaces.sizes.sidebar = Size::new(width as f64, height as f64);
-        let (_, frames, world) = scene(&self.session, &surfaces);
+        let (_, frames, world) = scene(&self.session, &surfaces, &self.surfaces);
         let mut out = Vec::new();
         for f in frames.into_iter().filter(|f| f.region == Region::Sidebar) {
             let scroll = self.scroll_handle(&format!("floating-{}", f.id));
-            let explorer = f.fixture == widgets::FILE_EXPLORER;
-            let git = f.fixture == widgets::GIT_CHANGES;
-            let content = if explorer {
-                self.explorer_panel(f.rect.w - 2.0, f.rect.h - 2.0 - 42.0, true, false, m, t, cx)
-            } else if git {
-                self.git_panel(crate::git_view::Surface::Widget, true, false, m, t, cx)
-            } else {
-                self.widget_content(&f.fixture, false, f.rect.w.into(), false, false, m, t, cx)
+            let at = Presentation::Widget {
+                region: f.region,
+                live: true,
+                locked: false,
             };
+            let showing = widgets::showing(at, f.rect.w, f.rect.h, false, m, t);
+            let content = self.surface_content(&f.surface, showing, window, cx);
             let p = m.place(f.rect);
             out.push(
                 div()
@@ -1319,14 +1297,14 @@ impl Workbench {
                     .w(p.width)
                     .h(p.height)
                     .child(widgets::frame(
-                        &f.fixture,
-                        false,
+                        &f.surface,
+                        self.surface_title(&f.surface),
                         m,
                         t,
                         content,
                         &scroll,
                         widgets::FrameLook {
-                            fill: explorer || git,
+                            fill: self.surface_scrolls(&f.surface),
                             ..Default::default()
                         },
                     ))
@@ -1416,7 +1394,7 @@ impl Workbench {
     /// The sidebar world height for its scroll area.
     /// Extent of the Main scene (an infeasible projection keeps the nominal geometry and scrolls).
     pub(crate) fn main_world(&self) -> (f32, f32) {
-        let (_, frames, _) = scene(&self.session, &self.ports.surfaces);
+        let (_, frames, _) = self.scene();
         frames
             .iter()
             .filter(|f| f.region == Region::Main)
@@ -1444,7 +1422,7 @@ impl Workbench {
     }
 
     pub(crate) fn sidebar_world(&self) -> f32 {
-        scene(&self.session, &self.ports.surfaces).2
+        self.scene().2
     }
 
     /// Edit overlays above the regions (drop zones, guides), the catalog column and the
