@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use geppui::editor::words::{blank, unseen};
+use geppui::editor::words::{blank, turns, unseen};
 use gpui::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, Hsla, LineLayout,
     MissingGlyphSink, NoopTextSystem, Pixels, PlatformTextSystem, RenderGlyphParams, Result, Size,
@@ -18,6 +18,19 @@ use gpui::{
 /// the text may have them. The blank letters of the tests are beside right-to-left ones.
 pub(super) fn raw(c: char) -> bool {
     (unseen(c) || blank(c)) && !matches!(c, '\t' | '\n')
+}
+
+/// Whether `text`, as the application shows it, has a [`raw`] character. Its own letter after a
+/// name is none: a right-to-left letter is before that one, and a sign, a space or the end after
+/// it. One that a name of the tests brings has a letter after it, or no such letter before it.
+pub(super) fn turned(text: &str) -> bool {
+    let own = |at: usize| {
+        let mut rest = text[at..].chars();
+        rest.next() == Some('\u{200e}')
+            && !rest.next().is_some_and(char::is_alphabetic)
+            && text[..at].contains(turns)
+    };
+    text.char_indices().any(|(at, c)| raw(c) && !own(at))
 }
 
 /// The texts laid out so far that hold such a character or its mark.
@@ -54,7 +67,9 @@ struct Listening {
 
 impl PlatformTextSystem for Listening {
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        if text.contains(|c| raw(c) || c == char::REPLACEMENT_CHARACTER) {
+        // The width of each letter of a text is asked too, and so that of the application's own.
+        let own = text == "\u{200e}";
+        if !own && text.contains(|c| raw(c) || c == char::REPLACEMENT_CHARACTER) {
             let mut turned = self.turned.0.lock().expect("the texts");
             turned.insert(text.to_owned());
         }

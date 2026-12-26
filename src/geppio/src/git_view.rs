@@ -1107,10 +1107,10 @@ impl Workbench {
                         .text_size(m.px(10.0))
                         .line_height(m.px(13.0))
                         .opacity(0.8)
-                        .child(geppui::wrapped_text(geppui::own_order(format!(
-                            "{} · {}",
-                            entry.author, entry.date
-                        )))),
+                        .child(geppui::wrapped_text(crate::i18n::joined(
+                            &[&entry.author, &entry.date],
+                            " · ",
+                        ))),
                 );
             let mut item = div()
                 .flex()
@@ -1153,7 +1153,7 @@ impl Workbench {
                     let file_id = SharedString::from(format!("git-{key}-history-file-{}", file.id));
                     let (fid, trigger) = (file.id, file_id.clone());
                     let status = git_text::status(tr, labels::status_label(file.status));
-                    let name = geppui::own_order(file.name.clone());
+                    let name = crate::i18n::own_path(&file.name);
                     let control = plain_control(file_id.clone(), disabled, t, self.controls, cx)
                         .accessible_name(name.clone())
                         .w_full()

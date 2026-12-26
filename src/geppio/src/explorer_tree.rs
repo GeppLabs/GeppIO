@@ -30,7 +30,7 @@ use geppio_core::explorer::write::Mutation;
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::GitSnapshot;
 use geppui::tree::{DISCLOSURE_ICON, DISCLOSURE_WIDTH};
-use geppui::{ScrollTo, Tree, TreeHierarchy, TreeState, own_order};
+use geppui::{ScrollTo, Tree, TreeHierarchy, TreeState};
 use gpui::{
     AnyElement, App, BackgroundExecutor, Context, InteractiveElement, IntoElement, KeyDownEvent,
     ParentElement, SharedString, Styled, Window, div, prelude::FluentBuilder,
@@ -159,7 +159,8 @@ impl ExplorerTree {
     /// project's folder, and for that folder its name.
     pub(crate) fn place(&self, session: &ExplorerSession, tr: Tr) -> Option<SharedString> {
         let path = session.path(self.focused(session)?);
-        let path = path.filter(|path| !path.is_empty()).map(own_order);
+        let path = path.filter(|path| !path.is_empty());
+        let path = path.map(|path| crate::i18n::own_path(&path));
         path.or_else(|| session.root().map(|root| tr.arg(&root.label())))
     }
 

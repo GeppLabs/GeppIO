@@ -12,9 +12,9 @@ fn fill(text: &str, args: &[&str]) -> String {
     filled(text, &args, Lines::Many)
 }
 
-/// `arg` as [`filled`] puts it in its place.
+/// `arg` as [`filled`] puts it in its place, in a text that goes to the right.
 fn own(arg: &str) -> String {
-    format!("\u{2068}{arg}\u{2069}")
+    format!("\u{2068}{arg}\u{2069}\u{200e}")
 }
 
 #[test]
@@ -151,6 +151,42 @@ fn each_line_of_an_argument_keeps_its_direction_apart() {
 }
 
 #[test]
+fn what_follows_an_argument_goes_as_the_text_around_it() {
+    let (right, left) = ("\u{200e}", "");
+    for (text, mark) in [
+        ("{0} 1 - 2", right),
+        ("Delete {0}?", right),
+        ("a \u{5d0} {0}", right),
+        ("\u{5d0} a {0}", left),
+        ("(1) \u{627} {0}", left),
+        // A digit and a sign of such a script are no letters.
+        ("\u{663} \u{60c} a {0}", right),
+        ("\u{fe8d} {0}", left),
+        ("\u{1e900} {0}", left),
+    ] {
+        // Whichever way the argument goes.
+        for arg in ["\u{5d0}", "a", ""] {
+            let around = format!("\u{2068}{arg}\u{2069}{mark}");
+            assert_eq!(fill(text, &[arg]), text.replace("{0}", &around));
+        }
+    }
+    // Each line goes its own way, and a text of one line goes one way.
+    let text = "\u{5d0} {0}\r\nDelete {0} 1\n{0} \u{5d0}";
+    let args = [Data::new("\u{5d1}").unwrap()];
+    let left = "\u{2068}\u{5d1}\u{2069}";
+    let many = format!("\u{5d0} {left}\nDelete {left}\u{200e} 1\n{left} \u{5d0}");
+    assert_eq!(filled(text, &args, Lines::Many), many);
+    let one = format!("\u{5d0} {left} Delete {left} 1 {left} \u{5d0}");
+    assert_eq!(filled(text, &args, Lines::One), one);
+    // Such a letter in the texts themselves is seen, as before.
+    let drawn = fill("a\u{200e}{0}\u{200f}", &["\u{200f}b\u{200e}"]);
+    assert_eq!(
+        drawn,
+        format!("a\u{fffd}{}\u{fffd}", own("\u{fffd}b\u{fffd}"))
+    );
+}
+
+#[test]
 fn what_is_drawn_ends_at_4096_units() {
     let a = |count: usize| "a".repeat(count);
     let cut = |count: usize| format!("{}\u{2026}", a(count));
@@ -174,9 +210,9 @@ fn a_cut_leaves_the_longest_start_and_every_line_whole() {
     for lead in MAX - 4..=MAX + 1 {
         for arg in ["", "b", "b\nc", "\u{1f600}\u{1f600}"] {
             let lead = "a".repeat(lead);
-            let whole = format!("{lead}{arg}d");
-            let drawn = fill(&format!("{lead}{{0}}d"), &[arg]);
-            let plain = drawn.replace(['\u{2068}', '\u{2069}'], "");
+            let whole = format!("{lead}{arg}de");
+            let drawn = fill(&format!("{lead}{{0}}de"), &[arg]);
+            let plain = drawn.replace(['\u{2068}', '\u{2069}', '\u{200e}'], "");
             if units(&whole) <= MAX {
                 assert_eq!(plain, whole);
             } else {
@@ -188,6 +224,7 @@ fn a_cut_leaves_the_longest_start_and_every_line_whole() {
             for line in drawn.split('\n') {
                 let count = |mark: char| line.matches(mark).count();
                 assert_eq!(count('\u{2068}'), count('\u{2069}'), "{arg:?}");
+                assert_eq!(count('\u{2068}'), count('\u{200e}'), "{arg:?}");
             }
         }
     }

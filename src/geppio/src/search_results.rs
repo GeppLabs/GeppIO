@@ -145,7 +145,7 @@ fn result_button(
                 .child(
                     div()
                         .min_w_0()
-                        .child(wrapped_text(own_order(found.file.clone()))),
+                        .child(wrapped_text(crate::i18n::own_path(&found.file))),
                 )
                 .child(
                     div()

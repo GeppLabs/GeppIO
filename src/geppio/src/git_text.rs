@@ -7,7 +7,7 @@ use geppio_core::git::labels::{Branch, Group, StatusLabel};
 use geppui::{own_lines, own_order};
 use gpui::SharedString;
 
-use crate::i18n::{Locale, Msg, TextArg, Tr};
+use crate::i18n::{Locale, Msg, TextArg, Tr, own_path};
 
 /// A status label: its message, or the porcelain column as written.
 pub fn status(tr: Tr, label: StatusLabel) -> SharedString {
@@ -20,7 +20,7 @@ pub fn status(tr: Tr, label: StatusLabel) -> SharedString {
 /// A branch: its name as written, or the detached `HEAD` and its object name.
 pub fn branch(tr: Tr, branch: &Branch) -> SharedString {
     match branch {
-        Branch::Name(name) => own_order(name.clone()),
+        Branch::Name(name) => own_path(name),
         Branch::Detached(object) => tr.f(Msg::GitDetachedHead, &[object.as_str()]),
     }
 }

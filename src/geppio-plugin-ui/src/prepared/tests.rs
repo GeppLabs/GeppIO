@@ -59,7 +59,7 @@ fn each_form_of_a_text_is_drawn_as_the_contract_says() {
     let none = Values::default();
     let of = |id: &str, values: &Values| says(&shown, id, values);
     assert_eq!(of("area-key", &none).as_deref(), Some("One\nTwo"));
-    let filled = "\u{2068}1\u{2069} of \u{2068}2\u{2069}";
+    let filled = "\u{2068}1\u{2069}\u{200e} of \u{2068}2\u{2069}\u{200e}";
     assert_eq!(of("area-args", &none).as_deref(), Some(filled));
     assert_eq!(of("area-data", &none).as_deref(), Some("a\nb"));
     assert_eq!(of("area-bound", &none).as_deref(), Some("Go"));

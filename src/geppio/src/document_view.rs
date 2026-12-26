@@ -2787,7 +2787,7 @@ impl Workbench {
                                 .child("●"),
                         )
                     });
-            let tab = titled(tab, tab_id.clone(), Some(tr.arg(&self.document_hint(d))));
+            let tab = titled(tab, tab_id.clone(), Some(tr.path(&self.document_hint(d))));
             let close =
                 geppui::icon_button(
                     SharedString::from(format!("document-tab-close-{prefix}{}", id.0)),

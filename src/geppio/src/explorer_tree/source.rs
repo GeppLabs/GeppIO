@@ -22,7 +22,7 @@ use geppio_core::git::GitSnapshot;
 use geppui::{RowKey, TreeHierarchy, TreeNodes, TreeRow, TreeState, own_order};
 use gpui::{AnyElement, App, SharedString, Window};
 
-use crate::explorer_rows::{Ink, Look, Prepared};
+use crate::explorer_rows::{self, Ink, Look, Prepared};
 use crate::explorer_took::Took;
 use crate::i18n::{Msg, Text, Tr};
 
@@ -193,10 +193,10 @@ impl Source {
             NodeKind::File => Some(&badges.files),
             NodeKind::Blocked | NodeKind::Unavailable => None,
         });
-        let badge = map
+        let decoration = map
             .filter(|map| !map.is_empty())
-            .and_then(|map| map.get(&s.path(id)?))
-            .map(|d| (tr.arg(&d.badge), tr.text(&d.description)));
+            .and_then(|map| map.get(&s.path(id)?));
+        let badge = decoration.map(|d| (tr.arg(&d.badge), tr.text(&d.description)));
         // The row takes the listing's own text, but for a name that would turn its order; only a
         // volume's root, which has no name, is shown by its label.
         let name = SharedString::from(node.name.shared());
@@ -210,10 +210,14 @@ impl Source {
             NodeKind::Blocked => Some(Msg::ExplorerRowUnsupported),
             NodeKind::Unavailable => Some(Msg::ExplorerRowUnavailable),
         };
+        let said = refused.map(Text::new);
+        let said = said.or_else(|| decoration.map(|d| d.description.clone()));
+        let title = said.map(|said| explorer_rows::title(tr, node.label(), said));
         Prepared::Node {
             id,
             kind: node.kind,
             name,
+            title: title.unwrap_or_else(|| label.clone()),
             label,
             badge,
             refused: refused.map(|reason| tr.t(reason)),

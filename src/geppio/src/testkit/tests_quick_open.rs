@@ -22,8 +22,9 @@ use geppio_core::search::{SEARCH_LIMITS, SearchLimits};
 use geppio_fs::name::ListedName;
 use geppui::Announce;
 use geppui::testing::ViewTest;
-use gpui::TestAppContext;
+use gpui::{EntityInputHandler as _, Modifiers, MouseButton, TestAppContext};
 
+use super::tests_document_follow::{clean, tab};
 use super::tests_explorer::open_project;
 use super::tests_rest::assert_at_rest;
 use super::tests_said::{busy, drawn, says, so};
@@ -407,4 +408,75 @@ fn the_list_of_a_closed_dialog_shows_in_no_other(cx: &mut TestAppContext) {
     assert_eq!((rows(app), passes(app)), (Vec::new(), 2));
     let_run(app, Work::Pass);
     assert_eq!(rows(app), ["notes.txt"]);
+}
+
+/// The input method writes `word` at the end of the text, and may still change it.
+fn compose(app: &mut ViewTest<Workbench>, word: &str) {
+    app.update(|wb, window, cx| {
+        let field = wb.quick_open.field.clone();
+        field.update(cx, |field, cx| {
+            field.replace_and_mark_text_in_range(None, word, None, window, cx);
+        });
+    });
+}
+
+/// The dialog with a result for a text whose next word is being composed, and the button down on
+/// that result for longer than a new list takes.
+fn press_while_composing(app: &mut ViewTest<Workbench>, text: &str, word: &str) {
+    app.click("code-quick-open");
+    app.type_text(text);
+    app.advance(DEBOUNCE);
+    // Which of the two is done first, the walk or the first pass over it, is chance.
+    app.advance(POLL);
+    let listed = rows(app);
+    assert!(!listed.is_empty());
+    compose(app, word);
+    let row = app.bounds("quick-open-row-0").center();
+    let (left, none) = (MouseButton::Left, Modifiers::none());
+    app.cx().simulate_mouse_down(row, left, none);
+    app.settle();
+    let all = format!("{text}{word}");
+    assert!(app.read(|wb, cx| wb.quick_open.field.read(cx).text() == all));
+    app.advance(DEBOUNCE);
+    app.advance(POLL);
+    assert_eq!(rows(app), listed);
+}
+
+/// The press takes the focus from the field, which tells the word then. The result that was pressed
+/// opens, and not one of a list for the word.
+#[gpui::test]
+fn a_press_on_a_result_opens_it_while_a_word_is_composed(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    press_while_composing(app, "no", "k");
+    let row = app.bounds("quick-open-row-0").center();
+    app.cx()
+        .simulate_mouse_up(row, MouseButton::Left, Modifiers::none());
+    app.settle();
+    assert!(!app.exists("quick-open-status"), "the dialog closed");
+    assert_eq!(tab(app, "notes.txt"), clean("alpha\n"));
+}
+
+/// The button goes up elsewhere, or where the window does not hear it and the person goes back to
+/// the field: nothing opens, and the list is for all that the field says.
+#[gpui::test]
+fn a_press_that_opens_nothing_gives_the_word_its_list(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    for heard in [true, false] {
+        press_while_composing(app, "r", "ea");
+        if heard {
+            let away = app.bounds("quick-open-status").center();
+            app.cx()
+                .simulate_mouse_up(away, MouseButton::Left, Modifiers::none());
+            app.settle();
+        } else {
+            app.press("up");
+        }
+        assert_eq!(rows(app), NONE, "heard: {heard}");
+        app.advance(DEBOUNCE);
+        assert_eq!(rows(app), ["README.md"], "heard: {heard}");
+        app.press("escape");
+        assert!(!app.exists("quick-open-status"));
+    }
 }

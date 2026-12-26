@@ -15,6 +15,10 @@ const CUT: char = '\u{2026}';
 /// What is around each line of an argument, so that its direction is its own.
 const OPEN: char = '\u{2068}';
 const CLOSE: char = '\u{2069}';
+/// What follows an argument in a text that goes to the right: a letter that goes there too and that
+/// nobody sees. Not every system heeds the two marks above. Without this one, an argument that goes
+/// to the left takes the numbers and the signs after it along.
+const AFTER: &str = "\u{200e}";
 
 /// How many lines a text has where it is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,20 +55,34 @@ pub fn drawable_in_place(text: &str) -> String {
 /// The text of a table as it is drawn, with `args` in the places of its placeholders, once and
 /// from left to right, by the rules of [`drawable`] over the whole of it. A placeholder without
 /// an argument stays as it was written. Each line of an argument is between U+2068 and U+2069,
-/// which keep its direction its own, so one written from right to left reorders nothing around
-/// it; those two are the host's and do not count.
+/// which keep its direction its own, and then U+200E, for the systems that do not heed the first
+/// two. So an argument reorders nothing around it. These are the host's and do not count. A line of
+/// `text` whose first letter is of a script written from right to left has no U+200E: what is after
+/// an argument goes on to the left there, and that letter would part the sentence.
 pub fn filled(text: &str, args: &[Data], lines: Lines) -> String {
     let mut drawn = Drawn::new(lines);
-    let mut rest = text;
-    while let Some((before, index, after)) = placeholder(rest, args.len()) {
-        drawn.add(before);
-        if let Some(arg) = args.get(index) {
-            drawn.isolated(arg);
-        }
-        rest = after;
+    match lines {
+        Lines::One => drawn.fill(text, args),
+        // Each line is laid out by itself.
+        Lines::Many => text
+            .split_inclusive('\n')
+            .for_each(|line| drawn.fill(line, args)),
     }
-    drawn.add(rest);
     drawn.out
+}
+
+/// What follows an argument of `text`, which goes the way that its first letter does.
+fn after(text: &str) -> &'static str {
+    match text.chars().find(|character| character.is_alphabetic()) {
+        Some(
+            '\u{590}'..='\u{8ff}'
+            | '\u{fb1d}'..='\u{fdff}'
+            | '\u{fe70}'..='\u{fefc}'
+            | '\u{10800}'..='\u{10fff}'
+            | '\u{1e800}'..='\u{1efff}',
+        ) => "",
+        _ => AFTER,
+    }
 }
 
 /// A text while it is drawn.
@@ -75,6 +93,8 @@ struct Drawn {
     room: Option<usize>,
     /// Whether an argument is being drawn.
     inside: bool,
+    /// What follows one ([`after`]).
+    after: &'static str,
     /// Where [`CUT`] goes if the next character does not fit: a length that `out` had, and
     /// whether that is inside an argument.
     end: (usize, bool),
@@ -89,9 +109,24 @@ impl Drawn {
             out: String::new(),
             room: Some(limits::TEXT_DATA_UNITS),
             inside: false,
+            after: AFTER,
             end: (0, false),
             marks: 0,
         }
+    }
+
+    /// Adds `text`, which is one line where it is drawn, with `args` in it.
+    fn fill(&mut self, text: &str, args: &[Data]) {
+        self.after = after(text);
+        let mut rest = text;
+        while let Some((before, index, after)) = placeholder(rest, args.len()) {
+            self.add(before);
+            if let Some(arg) = args.get(index) {
+                self.isolated(arg);
+            }
+            rest = after;
+        }
+        self.add(rest);
     }
 
     fn add(&mut self, text: &str) {
@@ -109,7 +144,8 @@ impl Drawn {
             }
             if self.inside && character == '\n' {
                 // What keeps a direction apart ends with its line.
-                self.out.extend([CLOSE, character, OPEN]);
+                self.close();
+                self.out.extend([character, OPEN]);
             } else {
                 self.out.push(character);
             }
@@ -126,9 +162,15 @@ impl Drawn {
         self.add(arg.raw());
         self.inside = false;
         if self.room.is_some() {
-            self.out.push(CLOSE);
+            self.close();
             self.keep();
         }
+    }
+
+    /// Ends a line of an argument.
+    fn close(&mut self) {
+        self.out.push(CLOSE);
+        self.out.push_str(self.after);
     }
 
     /// Keeps this place for [`CUT`], if there is still room for it.
@@ -144,7 +186,7 @@ impl Drawn {
         self.out.truncate(end);
         self.out.push(CUT);
         if inside {
-            self.out.push(CLOSE);
+            self.close();
         }
     }
 

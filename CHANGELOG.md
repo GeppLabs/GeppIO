@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.115
+
+- A name in Hebrew or Arabic no longer moves what comes after it in GeppIO's own messages. Before, the line of your last project could read `3 · name tabs` instead of `name · 3 tabs`, the tooltip of a renamed file could show the new name before the old one, and the date of a commit could come before its author. A message without such a name is the same as before.
+- The parts of a path with such a folder or file stay in their order in the Explorer, Quick Open, the search, the tabs, Git's lists and the question before a file is replaced. Before, a path could be drawn as that of another folder, and two different files could look the same in Git's list of changes.
+- In the texts of plugins, which GeppIO does not show yet, what follows such a name keeps its place too, unless the text itself begins in Hebrew or Arabic. On Windows, the characters that were to prevent it had no effect. The parts of a path can still trade places there.
+- Known limit: the numbers inside a Hebrew or Arabic name are still read by the ordinary rules of such text, so `1 - 2` after such a letter in a file's name is read as `2 - 1`. And in a message, a date with `/` in the name of a layout or a bar that has such a letter is read in two pieces. A path inside a longer text, such as a commit's message, is not changed.
+- In Quick Open, a press on a result still opens that result while a word is being composed with an input method: the list waits until the button goes up. If it goes up elsewhere, the list is then for all that the field says.
+- GeppIO builds with GeppUI 0.1.12 now, up from 0.1.9. In a text field and in the editor, a word that an input method is composing stays as it is written when you go elsewhere, as one step of undo; before, the next letter typed there could take its place. A selection with the pointer ends when its field or editor leaves the screen. A long text of many different Chinese or Korean letters that has a Hebrew or Arabic letter in it, a commit's message for example, shows faster: 60,000 bytes took about 1.2 seconds and take about 0.3.
+
 ## 0.2.0-beta.114
 
 - Inside GeppIO, GeppIO Code and the floating windows take what they show from the same list as the Workbench: the activities in the rail of GeppIO Code and their panels, the editor, the terminal, and the windows of the project search, of "Git changes" and of the project reports. Each of these is written down once, with all the places it can be in. What you see stays the same, and every stored file is read and written as before.

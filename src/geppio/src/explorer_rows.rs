@@ -17,7 +17,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::i18n::{Msg, Tr};
+use crate::i18n::{Msg, Text, TextArg, Tr};
 
 /// A row's height (`.explorer-row`), CSS pixels; a folder's line has its own.
 pub(crate) const ROW: f32 = 24.0;
@@ -57,6 +57,8 @@ pub(crate) enum Prepared {
         badge: Option<(SharedString, SharedString)>,
         /// Why nothing can be done with the entry, in the window's language.
         refused: Option<SharedString>,
+        /// The row's tooltip: the name it shows, and [`title`] if there is something to say of it.
+        title: SharedString,
     },
     /// A folder's line under it, in the window's language.
     Line {
@@ -95,15 +97,11 @@ impl Prepared {
             Self::Line { .. } | Self::Progress { .. } => None,
         }
     }
+}
 
-    /// The row's tooltip: the name it shows, then its description.
-    fn title(&self, tr: Tr) -> SharedString {
-        let name = self.name();
-        match self.description() {
-            Some(description) => tr.f(Msg::ExplorerRowTitle, &[&name, &description]),
-            None => name,
-        }
-    }
+/// The tooltip of a row with something to say of its entry: the entry's `name`, then that.
+pub(crate) fn title(tr: Tr, name: TextArg, said: Text) -> SharedString {
+    tr.text(&Text::new(Msg::ExplorerRowTitle).arg(name).arg(said))
 }
 
 /// What one drawn copy shows besides the rows.
@@ -415,10 +413,13 @@ impl Look {
         outline: bool,
         i: Ink,
     ) -> AnyElement {
-        let Prepared::Node { id, refused, .. } = row else {
+        let Prepared::Node {
+            id, refused, title, ..
+        } = row
+        else {
             return element;
         };
-        let Ink { m, t, tr } = i;
+        let Ink { m, t, .. } = i;
         let item = SharedString::from(format!("explorer-item-{}", id.0));
         let edge = if outline {
             t.accent
@@ -444,7 +445,7 @@ impl Look {
             .child(element);
         // The hover only shows the tooltip: no eased progress, so a row that comes under a
         // resting pointer as the tree scrolls asks for no frame of its own.
-        titled(whole, item, Some(row.title(tr)))
+        titled(whole, item, Some(title.clone()))
             .still()
             .into_any_element()
     }
@@ -460,9 +461,9 @@ mod tests {
     use super::*;
     use crate::i18n::Locale;
 
-    /// The tooltip is the name and what there is to say of the entry, as it is read after the name.
+    /// What is read after the name. The tooltip is both.
     #[test]
-    fn a_row_s_tooltip_is_its_name_and_its_description() {
+    fn a_row_s_description_is_why_it_is_refused_or_its_badge() {
         let row = |badge: Option<&'static str>, refused: Option<&'static str>| Prepared::Node {
             id: NodeId(1),
             kind: NodeKind::File,
@@ -470,6 +471,7 @@ mod tests {
             label: "a.txt".into(),
             badge: badge.map(|said| ("M".into(), said.into())),
             refused: refused.map(Into::into),
+            title: "a.txt".into(),
         };
         for (badge, refused, said) in [
             (None, None, None),
@@ -479,8 +481,12 @@ mod tests {
         ] {
             let row = row(badge, refused);
             assert_eq!(row.description(), said.map(Into::into));
-            let title = said.map_or("a.txt".to_owned(), |said| format!("a.txt — {said}"));
-            assert_eq!(row.title(Tr(Locale::En)), title);
         }
+        let title = title(
+            Tr(Locale::En),
+            "a.txt".into(),
+            Msg::GitStatusModified.into(),
+        );
+        assert_eq!(title, "a.txt — Modified");
     }
 }

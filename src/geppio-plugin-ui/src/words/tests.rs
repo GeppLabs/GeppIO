@@ -16,7 +16,10 @@ fn a_text_is_the_one_that_the_contract_draws() {
     assert_eq!(&**data(raw, Lines::One).text(), "a b\u{fffd} c");
     let args = [Data::new("3").unwrap()];
     let filled = Words::filled("{0} left", &args, Lines::One);
-    assert_eq!(&**filled.text(), "\u{2068}3\u{2069} left");
+    assert_eq!(&**filled.text(), "\u{2068}3\u{2069}\u{200e} left");
+    // Of what the contract adds, only what is around the argument counts.
+    assert_eq!(filled.size(), LINE_SIZE + "3 left".len() + 2);
+    assert_eq!(filled.cost(), LINE_COST + "3 left".len() + 2);
     // A placeholder without an argument stays as it was written.
     assert_eq!(
         &**Words::filled("{0} left", &[], Lines::One).text(),
@@ -140,7 +143,7 @@ fn a_cut_inside_an_argument_ends_its_direction() {
     let inside = words.clone().cut_to(LINE_COST + 5);
     assert_eq!(&**inside.text(), "\u{2068}abc\u{2026}\u{2069}");
     let after = words.cut_to(LINE_COST + 8);
-    assert_eq!(&**after.text(), "\u{2068}abcd\u{2069} \u{2026}");
+    assert_eq!(&**after.text(), "\u{2068}abcd\u{2069}\u{200e} \u{2026}");
 }
 
 /// What a tree holds of a text is cut by its units, never inside a character.

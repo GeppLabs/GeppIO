@@ -146,14 +146,6 @@ pub fn action_tip(change: &GitChange, layer: Layer, waits: bool) -> Msg {
     change.action_reason.or(wait).unwrap_or(hint)
 }
 
-/// A row's tooltip: `previous → name` or the name.
-pub fn row_title(change: &GitChange) -> String {
-    match &change.previous {
-        Some(previous) => format!("{previous} → {}", change.name),
-        None => change.name.clone(),
-    }
-}
-
 /// The policy line of the changes list.
 pub const CHANGES_POLICY: Msg = Msg::GitChangesPolicy;
 /// The policy line of the history list.

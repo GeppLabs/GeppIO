@@ -25,7 +25,7 @@ use gpui::{
 use super::Profile;
 use super::tests_explorer::{element, options, row_of};
 use super::tests_git::{Script, alone, open_git_window, refresh, snapshot};
-use super::turned::{Turned, raw};
+use super::turned::{Turned, raw, turned};
 use crate::git_fs::{Reply, Request};
 use crate::i18n::{Msg, Text};
 use crate::options::Options;
@@ -46,6 +46,9 @@ const MARKED: &str = concat!(
     "h\u{fffd}i\u{fffd}j\u{fffd}k\u{fffd}l\u{fffd}m\u{fffd}n\u{fffd}o\u{fffd}p\u{fffd}q\u{fffd}r"
 );
 
+/// A file in two folders, whose names would trade places.
+const SIGN: &str = "\u{5d0}/1/sign.txt";
+
 /// The project's folder.
 const PROJECT: &str = "pro\u{202e}ject";
 const PROJECT_SHOWN: &str = "pro\u{fffd}ject";
@@ -56,10 +59,10 @@ const INSIDE: &str = "a\u{61c}b/c.txt";
 const INSIDE_SHOWN: &str = "a\u{fffd}b/c.txt";
 
 /// A sentence of so many words, with a letter that is not seen at each end, and what is shown of
-/// it. One of 60 takes more than one line in every place.
+/// it. One of 60 takes more than one line in every place, and the last one has a word.
 fn sentence(words: usize) -> [String; 2] {
     let words = "\u{5dc}\u{5d0} ".repeat(words);
-    ["\u{200f}", "\u{fffd}"].map(|end| format!("{end}{words}{end}"))
+    ["\u{200f}", "\u{fffd}"].map(|end| format!("{end}{}{end}", words.trim_end()))
 }
 
 /// The words in the name of a file: in the search and in Quick Open it takes more than one line.
@@ -100,9 +103,10 @@ impl Walk {
         let write = |name: &str, text: &str| {
             std::fs::write(project.join(name), text).expect("a file of the test project");
         };
-        for folder in [FOLDER, ".geppio"] {
+        for folder in [FOLDER, ".geppio", "\u{5d0}/1"] {
             std::fs::create_dir_all(project.join(folder)).expect("a folder of the test project");
         }
+        write(SIGN, "x\n");
         write(PHOTO, "a needle\u{61c} \u{202e}here 1\u{200f} - \u{85}2\n");
         let inner = format!("another needle\u{61c}{}\n", sentence(60)[0]);
         write(&format!("{FOLDER}/inner.txt"), &inner);
@@ -140,12 +144,12 @@ impl Walk {
     fn keeps_its_order(&mut self, place: &str) -> BTreeSet<String> {
         self.app.settle();
         let drawn = self.turned.take();
-        let unmarked: Vec<_> = drawn.iter().filter(|text| text.contains(raw)).collect();
+        let unmarked: Vec<_> = drawn.iter().filter(|text| turned(text)).collect();
         assert!(unmarked.is_empty(), "{place} draws {unmarked:?}");
         for shown in self.app.elements() {
             let read = [&shown.name, &shown.description, &shown.value];
             for read in read.into_iter().flatten() {
-                assert!(!read.contains(raw), "{place}: {} is {read:?}", shown.id);
+                assert!(!turned(read), "{place}: {} is {read:?}", shown.id);
             }
         }
         drawn
@@ -160,7 +164,7 @@ impl Walk {
         self.app.advance(Duration::from_millis(600));
         let drawn = self.turned.take();
         assert!(drawn.contains(text), "the tooltip of {id}: {drawn:?}");
-        let raw = drawn.iter().any(|text| text.contains(raw));
+        let raw = drawn.iter().any(|text| turned(text));
         assert!(!raw, "the tooltip of {id}: {drawn:?}");
     }
 
@@ -216,6 +220,8 @@ fn what_is_laid_out_is_listened_to(cx: &mut TestAppContext) {
         ["a\u{202e}b", "a\u{fffd}b"]
     );
     assert!(turned.take().is_empty());
+    // The application's own letter is not to be a mark, and one from outside is.
+    assert!(!super::turned::turned("\u{5d0}\u{200e}1") && super::turned::turned("a\u{200e}1"));
 }
 
 /// The words of a title that takes the three lines that it may.
@@ -314,6 +320,8 @@ fn the_questions_of_the_system(_cx: &mut TestAppContext) {
         assert!(detail.contains(SHOWN) && detail.contains(PROJECT_SHOWN));
         assert!(!message.contains(raw) && !detail.contains(raw));
     }
+    let [_, detail] = said(&overwrite("C:/\u{5d0}/1/b.txt"), crate::i18n::current());
+    assert_eq!(detail, "C:/\u{5d0}\u{200e}/1/b.txt");
 }
 
 #[gpui::test]
@@ -329,7 +337,11 @@ fn quick_open_and_the_search(cx: &mut TestAppContext) {
     walk.app.type_text("\u{5dc}\u{5d0}");
     walk.app.advance(Duration::from_secs(1));
     let drawn = walk.keeps_its_order("a long path in Quick Open");
-    goes_on(&drawn, &format!("{}.txt", sentence(LONG)[1]), "a path");
+    goes_on(
+        &drawn,
+        &format!("{}.txt\u{200e}", sentence(LONG)[1]),
+        "a path",
+    );
     walk.app.press("escape");
     walk.app.click("code-activity-search");
     walk.app.click("code-search-query");
@@ -344,7 +356,11 @@ fn quick_open_and_the_search(cx: &mut TestAppContext) {
     let drawn = walk.keeps_its_order("the search's results");
     let line = format!("another needle\u{fffd}{}", sentence(60)[1]);
     goes_on(&drawn, &line, "what was found");
-    goes_on(&drawn, &format!("{}.txt", sentence(LONG)[1]), "a file");
+    goes_on(
+        &drawn,
+        &format!("{}.txt\u{200e}", sentence(LONG)[1]),
+        "a file",
+    );
     walk.app.click("code-search-replace");
     walk.app.click("code-search-replacement");
     walk.app.type_text("pin\u{61c}s");
@@ -425,7 +441,7 @@ fn git(cx: &mut TestAppContext) {
     );
     let drawn = walk.keeps_its_order("Git's history");
     goes_on(&drawn, &format!("0123456789ab {long_shown}"), "a subject");
-    let author = format!("by {long_shown} \u{b7} 2026-12-25T00:00:00.000Z");
+    let author = format!("by {long_shown}\u{200e} \u{b7} 2026-12-25T00:00:00.000Z");
     goes_on(&drawn, &author, "an author");
     let Summary {
         hash,
@@ -442,17 +458,20 @@ fn git(cx: &mut TestAppContext) {
         subject,
         message: format!("A \u{202e}subject\n\nAnd its \u{2067}text\u{c}!\n- {long}\n"),
         parents: Vec::new(),
-        files: vec![File {
-            id: 7,
-            name: INSIDE.into(),
-            status: 'A',
-        }],
+        files: [(7, INSIDE), (8, "\u{5d0}/1")]
+            .map(|(id, name)| File {
+                id,
+                name: name.into(),
+                status: 'A',
+            })
+            .into(),
     };
     walk.app.update(|wb, _, cx| {
         wb.git.commit = Some(detail);
         cx.notify();
     });
     assert_eq!(walk.name("git-window-history-file-7"), INSIDE_SHOWN);
+    assert_eq!(walk.name("git-window-history-file-8"), "\u{5d0}\u{200e}/1");
     let drawn = walk.keeps_its_order("a commit");
     goes_on(&drawn, &format!("- {long_shown}"), "a commit's message");
     walk.has_the_tooltip("git-window-history-file-7", INSIDE_SHOWN);
@@ -573,6 +592,114 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
         let name = walk.name(id);
         assert!(name.contains(plugin), "{id}: {name:?}");
     }
+}
+
+/// Such a name in a message has a letter after it that keeps the rest in its place: the
+/// application's own one, which is no mark. The same letter in what comes from outside is one.
+#[gpui::test]
+fn a_message_with_a_right_to_left_name(cx: &mut TestAppContext) {
+    const NAME: &str = "\u{5d0}\u{200e}\u{5d1}\u{200e}";
+    const SHOWN: &str = "\u{5d0}\u{fffd}\u{5d1}\u{fffd}";
+    let mut walk = Walk::start(cx);
+    walk.app.update(|wb, _, cx| {
+        let text = Text::with(Msg::CommonDeleteConfirmTitle, [NAME]);
+        let item = Notification::own("test", Level::Info, Msg::CommonNotes, text, 0.0);
+        let list = &mut wb.panels.notifications;
+        list.post(item.detailed(format!("{NAME} 1")));
+        let store = &mut wb.store.waited();
+        for (id, name) in [("bar:test", NAME), ("bar:other", "Tools\u{200e}")] {
+            let bar = UserBar {
+                id: id.into(),
+                name: name.into(),
+                user_named: true,
+                icon: "widgets".into(),
+                archived: false,
+                members: Vec::new(),
+                positions: Default::default(),
+            };
+            let saved = wb.session.save_bar(&bar, &wb.ports.surfaces, store);
+            saved.expect("the bar in the draft");
+        }
+        cx.notify();
+    });
+    walk.app.click("bell");
+    walk.app.settle();
+    let drawn = walk.turned.take();
+    for text in [format!("Excluir {SHOWN}\u{200e}?"), format!("{SHOWN} 1")] {
+        assert!(drawn.contains(&text), "{text:?}: {drawn:?}");
+    }
+    walk.app.press("escape");
+    walk.app.click("edit-layout");
+    walk.app.click("catalog-tab-compositions");
+    walk.app.click("saved-bars");
+    let name = walk.name("bar-card-more-bar-test");
+    assert!(name.contains(&format!("{SHOWN}\u{200e}")), "{name:?}");
+    let name = walk.name("bar-card-more-bar-other");
+    assert!(name.ends_with("Tools\u{fffd}"), "{name:?}");
+    walk.keeps_its_order("the bars");
+}
+
+/// A path has its parts in their order wherever it is shown or told.
+#[gpui::test]
+fn a_path_with_a_right_to_left_folder(cx: &mut TestAppContext) {
+    const SHOWN: &str = "\u{5d0}\u{200e}/1/sign.txt";
+    let mut walk = Walk::open(cx);
+    let folder = row_of(&walk.app, "\u{5d0}");
+    walk.app.click(&folder);
+    let place = walk.app.read(|wb, _| {
+        let (explorer, tr) = (&wb.explorer, crate::i18n::current());
+        explorer.tree.place(explorer.session(), tr)
+    });
+    assert_eq!(place.as_deref(), Some("\u{5d0}\u{200e}"));
+    walk.app.click("code-quick-open");
+    walk.app.type_text("sign");
+    walk.app.advance(Duration::from_secs(1));
+    assert_eq!(walk.name("quick-open-row-0"), SHOWN);
+    walk.app.press("enter");
+    walk.app.advance(Duration::from_secs(1));
+    walk.has_the_tooltip("document-tab-1", SHOWN);
+    let git = Script::install(&mut walk.app);
+    let mut status = snapshot(&[(1, SIGN, ' ', 'M'), (2, "\u{5d0}/2", ' ', 'M')]);
+    status.branch = "\u{5d0}/1".into();
+    let branch = crate::git_text::status_branch(crate::i18n::current(), &status);
+    assert_eq!(branch, "\u{5d0}\u{200e}/1");
+    git.says(status);
+    refresh(&mut walk.app);
+    walk.app.settle();
+    walk.turned.take();
+    open_git_window(&mut walk.app);
+    let drawn = walk.keeps_its_order("Git's changes");
+    let label = "sign.txt  \u{5d0}\u{200e}/1";
+    assert!(drawn.contains(label), "{drawn:?}");
+    // Of another file than the tab, whose tooltip is laid out already.
+    let (row, shown) = ("git-window-file-working-2", "\u{5d0}\u{200e}/2");
+    assert_eq!(walk.name(row), shown);
+    walk.has_the_tooltip(row, shown);
+}
+
+/// The name a file had, in the tooltip of its row in the Explorer and in Git's list.
+#[gpui::test]
+fn a_file_that_had_a_right_to_left_name(cx: &mut TestAppContext) {
+    const BEFORE: &str = "\u{5d0}\u{200e}";
+    let mut walk = Walk::open(cx);
+    let git = Script::install(&mut walk.app);
+    let mut status = snapshot(&[(1, PHOTO, 'R', ' ')]);
+    status.changes[0].previous = Some(BEFORE.into());
+    git.says(status);
+    refresh(&mut walk.app);
+    let before = "\u{5d0}\u{fffd}\u{200e}";
+    let description = Text::new(Msg::GitDecorationRenamed)
+        .arg(Msg::GitStatusRenamed)
+        .arg(Msg::GitDecorationUnchanged)
+        .arg(BEFORE);
+    let description = crate::i18n::text(&description);
+    assert!(description.contains(before), "{description:?}");
+    let row = row_of(&walk.app, PHOTO);
+    let title = format!("{SHOWN} \u{2014} {description}\u{200e}");
+    walk.has_the_tooltip(&row, &title);
+    open_git_window(&mut walk.app);
+    let title = format!("{before} \u{2192} {SHOWN}");
+    walk.has_the_tooltip("git-window-file-index-1", &title);
 }
 
 /// A library shows the mark, and what is looked for in it is the true name.

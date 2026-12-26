@@ -3,7 +3,7 @@
 //! lists come with the snapshot.
 use geppio_core::git::labels::{self, Group, Layer};
 use geppio_core::git::{GitChange, GitSnapshot};
-use geppui::{Accessible, Metrics, Theme, own_order, titled};
+use geppui::{Accessible, Metrics, Theme, titled};
 use gpui::{
     Context, Div, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
     Styled, div, prelude::FluentBuilder,
@@ -11,6 +11,7 @@ use gpui::{
 
 use super::{Surface, file_label::file_label, plain_control};
 use crate::git_text;
+use crate::i18n::{joined, own_path};
 use crate::workbench::Workbench;
 
 /// The part of an id that names a layer.
@@ -92,7 +93,7 @@ impl Workbench {
         let (id, trigger) = (change.id, file_id.clone());
         let from_window = surface == Surface::Window;
         let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)
-            .accessible_name(own_order(change.name.clone()))
+            .accessible_name(own_path(&change.name))
             .flex()
             .flex_1()
             .min_w_0()
@@ -126,7 +127,9 @@ impl Workbench {
                 el.on_click(cx.listener(move |this, _, _, cx| this.git_mutate(stage, id, cx)))
             })
             .child(label);
-        let title = own_order(labels::row_title(change));
+        let names = change.previous.iter().chain([&change.name]);
+        let names: Vec<&str> = names.map(String::as_str).collect();
+        let title = joined(&names, " → ");
         div()
             .flex()
             .items_center()

@@ -17,6 +17,8 @@ mod tests;
 #[cfg(test)]
 mod tests_app_core;
 #[cfg(all(test, windows))]
+mod tests_arguments;
+#[cfg(all(test, windows))]
 mod tests_document_conflict;
 #[cfg(all(test, windows))]
 mod tests_document_follow;

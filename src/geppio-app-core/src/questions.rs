@@ -12,10 +12,10 @@ use crate::text::{Msg, Tr};
 /// ([`geppio_platform::active_window`]); `None` shows the dialog unowned.
 pub type DialogOwner = Option<geppio_platform::Window>;
 
-/// The message of `dialog` and its detail, as the system's message box shows them. [`ask`] draws
-/// them; a test reads them here, since it never opens a box.
+/// The message of `dialog` and its detail, a text or a path, as the system's message box shows
+/// them. [`ask`] draws them; a test reads them here, since it never opens a box.
 pub fn said(dialog: &MessageBox, tr: Tr) -> [SharedString; 2] {
-    [tr.text(&dialog.message), tr.arg(&dialog.detail)]
+    [tr.text(&dialog.message), tr.path(&dialog.detail)]
 }
 
 /// A native message box on a thread of its own, its texts rendered in the current language

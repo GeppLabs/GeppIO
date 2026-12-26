@@ -15,7 +15,9 @@
 //!   focus to the opener (the rail button when there was none); an open file takes it.
 //! - **Opening a file** ([`search_fs::open_inventoried`], then
 //!   [`Workbench::document_adopt_found`]): the root, the file's chain before and after the
-//!   read; an open tab of the same file keeps its model and undo history.
+//!   read; an open tab of the same file keeps its model and undo history. While the button is down
+//!   on a result the text asks for no other list, so the one under the pointer stays: the press
+//!   takes the focus from the field, which tells then the word that was being composed in it.
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
 use geppio_core::explorer::NodeId;
@@ -25,8 +27,8 @@ use geppio_core::search::{SEARCH_LIMITS, Status, valid_query};
 use geppui::{Accessible, Announce, AutomationId, Metrics, TextField, Theme, css_weight, dialog};
 use gpui::{
     AnyElement, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement,
-    KeyDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, prelude::FluentBuilder,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement, ScrollHandle,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::i18n::{self, Text};
@@ -44,6 +46,9 @@ pub struct QuickOpenUi {
     pub page: Option<QuickPage>,
     pub error: Option<Text>,
     pub opening: bool,
+    /// The button went down in the list; no release was heard since, and the focus is not back in
+    /// the field.
+    pressed: bool,
     pub(crate) root: Option<NodeId>,
     /// The window's one inventory scanner: the current job, and whether a scan task still
     /// runs.
@@ -87,6 +92,7 @@ impl QuickOpenUi {
             page: None,
             error: None,
             opening: false,
+            pressed: false,
             root: None,
             scanner: Slot::default(),
             job_root: None,
@@ -153,6 +159,7 @@ impl QuickOpenUi {
     /// `closed`.
     fn closed(&mut self, cx: &mut Context<Workbench>) {
         self.visible = false;
+        self.pressed = false;
         self.query.clear();
         self.page = None;
         self.error = None;
@@ -247,7 +254,7 @@ impl Workbench {
     fn quick_open_query(&mut self, query: String, cx: &mut Context<Self>) {
         let locked = self.editing();
         let q = &mut self.quick_open;
-        if !q.visible || q.opening || locked || query == q.query {
+        if !q.visible || q.opening || q.pressed || locked || query == q.query {
             return;
         }
         let valid = valid_query(&query);
@@ -263,6 +270,22 @@ impl Workbench {
             this.quick_open_say(cx);
         });
         cx.notify();
+    }
+
+    /// The press in the list is over, on a result or elsewhere: what the field told meanwhile has
+    /// its list, unless a file opens.
+    fn quick_open_released(&mut self, cx: &mut Context<Self>) {
+        if !std::mem::take(&mut self.quick_open.pressed) {
+            return;
+        }
+        let this = cx.weak_entity();
+        // The click on the result comes first.
+        cx.defer(move |cx| {
+            let _ = this.update(cx, |this, cx| {
+                let typed = this.quick_open.field.read(cx).text().to_owned();
+                this.quick_open_query(typed, cx);
+            });
+        });
     }
 
     /// Says the answer to what was typed, if it is due and there.
@@ -540,10 +563,14 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let q = &self.quick_open;
-        if !q.visible {
+        if !self.quick_open.visible {
             return None;
         }
+        // The button can go up where the window does not hear it.
+        if self.quick_open.field.read(cx).is_focused(window) {
+            self.quick_open_released(cx);
+        }
+        let q = &self.quick_open;
         let busy = self.quick_open_busy();
         // The field's accessible name follows the interface language.
         q.field.update(cx, |f, _| f.relabel(i18n::t(FIELD), ""));
@@ -564,7 +591,7 @@ impl Workbench {
             .enumerate()
             .map(|(i, (id, file))| {
                 let id = *id;
-                let file = geppui::own_order(file.clone());
+                let file = crate::i18n::own_path(file);
                 let focus = self.controls.handle(row_id(i), cx);
                 div()
                     .automation_id(row_id(i))
@@ -631,6 +658,18 @@ impl Workbench {
             .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
                 this.quick_open_list_key(e, window, cx)
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, _, _| this.quick_open.pressed = true),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, cx| this.quick_open_released(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, cx| this.quick_open_released(cx)),
+            )
             .child(
                 geppui::scroll_area("quick-open-scroll", &q.scroll)
                     .gutter(11.0, 5.0)

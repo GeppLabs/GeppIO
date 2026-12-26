@@ -126,6 +126,14 @@ impl Kept {
             .map(|(same, _)| same)
     }
 
+    /// The field of `target`.
+    #[cfg(test)]
+    pub(crate) fn line(&self, target: &Target) -> Option<Entity<TextField>> {
+        let mut fields = self.fields.iter();
+        let (_, field) = fields.find(|(same, _)| same.1 == *target)?;
+        Some(field.entity.clone())
+    }
+
     /// What a tree wrote in a field; none for what the person did.
     pub(crate) fn given(&self, same: &Same) -> Option<&Data> {
         self.owns.get(same)?.given_text()

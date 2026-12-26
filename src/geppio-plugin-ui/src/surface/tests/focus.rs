@@ -6,12 +6,12 @@ use std::cell::Cell;
 use geppio_plugin_api::view::{NodeKey, Target};
 use geppui::layers;
 use geppui::testing::ViewTest;
-use gpui::{App, InteractiveElement, IntoElement, TestAppContext, div};
+use gpui::{App, EntityInputHandler, InteractiveElement, IntoElement, TestAppContext, div};
 
 use super::lists::scroll_to;
 use super::{
     Host, application, draws, focus_on, give, heard, in_surface, on_surface, open, pressed, show,
-    show_nothing, shown, turned,
+    show_nothing, shown, turned, typed,
 };
 use crate::testkit::{
     a_flag, button, column, field, key, list, node, row, scroll, segmented, select, set, switch,
@@ -447,6 +447,32 @@ fn the_focus_does_not_come_back_to_who_left(cx: &mut TestAppContext) {
     host.update(|_, _, cx| (application().act)(cx));
     focus_on(&mut host, Some(node("b")));
     assert_eq!(focused(&mut host).map(|own| own.0), Some(node("b")));
+}
+
+/// The person presses a control of the application while a word is being composed in a field of the
+/// area. The field tells the word then, and the answer to that does not take the keyboard back.
+#[gpui::test]
+fn a_word_that_is_told_late_does_not_bring_the_focus_back(cx: &mut TestAppContext) {
+    let mut host = open(cx, &column("", &[&field("f", ""), &button("b", "")]));
+    host.update(|host, _, cx| {
+        host.also = Some(Box::new(|_, _| {
+            geppui::button("aside").label("Aside").into_any_element()
+        }));
+        cx.notify();
+    });
+    host.click("area-f");
+    host.update(|host, window, cx| {
+        let line = host.area(cx).kept.line(&node("f")).expect("the field");
+        line.update(cx, |line, cx| {
+            line.replace_and_mark_text_in_range(None, "k", None, window, cx);
+        });
+    });
+    assert_eq!(heard(&mut host), [], "it is not a word yet");
+    host.click("aside");
+    assert_eq!(heard(&mut host), [typed("f", "k")]);
+    focus_on(&mut host, Some(node("b")));
+    let has = host.update(|_, window, cx| geppui::focus::focused(window, cx));
+    assert_eq!(has.as_deref(), Some("aside"));
 }
 
 /// An area that is not on screen loses what was asked: it does not take the focus when the person

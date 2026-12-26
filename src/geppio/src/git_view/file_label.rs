@@ -3,27 +3,28 @@
 //! text in one element, since the lists draw every row they have.
 use std::ops::Range;
 
-use geppui::own_order;
 use gpui::{
     Div, HighlightStyle, InteractiveElement, ParentElement, SharedString, Styled, StyledText, div,
 };
 
+use crate::i18n::{beside, own_path};
+
 /// What stands between the name and the folder.
 const GAP: &str = "  ";
 
-/// The text of the file at `path`, which is written with `/`, as it is shown ([`own_order`]), and
+/// The text of the file at `path`, which is written with `/`, as it is shown ([`beside`]), and
 /// where the folder is in it. A folder's own path ends with a slash, which stays with its name.
 fn label_text(path: &str) -> (SharedString, Range<usize>) {
-    let path = own_order(path.to_owned());
-    let end = path.strip_suffix('/').unwrap_or(&path);
+    let end = path.strip_suffix('/').unwrap_or(path);
     let Some(slash) = end.rfind('/') else {
+        let path = own_path(path);
         let none = path.len()..path.len();
         return (path, none);
     };
-    let (folder, name) = (&path[..slash], &path[slash + 1..]);
-    let text = format!("{name}{GAP}{folder}");
-    let start = text.len() - folder.len();
-    (text.into(), start..start + folder.len())
+    let names = beside(&[&path[slash + 1..], &path[..slash]]);
+    let text = names.join(GAP);
+    let folder = names[0].len() + GAP.len()..text.len();
+    (text.into(), folder)
 }
 
 /// The label of the file at `path`, for the start of the row `id`: it takes the room that the
@@ -61,6 +62,11 @@ mod tests {
             // The mark takes a byte more than what it stands for.
             ("a\u{61c}b/c.txt", "c.txt  ", "a\u{fffd}b"),
             ("a\u{61c}b", "a\u{fffd}b", ""),
+            // A folder is after its file, and not the other way around.
+            ("1/\u{5d0}", "\u{5d0}\u{200e}  ", "1"),
+            ("\u{5d0}/1", "1  ", "\u{5d0}\u{200e}"),
+            ("1/\u{5d0}/", "\u{5d0}\u{200e}/  ", "1"),
+            ("a/\u{5d0}/1/b.txt", "b.txt  ", "a/\u{5d0}\u{200e}/1"),
         ] {
             let (text, place) = label_text(path);
             assert_eq!(

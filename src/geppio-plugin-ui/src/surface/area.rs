@@ -207,6 +207,7 @@ impl Area {
     /// already is nothing new: a key that stays on a row, a press on the option that is chosen.
     pub(super) fn did(&mut self, same: &Same, mut seen: Seen, did: Did, cx: &mut Context<Self>) {
         let target = same.1.clone();
+        let typed = matches!(did, Did::Typed(_));
         let chose = |target: Target, key: NodeKey| {
             let value = key.clone();
             let held = Held::Chosen(Some(key));
@@ -253,7 +254,9 @@ impl Area {
             return;
         }
         let act = (self.application.act)(cx);
-        if self.inside {
+        // A field tells the word that was being composed in it once the focus has left it, and with
+        // it the area perhaps: who wrote it was here, and the answer does not bring them back.
+        if self.inside || typed {
             self.inside_at = Some(act);
         }
         if let Some(held) = held {

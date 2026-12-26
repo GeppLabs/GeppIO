@@ -4,8 +4,8 @@
 //!   anything else English.
 //! - User content (bar and layout names) is never translated.
 pub use geppio_i18n::{Locale, Msg, Text, TextArg};
-use geppui::editor::words::{blank, unseen};
-use geppui::{own_lines, own_order};
+use geppui::editor::words::{blank, turns, unseen};
+use geppui::own_order;
 use gpui::{App, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,6 +57,59 @@ impl I18n {
     }
 }
 
+/// What follows a name with a right-to-left letter where more text comes after it: a letter that
+/// goes from the left to the right, as the messages of both languages do, and that nobody sees.
+/// Without it such a name takes the numbers and the signs after it along, and another such name.
+const AFTER: char = '\u{200e}';
+
+/// `text`, already as it is shown ([`own_order`]), with [`AFTER`] right after it if it has a
+/// right-to-left letter. In a path each part is such a name, or its parts would trade places.
+fn followed(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len() + AFTER.len_utf8());
+    for piece in text.split_inclusive(['/', '\\']) {
+        let part = piece.trim_end_matches(['/', '\\']);
+        shown.push_str(part);
+        if part.contains(turns) && !part.ends_with(AFTER) {
+            shown.push(AFTER);
+        }
+        shown.push_str(&piece[part.len()..]);
+    }
+    shown
+}
+
+/// `texts`, each already as it is shown, as they stand in one line with others. Without a
+/// right-to-left letter in any, they are the same. With one, a letter that nobody sees ([`blank`])
+/// could move what is beside it, in another text too, and is a mark; and see [`followed`].
+fn apart(texts: Vec<SharedString>) -> Vec<SharedString> {
+    if !texts.iter().any(|text| text.contains(turns)) {
+        return texts;
+    }
+    let apart = |text: SharedString| followed(&text.replace(blank, "\u{fffd}")).into();
+    texts.into_iter().map(apart).collect()
+}
+
+/// Names from outside as they are shown in one line with each other, where no message holds them.
+pub fn beside(names: &[&str]) -> Vec<SharedString> {
+    let names = names.iter().map(|name| own_order(name.to_string()));
+    apart(names.collect())
+}
+
+/// [`beside`], with `between` between them.
+pub fn joined(names: &[&str], between: &str) -> SharedString {
+    beside(names).join(between).into()
+}
+
+/// A path or a branch from outside as it is shown alone: [`own_order`], with its parts in their
+/// order.
+pub fn own_path(path: &str) -> SharedString {
+    let path = own_order(path.to_owned());
+    if path.contains(turns) {
+        followed(&path).into()
+    } else {
+        path
+    }
+}
+
 /// A translator bound to one locale; cheap to copy into render helpers.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Tr(pub Locale);
@@ -68,23 +121,23 @@ impl Tr {
     }
     /// The message with `{0}`, `{1}`… replaced by `params` in one pass, so a parameter that
     /// contains `{1}` stays literal. One can come from outside, such as a file's name: what could
-    /// move, cover or hide the text around it is a mark ([`own_order`]), here and in the two below.
-    /// Only the message's own words begin a new line.
+    /// move, cover or hide the text around it is a mark ([`own_order`]), here and in the two below,
+    /// and one from right to left moves nothing after it ([`AFTER`]). Only the message's own words
+    /// begin a new line. A message is no parameter: what this module put into it would be a mark.
+    /// It is an argument of a [`Text`].
     pub fn f(self, msg: Msg, params: &[&str]) -> SharedString {
-        if !params
-            .iter()
-            .any(|p| p.contains(|c: char| unseen(c) || blank(c)))
-        {
+        let looked_at = |c: char| unseen(c) || turns(c);
+        if !params.iter().any(|param| param.contains(looked_at)) {
             return geppio_i18n::format(self.0, msg, params).into();
         }
         let params = params.iter().map(|param| own_order(param.to_string()));
         self.filled(msg, params.collect())
     }
-    /// A letter that nobody sees and that is harmless in its argument can move something beside
-    /// the letters of another one, so the whole is looked at too.
+    /// [`Self::f`] with arguments that are already as they are shown.
     fn filled(self, msg: Msg, args: Vec<SharedString>) -> SharedString {
+        let args = apart(args);
         let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
-        own_lines(geppio_i18n::format(self.0, msg, &args))
+        geppio_i18n::format(self.0, msg, &args).into()
     }
     /// A message with its arguments (from the model) in the current language; a text
     /// without arguments is the static text itself, never a copy.
@@ -103,6 +156,13 @@ impl Tr {
             TextArg::Plain(value) => own_order(value.clone()),
             TextArg::Text(text) => self.text(text),
             TextArg::Number(_) => arg.render(self.0).into(),
+        }
+    }
+    /// [`Self::arg`] where a plain value is a path ([`own_path`]).
+    pub fn path(self, arg: &TextArg) -> SharedString {
+        match arg {
+            TextArg::Plain(path) => own_path(path),
+            _ => self.arg(arg),
         }
     }
     /// A local date and time as the current language writes it.
@@ -283,6 +343,93 @@ mod tests {
         assert!(one.contains("\u{fffd}1 - 2") && one == other, "{one:?}");
         let (one, other) = filled(["a", "\u{3164}1 - 2"]);
         assert!(one.contains("\u{3164}1 - 2") && one == other, "{one:?}");
+    }
+
+    /// What comes after a name that goes from right to left stays after it.
+    #[test]
+    fn what_follows_a_name_goes_as_the_message_does() {
+        let en = Tr(Locale::En);
+        let (one, two) = (
+            Msg::CommonDeleteConfirmTitle,
+            Msg::CompositionsDependencyReason,
+        );
+        let both = |args: [&str; 2]| {
+            let filled = en.f(two, &args);
+            assert_eq!(en.text(&Text::with(two, args)), filled);
+            filled
+        };
+        assert_eq!(en.f(one, &["\u{5d0}"]), "Delete \u{5d0}\u{200e}?");
+        assert_eq!(both(["\u{5d0}", "1"]), "\u{5d0}\u{200e} \u{2014} 1");
+        assert_eq!(both(["1", "\u{628}"]), "1 \u{2014} \u{628}\u{200e}");
+        let names = "\u{5d0}\u{200e} \u{2014} \u{628}\u{200e}";
+        assert_eq!(both(["\u{5d0}", "\u{628}"]), names);
+        assert_eq!(joined(&["\u{5d0}", "\u{628}"], " \u{2014} "), names);
+        // The same letter in a name is not this module's, and is seen.
+        let own = ["\u{5d0}\u{200e}", "a\u{200e}"];
+        let shown = "\u{5d0}\u{fffd}\u{200e} \u{2014} a\u{fffd}";
+        assert_eq!(both(own), shown);
+        assert_eq!(joined(&own, " \u{2014} "), shown);
+        // A message in another one is looked at once.
+        let inner = Text::with(one, [own[0]]);
+        let whole = Text::new(two).arg(inner.clone()).arg("1");
+        let shown = "Delete \u{5d0}\u{fffd}\u{200e}?\u{200e} \u{2014} 1";
+        assert_eq!(en.text(&whole), shown);
+        assert_eq!(en.filled(two, vec![en.text(&inner), "1".into()]), shown);
+        // A name that stands alone has nothing after it.
+        assert_eq!(en.arg(&"\u{5d0}".into()), "\u{5d0}");
+    }
+
+    /// Each part of a path goes its own way, and the parts stand in the order of the path.
+    #[test]
+    fn the_parts_of_a_path_keep_their_order() {
+        let en = Tr(Locale::En);
+        for (path, shown) in [
+            ("src/\u{5d0}/1/b.txt", "src/\u{5d0}\u{200e}/1/b.txt"),
+            (
+                "C:\\\u{5d0} 1\\\u{628}\\",
+                "C:\\\u{5d0} 1\u{200e}\\\u{628}\u{200e}\\",
+            ),
+            ("/\u{5d0}", "/\u{5d0}\u{200e}"),
+            // One that the path brings is seen, and so is a blank letter beside such a part.
+            (
+                "\u{5d0}\u{200e}/\u{3164}1",
+                "\u{5d0}\u{fffd}\u{200e}/\u{fffd}1",
+            ),
+            ("src/a\u{200e}/1", "src/a\u{fffd}/1"),
+            ("src/\u{3164}/1", "src/\u{3164}/1"),
+        ] {
+            assert_eq!(own_path(path), shown);
+            assert_eq!(en.path(&path.into()), shown);
+            assert_eq!(joined(&[path], ""), shown);
+            let message = format!("Delete {shown}?");
+            assert_eq!(en.f(Msg::CommonDeleteConfirmTitle, &[path]), message);
+            // In another message it is followed too, unless its last part has no such letter.
+            let inner = Text::with(Msg::CommonDeleteConfirmTitle, [path]);
+            let after = if shown.ends_with(AFTER) {
+                "\u{200e}"
+            } else {
+                ""
+            };
+            let outer = Text::new(Msg::CommonDeleteConfirmTitle).arg(inner);
+            assert_eq!(en.text(&outer), format!("Delete {message}{after}?"));
+        }
+        assert_eq!(en.path(&Msg::CommonClose.into()), "Close");
+    }
+
+    /// No message changes but one with a name of such a script, and the messages have none.
+    #[test]
+    fn a_message_without_a_right_to_left_letter_is_as_it_is_written() {
+        let args = ["a.txt", "1 - 2", "\u{e9}\t\u{4e00}", "b\u{3164}"];
+        for locale in [Locale::En, Locale::PtBr] {
+            for msg in Msg::ALL {
+                let written = geppio_i18n::format(locale, msg, &args);
+                assert!(!written.contains(turns), "{written}");
+                assert_eq!(Tr(locale).f(msg, &args), written);
+                assert_eq!(Tr(locale).text(&Text::with(msg, args)), written);
+            }
+        }
+        assert_eq!(joined(&args, "/"), args.join("/"));
+        assert_eq!(own_path("a/\u{3164}/1"), "a/\u{3164}/1");
     }
 
     /// The contract of the plugins calls more characters invisible, and marks them in a plugin's

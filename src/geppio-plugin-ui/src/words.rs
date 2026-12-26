@@ -39,6 +39,8 @@ pub(crate) const MORE: &str = "\u{2026}";
 /// What the contract puts around each line of an argument, so that its direction is its own.
 const OPEN: char = '\u{2068}';
 const CLOSE: char = '\u{2069}';
+/// What it puts after that: a letter that nobody sees, which counts for nothing.
+const AFTER: char = '\u{200e}';
 
 /// A text ready to be drawn: as the contract says it is ([`drawable`], [`filled`]), with how much
 /// there is of it, what it costs to draw and whether there is anything to see in it.
@@ -199,6 +201,7 @@ pub(crate) fn cost_of(text: &str) -> usize {
 fn size(character: char) -> usize {
     match character {
         '\n' => LINE_SIZE,
+        AFTER => 0,
         _ => character.len_utf16(),
     }
 }
@@ -207,6 +210,7 @@ fn size(character: char) -> usize {
 fn cost(character: char) -> usize {
     match character {
         '\n' => LINE_COST,
+        AFTER => 0,
         // Latin, Greek and Cyrillic, marks and punctuation.
         '\0'..='\u{24f}' | '\u{300}'..='\u{52f}' => 1,
         '\u{1e00}'..='\u{1fff}' | '\u{2000}'..='\u{206f}' => 1,
