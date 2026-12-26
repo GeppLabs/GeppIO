@@ -57,8 +57,8 @@ pub struct Workbench {
     pub(crate) profile: Option<geppio_fs::Profile>,
     /// The writer every write to the data folder runs on, with its failures.
     pub(crate) writes: Option<crate::writes::Writes>,
-    /// The plugins' thread. Idle while no plugin is there to run ([`Options::plugins`]).
-    pub(crate) plugins: crate::plugins_ui::PluginsHeld,
+    /// The plugins' thread and their areas. Idle while no plugin is there ([`Options::plugins`]).
+    pub(crate) plugins: crate::plugins_ui::PluginsHere,
     pub(crate) prefs: Prefs,
     pub(crate) regions: Regions,
     pub(crate) menu: Option<Menu>,
@@ -336,7 +336,7 @@ impl Workbench {
         this.explorer_load(window, cx);
         // The draft recovery copies of earlier sessions (read off the UI thread).
         this.recovery_start(cx);
-        this.serve_writes(options, closed.0, cx);
+        this.serve_writes(options, window, cx);
         this
     }
 
@@ -1569,11 +1569,11 @@ impl Workbench {
 
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let first = self.plugins.frame(window, cx);
         geppui::focus::keep(&self.focus, window, cx);
         let now = self.automation.frame(cx);
         self.explorer.tree.on_screen.set(false);
-        let m = geppui::metrics(window, cx);
-        let t = geppui::theme(cx);
+        let (m, t) = (geppui::metrics(window, cx), geppui::theme(cx));
         let vp = window.viewport_size();
         self.viewport = (m.css(vp.width) as f64, m.css(vp.height) as f64);
         self.regions.reduced = geppui::appearance(cx).reduced_motion;
@@ -2021,8 +2021,7 @@ impl Render for Workbench {
         if self.automation.trace.is_some() {
             self.trace_edit_state(now, window, cx);
         }
-        let floating = s.floating;
-        let status_rect = s.status;
+        let (floating, status_rect) = (s.floating, s.status);
         let peek_open = self.regions.peek;
         self.say_news(cx);
         div()
@@ -2123,6 +2122,7 @@ impl Render for Workbench {
                     }
                 }),
             )
+            .children(first)
             .children(self.automation.marked(layers))
             .child(self.voice.element(window))
     }

@@ -309,6 +309,17 @@ fn an_area_is_a_group_with_a_name(cx: &mut TestAppContext) {
     assert_eq!(own.name.as_deref(), Some("area of Notes"));
 }
 
+/// Another language may have another name for the plugin.
+#[gpui::test]
+fn an_area_takes_the_name_of_its_plugin_in_another_language(cx: &mut TestAppContext) {
+    let mut host = open(cx, &text("t", "x", ""));
+    let before = draws(&host);
+    host.update(|host, _, cx| host.surface.rename(PLUGIN, cx));
+    assert_eq!(draws(&host), before, "it is the same");
+    host.update(|host, _, cx| host.surface.rename("Notas", cx));
+    assert_eq!(name(&mut host, AREA).as_deref(), Some("area of Notas"));
+}
+
 /// The window is painted again beside an area that did not change, from what it was: that has no
 /// nodes for assistive technology. So the area is drawn with the window while it is read.
 #[gpui::test]

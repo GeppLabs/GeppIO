@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use geppio_fs::Disk;
 use geppio_plugin_api::protocol::UiEvent;
-use geppio_plugin_api::{Manifest, SurfaceName, Texts};
+use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
 use geppio_plugin_host::authority::Trust;
 use geppio_plugin_host::broker::{
     Act, Broker, DataChoice, Edition, InstanceEnd, Placement, Run, Saved,
@@ -71,6 +71,8 @@ pub(super) enum About {
     Plugin(InstallationId),
     /// The open workspace.
     Workspace,
+    /// The interface itself.
+    Interface,
 }
 
 /// What the person, or the application for them, asks of the host.
@@ -93,13 +95,17 @@ pub enum Message {
     Resume(InstallationId),
     /// The open workspace is trusted, or not.
     Trust(Trust),
+    /// The interface's language: the plugins that start from here on are told it. Those that run go
+    /// on as they are.
+    Locale(Locale),
     /// Copy what a screen shows of it.
     Show(InstallationId),
     /// Its text tables, read from the files that the manifest of this edition of it names.
     Texts(InstallationId, Edition, Arc<Texts>),
     /// Where one of its widgets or panels is now.
     Place(InstallationId, SurfaceName, Placement),
-    /// The person did something in what it shows. Its answer says only that it was read.
+    /// The person did something in what it shows. It has no answer: what the plugin does about it
+    /// is told as whatever else it does, and nobody is woken for a key that changes nothing.
     Happened(InstallationId, Box<Did>),
 }
 
@@ -148,6 +154,7 @@ impl Message {
             | Message::Place(id, ..)
             | Message::Happened(id, _) => About::Plugin(*id),
             Message::Trust(_) => About::Workspace,
+            Message::Locale(_) => About::Interface,
         }
     }
 
@@ -163,6 +170,7 @@ impl Message {
             Message::Install(_)
             | Message::Resume(_)
             | Message::Trust(Trust::Trusted)
+            | Message::Locale(_)
             | Message::Show(_)
             | Message::Texts(..)
             | Message::Place(..)
@@ -182,6 +190,7 @@ impl Message {
             | Message::Disable(_)
             | Message::Resume(_)
             | Message::Trust(_)
+            | Message::Locale(_)
             | Message::Show(_)
             | Message::Texts(..)
             | Message::Place(..)
@@ -198,9 +207,9 @@ impl Message {
         self
     }
 
-    /// Does it, at `now`.
-    pub(super) fn apply<D: Disk>(self, control: &mut Control<'_, D>, now: Now) -> Answer {
-        match self {
+    /// Does it, at `now`; `None` for one that has no answer.
+    pub(super) fn apply<D: Disk>(self, control: &mut Control<'_, D>, now: Now) -> Option<Answer> {
+        Some(match self {
             Message::Install(plugin) => saved(plugin.install(control, Control::install_new)),
             Message::Uninstall(id, data) => saved(control.uninstall(id, data)),
             Message::Stop(id) => done(control.stop(id)),
@@ -211,14 +220,18 @@ impl Message {
                 control.set_trust(trust);
                 Answer::Done
             }
+            Message::Locale(locale) => {
+                control.set_locale(locale);
+                Answer::Done
+            }
             Message::Show(id) => shown(control, id, now),
             Message::Texts(id, edition, texts) => done(control.set_texts(id, edition, texts)),
             Message::Place(id, surface, placement) => done(control.place(id, &surface, placement)),
             Message::Happened(id, did) => {
                 control.happened(id, did.event, did.act);
-                Answer::Done
+                return None;
             }
-        }
+        })
     }
 }
 

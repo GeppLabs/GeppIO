@@ -15,7 +15,7 @@ use super::desk::{Desk, click, draw, focus, item, names, show, surface, typed};
 use super::lab::*;
 use super::*;
 use crate::broker::Measure;
-use crate::broker::{EndCause, Placement, Run, START_MS};
+use crate::broker::{EndCause, Placement, RESTART_WAITS_MS, Run, START_MS};
 use crate::plugin_host::{PUMP_TURNS, PluginHost, Pumped};
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
 use crate::testing::{self, Counted, ManualClock, MemoryRuntime};
@@ -76,8 +76,11 @@ fn a_time_breach_its_thread_did_not_compute_is_slowness_and_never_suspends() {
         }),
     );
     lab.wake(lab.reader, now());
-    for _ in 0..4 {
-        later(&mut lab, 1_000);
+    later(&mut lab, 1_000);
+    // Its timer waits for the machine after each of them, twice as long each time.
+    let [_, first] = RESTART_WAITS_MS;
+    for ends in 0..3 {
+        later(&mut lab, first << ends);
     }
     assert_eq!(causes(&lab, lab.reader), vec![EndCause::Slow; 4]);
     assert!(!EndCause::Slow.failure());
@@ -86,8 +89,8 @@ fn a_time_breach_its_thread_did_not_compute_is_slowness_and_never_suspends() {
 
     // The same breach after computing its budget is the plugin's: three suspend it.
     lab.script(READER, every_second(move |guest| guest.compute(budget + 1)));
-    for _ in 0..3 {
-        later(&mut lab, 1_000);
+    for wait in [first << 3, 1_000, 1_000] {
+        later(&mut lab, wait);
     }
     let all = causes(&lab, lab.reader);
     assert_eq!(all[4..], vec![EndCause::Breach(Breach::Time); 3]);

@@ -42,13 +42,17 @@ impl Workbench {
     pub(crate) fn serve_writes(
         &mut self,
         options: &Options,
-        window: gpui::WindowId,
+        window: &gpui::Window,
         cx: &mut Context<Self>,
     ) {
         let (profile, writer) = (self.profile.clone(), writer(&self.writes).cloned());
-        flush_on_exit(profile, writer, self.plugins.clone(), window, cx);
+        let (plugins, id) = (
+            self.plugins.held.clone(),
+            window.window_handle().window_id(),
+        );
+        flush_on_exit(profile, writer, plugins, id, cx);
         self.watch_write_failures(cx);
-        self.start_plugins(&options.plugins, cx);
+        self.start_plugins(&options.plugins, window, cx);
     }
 
     /// Writes preferences.json; false when the write failed (the session keeps the value).

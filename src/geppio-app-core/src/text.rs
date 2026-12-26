@@ -6,7 +6,7 @@
 pub use geppio_i18n::{Locale, Msg, Text, TextArg};
 use geppui::editor::words::{blank, turns, unseen};
 use geppui::own_order;
-use gpui::{App, Global, SharedString};
+use gpui::{App, Global, SharedString, Subscription};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Preference {
@@ -269,6 +269,12 @@ fn editor_labels(tr: Tr) -> geppui::EditorLabels {
         regex_glyph: tr.t(Msg::EditorRegexGlyph),
         preserve_case_glyph: tr.t(Msg::EditorPreserveCaseGlyph),
     }
+}
+
+/// Calls `heard` each time a choice is installed, with its language, once what installed it is
+/// over: for what keeps texts worked out in one, instead of asking for them as it draws.
+pub fn on_install(cx: &mut App, mut heard: impl FnMut(Locale, &mut App) + 'static) -> Subscription {
+    cx.observe_global::<Installed>(move |cx| heard(choice(cx).locale(), cx))
 }
 
 /// The translator for the current language, for code that has no `App`; in the tests, the

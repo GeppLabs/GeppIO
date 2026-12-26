@@ -57,6 +57,21 @@ fn a_change_sets_and_removes_fields_and_leaves_the_others() {
     assert_eq!(empty, Values::default(), "a source without fields is none");
 }
 
+/// What a plugin set of many sources at once is taken as it would be one source after another.
+#[test]
+fn a_change_of_several_sources_sets_each() {
+    let before = set(&Values::default(), &[("a", a_text("1"))]);
+    let source = |name: &str| Name::parse_endpoint(name).unwrap();
+    let field = |name: &str| FieldName::parse(name).unwrap();
+    let changes = BTreeMap::from([
+        (source("other"), UiValues::from([(field("a"), a_text("2"))])),
+        (source("status"), UiValues::from([(field("a"), None)])),
+    ]);
+    let after = before.with(&changes);
+    assert_eq!(read(&after, "other.a", One).as_deref(), Some("2"));
+    assert_eq!(read(&after, "status.a", One), None);
+}
+
 #[test]
 fn only_a_value_that_is_read_makes_a_difference() {
     let before = set(

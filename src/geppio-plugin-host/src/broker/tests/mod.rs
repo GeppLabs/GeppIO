@@ -30,8 +30,10 @@ mod pace;
 mod pump;
 mod restarts;
 mod sequences;
+mod slow_ends;
 mod starting;
 mod surfaces;
+mod telling;
 mod timers;
 mod waiting;
 

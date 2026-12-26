@@ -9,6 +9,7 @@ use crate::broker::ITEM_BYTES;
 use crate::broker::acts::Happened;
 use crate::broker::instance::{Slice, Ticket};
 use crate::broker::waiting::{Outbox, Waiting};
+use crate::service::Wait;
 
 fn request(n: u64) -> RequestId {
     RequestId::new(n).unwrap()
@@ -29,7 +30,11 @@ fn call(ticket: u64, weight: usize) -> Waiting {
 }
 
 fn timer(name: &str) -> Waiting {
-    Waiting::Timer(Name::parse(name).unwrap())
+    let wait = Wait {
+        after_ms: 1_000,
+        every_ms: None,
+    };
+    Waiting::Timer(Name::parse(name).unwrap(), wait)
 }
 
 /// What an instance that has, or has not, `started` takes from `outbox`, in order.
@@ -41,7 +46,7 @@ fn taken(outbox: &mut Outbox, started: bool) -> Vec<String> {
             Waiting::Answer { request, .. } => format!("answer {}", request.get()),
             Waiting::Cancel(_) => "cancel".to_owned(),
             Waiting::Call { ticket, .. } => format!("call {}", ticket.0),
-            Waiting::Timer(name) => format!("timer {}", name.as_str()),
+            Waiting::Timer(name, _) => format!("timer {}", name.as_str()),
             Waiting::Happened(happened) => format!("{:?}", happened.what.kind()),
         })
         .collect()

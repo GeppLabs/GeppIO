@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use geppio_fs::Disk;
-use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, Numbers, PluginMark, Setup};
+use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, Numbers, PluginMark, Setup, Standing};
 use geppio_plugin_host::{
     Clock, Control, DataFiles, DataStore, Due, GrantStore, GrantsFile, InstallationId, MemoryStore,
     PluginHost, PluginRuntime, Pumped, Time, Wake,
@@ -37,7 +37,36 @@ pub(super) struct Cycle<R: PluginRuntime, D: Disk> {
     /// The problems with its files.
     lists: Lists,
     marks: BTreeMap<InstallationId, PluginMark>,
+    standings: BTreeMap<InstallationId, Standing>,
     waiting: Waiting,
+    /// The messages done since the last report whose sender is not answered.
+    unanswered: usize,
+}
+
+/// What of `now` differs from `last`, which is as `now` after it: `None` for what is there no more,
+/// as `stays` says.
+fn moved<T: Copy + PartialEq>(
+    last: &mut BTreeMap<InstallationId, T>,
+    now: impl Iterator<Item = (InstallationId, T)>,
+    stays: impl Fn(InstallationId) -> bool,
+) -> Vec<(InstallationId, Option<T>)> {
+    let (mut moved, mut here) = (Vec::new(), 0);
+    for (id, value) in now {
+        here += 1;
+        if last.insert(id, value) != Some(value) {
+            moved.push((id, Some(value)));
+        }
+    }
+    if last.len() > here {
+        last.retain(|id, _| {
+            let stays = stays(*id);
+            if !stays {
+                moved.push((*id, None));
+            }
+            stays
+        });
+    }
+    moved
 }
 
 impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
@@ -91,7 +120,9 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
             host: PluginHost::new(broker, runtime, clock),
             lists,
             marks: BTreeMap::new(),
+            standings: BTreeMap::new(),
             waiting: Waiting::default(),
+            unanswered: 0,
         };
         (cycle, installed)
     }
@@ -132,8 +163,8 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
     /// One cycle: of `first`, what came before this, and of the letters in the inbox, those that go
     /// first ([`Waiting::forward`]) and at most [`ROUND`] others, one install at most among
     /// these; the tick; a slice of plugin code; and what moved, left for the application, with what
-    /// changed in the interface when the last of that was taken. Once the end is asked nothing more
-    /// is begun.
+    /// changed in the interface when it is wanted now ([`Broker::tells_interface`]) and the last of
+    /// that was taken. Once the end is asked nothing more is begun.
     pub(super) fn turn(&mut self, first: impl IntoIterator<Item = Letter>, seat: &Seat) -> Next {
         let mut news = Report::default();
         self.waiting
@@ -156,7 +187,8 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
         }
         // What was done is told before anything else runs: a defect of the host after this leaves
         // no answer out.
-        seat.out.put(std::mem::take(&mut news));
+        let done = std::mem::take(&mut self.unanswered);
+        seat.out.put_after(done, std::mem::take(&mut news));
         if seat.fate.asked() {
             return Next::Again;
         }
@@ -164,7 +196,7 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
         let _ = self.host.tick();
         let pumped = self.host.pump(SLICE_MS);
         self.look(&mut news);
-        if seat.out.takes_interface() {
+        if self.host.broker().tells_interface() && seat.out.takes_interface() {
             news.interface = self.host.control().interface_changes();
         }
         seat.out.put(news);
@@ -205,10 +237,15 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
     fn read(&mut self, asked: Asked, news: &mut Report) {
         let Asked { no, sent, message } = asked;
         let waited = sent.elapsed();
-        news.waited = news.waited.max(waited);
         let now = self.host.now();
-        let answer = message.after(waited).apply(&mut self.host.control(), now);
-        news.answers.push((no, answer));
+        let message = message.after(waited);
+        match message.apply(&mut self.host.control(), now) {
+            Some(answer) => {
+                news.waited = news.waited.max(waited);
+                news.answers.push((no, answer));
+            }
+            None => self.unanswered += 1,
+        }
     }
 
     /// The problems since the last look, and the plugins that moved.
@@ -216,26 +253,15 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
         news.grant_problems = self.lists.grants.take();
         news.data_problems = self.lists.data.take();
         let broker = self.host.broker();
-        let mut installed = 0;
-        for (id, mark) in broker.marks() {
-            installed += 1;
-            if self.marks.insert(id, mark) != Some(mark) {
-                news.changed.insert(id);
-            }
-        }
-        if self.marks.len() > installed {
-            self.marks.retain(|id, _| {
-                let here = broker.run_state(*id).is_some();
-                if !here {
-                    news.changed.insert(*id);
-                }
-                here
-            });
-        }
+        let here = |id| broker.run_state(id).is_some();
+        let changed = moved(&mut self.marks, broker.marks(), here);
+        news.changed.extend(changed.into_iter().map(|(id, _)| id));
+        let standing = moved(&mut self.standings, broker.standings(), here);
+        news.standing.extend(standing);
     }
 
     /// The host, for the tests that set it up by hand.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) fn host(&mut self) -> &mut PluginHost<R, D> {
         &mut self.host
     }

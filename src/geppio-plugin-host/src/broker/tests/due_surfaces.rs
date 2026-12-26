@@ -66,7 +66,10 @@ fn a_plugin_that_failed_in_view_is_due_when_its_wait_is_over() {
     let failure = EndCause::StartTimeout;
     for (causes, waits) in [
         (vec![failure.clone(), failure], vec![first, second]),
-        (vec![EndCause::Slow, EndCause::Slow], vec![second, second]),
+        (
+            vec![EndCause::Slow, EndCause::Slow],
+            vec![second, 2 * second],
+        ),
     ] {
         let mut desk = Desk::new();
         desk.place("agents", Placement::Shown, now());

@@ -6,7 +6,7 @@ use geppui::testing::ViewTest;
 use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
 use super::in_view::wheel;
-use super::{Host, draws, focus_on, open, resize, show};
+use super::{Host, draws, focus_on, open, resize, show, show_nothing};
 use crate::testkit::{
     button, column, field, list, node, scroll, segmented, select, switch, tabs, text,
 };
@@ -34,6 +34,19 @@ fn an_unchanged_tree_is_not_laid_out_again(cx: &mut TestAppContext) {
         host.update(|_, window, _| window.refresh())
     });
     assert_eq!(whole, 1);
+}
+
+/// Nothing in the place of nothing asks for no frame, as when an area opens that has nothing to show
+/// yet. What comes and what goes is drawn.
+#[gpui::test]
+fn nothing_after_nothing_is_not_drawn(cx: &mut TestAppContext) {
+    let mut host = open(cx, &text("t", "x", ""));
+    assert_eq!(during(&mut host, show_nothing), 1);
+    for _ in 0..3 {
+        assert_eq!(during(&mut host, show_nothing), 0);
+    }
+    let shown = during(&mut host, |host| show(host, &text("t", "y", "")));
+    assert!(shown > 0);
 }
 
 /// What a person does in it draws it as often as it has to: once for a letter, for a step of the

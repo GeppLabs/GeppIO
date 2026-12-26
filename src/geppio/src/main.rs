@@ -3,6 +3,7 @@
 
 mod app_host;
 mod app_state;
+mod areas;
 mod automation;
 mod bars;
 mod catalog;

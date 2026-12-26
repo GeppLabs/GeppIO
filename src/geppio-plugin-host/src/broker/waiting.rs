@@ -18,6 +18,7 @@ use geppio_plugin_api::{Name, SurfaceName, limits};
 
 use super::acts::Happened;
 use super::instance::{Slice, Ticket};
+use crate::service::Wait;
 
 /// What an item that waits for an instance counts beside its text: its place in the queue and
 /// in the list of the answers, which may both stand half empty. An empty answer takes several
@@ -55,8 +56,8 @@ pub(crate) enum Waiting {
     Cancel(Vec<u8>),
     /// A call, which gets its id when the instance takes it, and what its input weighs.
     Call { ticket: Ticket, weight: usize },
-    /// A timer that fired, authorized again when the instance takes it.
-    Timer(Name),
+    /// A timer that fired, with what it was set with, authorized again when the instance takes it.
+    Timer(Name, Wait),
     /// Something that happened in one of its surfaces, authorized as the instance takes it. It
     /// has a place of its own, or each item would be as large as it.
     Happened(Box<Happened>),
@@ -68,7 +69,7 @@ impl Waiting {
     fn begins(&self) -> bool {
         matches!(
             self,
-            Waiting::Call { .. } | Waiting::Timer(_) | Waiting::Happened(_)
+            Waiting::Call { .. } | Waiting::Timer(..) | Waiting::Happened(_)
         )
     }
 
@@ -78,7 +79,7 @@ impl Waiting {
             Waiting::Init(bytes) | Waiting::Cancel(bytes) => bytes.len(),
             Waiting::Answer { bytes, .. } => bytes.len(),
             Waiting::Call { weight, .. } => *weight,
-            Waiting::Timer(name) => name.as_str().len(),
+            Waiting::Timer(name, _) => name.as_str().len(),
             Waiting::Happened(happened) => happened.bytes(),
         })
     }
@@ -177,7 +178,7 @@ impl Outbox {
     /// Where the event of the timer `name` is, if it waits: a timer has at most one waiting.
     pub(crate) fn timer(&self, name: &Name) -> Option<u64> {
         let mut items = self.items.iter();
-        let event = items.find(|(_, item)| matches!(item, Waiting::Timer(n) if n == name));
+        let event = items.find(|(_, item)| matches!(item, Waiting::Timer(n, _) if n == name));
         event.map(|(place, _)| *place)
     }
 
@@ -281,15 +282,18 @@ impl Outbox {
         !self.happened.is_empty()
     }
 
-    /// What the person did that still waits, the oldest first: the instance ended.
-    pub(crate) fn into_acts(mut self) -> Vec<Happened> {
-        let places = std::mem::take(&mut self.happened);
-        let items = places.iter().filter_map(|place| self.items.remove(place));
-        let happened = items.filter_map(|item| match item {
-            Waiting::Happened(happened) => Some(*happened),
-            _ => None,
-        });
-        happened.filter(|one| one.did.is_some()).collect()
+    /// What still waits that may be of use to another instance, the oldest first, as this one ended:
+    /// what the person did, and the timers that fired.
+    pub(crate) fn into_left(self) -> (Vec<Happened>, Vec<(Name, Wait)>) {
+        let (mut acts, mut timers) = (Vec::new(), Vec::new());
+        for item in self.items.into_values() {
+            match item {
+                Waiting::Happened(happened) if happened.did.is_some() => acts.push(*happened),
+                Waiting::Timer(name, wait) => timers.push((name, wait)),
+                _ => {}
+            }
+        }
+        (acts, timers)
     }
 
     /// The places of what the person did in `surface`, the oldest first.

@@ -41,7 +41,7 @@ impl InView for Drawer {
     ) -> Option<AnyElement> {
         let area = &self.0;
         let drawn = area.update(cx, |area, cx| {
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             {
                 area.parts += 1;
             }
@@ -145,7 +145,7 @@ impl Area {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         {
             self.built += rows.len();
         }

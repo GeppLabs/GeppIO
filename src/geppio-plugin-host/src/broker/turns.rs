@@ -35,9 +35,12 @@
 //! things hold: the thread's processor time can be read (on Windows; until another system's
 //! port reads it, every time breach there counts as a failure), the plugins' thread keeps its
 //! normal priority, and the runtime computes on the thread the host measures (the engine runs
-//! code on the calling thread). Repeated slowness is not capped, and needs no cap: a plugin has
-//! one instance at a time, each slow end costs it a whole budget of its time share and its next
-//! start is charged too, so slowness can cost the host no more than the share allows.
+//! code on the calling thread). Repeated slowness suspends no plugin, and needs no such cap: a
+//! plugin has one instance at a time, each slow end costs it a whole budget of its time share and
+//! its next start is charged too, so slowness can cost the host no more than the share allows; and
+//! one that only its surfaces and its timers want waits longer after each ([`SLOW_WAIT_MAX_MS`]).
+//!
+//! [`SLOW_WAIT_MAX_MS`]: super::SLOW_WAIT_MAX_MS
 
 use geppio_fs::Disk;
 

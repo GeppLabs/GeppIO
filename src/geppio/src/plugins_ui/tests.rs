@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::task::{Context as Task, Waker};
 
 use geppio_app_core::plugins::Installed;
+use geppio_plugin_api::Locale;
 use geppio_plugin_engine::EngineError;
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
@@ -93,7 +94,7 @@ fn opened(
         ..testkit::options()
     };
     let app = testkit::open_with(cx, options);
-    let plugins = app.read(|wb, _| wb.plugins.thread.clone());
+    let plugins = app.read(|wb, _| wb.plugins.held.thread.clone());
     (app, plugins)
 }
 
@@ -123,7 +124,7 @@ fn why_no_plugin_runs_is_noted(cx: &mut TestAppContext) {
     assert!(changed.hold(PATIENCE));
     changed.notify();
     drop(changed);
-    app.update(|wb, _, cx| wb.follow_plugins(cx));
+    app.update(|wb, window, cx| wb.follow_plugins(window, cx));
     app.settle();
     assert_eq!(notes(&root.0), [UNPACK]);
     assert!(!followed(&plugins), "nothing more comes");
@@ -135,7 +136,7 @@ fn a_start_that_is_refused_is_noted(cx: &mut TestAppContext) {
     let (mut app, plugins) = opened(cx, &root, true, Had::default());
     let (release, held) = channel();
     fails(&plugins, held);
-    app.update(|wb, _, cx| wb.start_plugins(&had(vec![ticker()]), cx));
+    app.update(|wb, window, cx| wb.start_plugins(&had(vec![ticker()]), window, cx));
     app.settle();
     let why = "No plugin runs: an earlier start of them is not over.\n";
     assert_eq!(notes(&root.0), [why]);
@@ -162,7 +163,7 @@ fn without_a_data_folder_no_plugin_starts(cx: &mut TestAppContext) {
         ..testkit::options()
     };
     let app = testkit::open_with(cx, options);
-    let plugins = app.read(|wb, _| wb.plugins.thread.clone());
+    let plugins = app.read(|wb, _| wb.plugins.held.thread.clone());
     assert!(!plugins.running() && !followed(&plugins));
     assert_eq!(plugins.take(), Report::default());
 }

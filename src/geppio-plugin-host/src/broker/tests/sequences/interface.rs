@@ -18,9 +18,10 @@
 //!   was just allowed to ask for, and brings a surface into view or moves the focus only for an act
 //!   it was told of, less than two seconds after the act, one surface for each act and none for an
 //!   older one;
-//! - what the interface has, once it looked, is the last tree the plugin rendered in each open
-//!   surface since it was last cleared, with the run that rendered it and the first act that run
-//!   hears, later than all an earlier run was told; its latest values; the last move of the focus
+//! - what the interface has, once it looked, is the last tree the plugin rendered in each surface
+//!   in view since it was last cleared, with the run that rendered it and the first act that run
+//!   hears, later than all an earlier run was told; its latest values, when something of it is in
+//!   view; none of either that came out of view; the last move of the focus
 //!   it asked for, as soon as that surface is there; and nothing of a plugin reaches another's;
 //! - the areas it shows, once it looked, are the open ones: it was told of each that the host closed,
 //!   with its kind, and of each plugin that went, though that one is there again;
@@ -69,7 +70,7 @@ const SHOW: usize = 3;
 
 /// What the runs have to reach, each of them so many times at least: about half of what they
 /// reached as this was written.
-const WORTH: [(&str, usize); 43] = [
+const WORTH: [(&str, usize); 44] = [
     ("a move of the focus", 84),
     ("a permission taken back", 154),
     ("a place refused before it heard of the uninstall", 15),
@@ -80,10 +81,11 @@ const WORTH: [(&str, usize); 43] = [
     ("a tree", 1435),
     ("a tree before its surface opened", 126),
     ("a tree of a later run", 416),
+    ("a tree that waits out of view", 504),
     ("an act in the place of another", 170),
-    ("an act of no use any more", 45),
+    ("an act of no use any more", 24),
     ("an act of no use as it was done", 232),
-    ("an act on a cleared tree", 8),
+    ("an act on a cleared tree", 6),
     ("an act on a plugin that went", 59),
     ("an act on an earlier edition", 550),
     ("an act that started a plugin", 419),
@@ -112,7 +114,7 @@ const WORTH: [(&str, usize); 43] = [
     ("told that acts were lost", 189),
     ("told where a surface is", 724),
     ("updated", 112),
-    ("values told again once they were allowed", 26),
+    ("values told again once they were allowed", 11),
 ];
 
 /// A surface of a plugin.
@@ -1118,20 +1120,36 @@ impl Run {
             counts && !in_view && self.awaited(&place).is_some()
         });
         self.moved = waits.collect();
-        for place in self.open.keys() {
+        let mut late = 0;
+        for (place, in_view) in &self.open {
             let shown = self.screens.get(place);
             let shown = shown.map(|screen| (Arc::clone(&screen.tree), screen.run));
             let drawn = self.drawn.get(place).map(|drawn| {
                 let tree = Arc::new(tree(view(&drawn.note, drawn.revision)));
                 (tree, Some(drawn.run))
             });
-            assert_eq!(shown, drawn, "{place:?}");
+            if *in_view {
+                assert_eq!(shown, drawn, "{place:?}");
+            } else {
+                late += usize::from(shown != drawn);
+            }
         }
         for of in self.plugins {
             let has = self.given.get(&of).filter(|given| !given.is_empty());
             let held = self.values.get(&of).filter(|own| !own.is_empty());
-            assert_eq!(has, held.filter(|_| !self.refused), "the values");
+            if self.refused || self.sees(of) {
+                assert_eq!(has, held.filter(|_| !self.refused), "the values");
+            }
         }
+        for _ in 0..late {
+            self.saw("a tree that waits out of view");
+        }
+    }
+
+    /// Whether something of `of` in view may show what it set.
+    fn sees(&self, of: InstallationId) -> bool {
+        let mut open = self.open.iter();
+        open.any(|((own, _), in_view)| *own == of && *in_view)
     }
 
     fn take_change(&mut self, change: InterfaceChange) {
@@ -1207,7 +1225,7 @@ impl Run {
                 values,
                 ..
             } => {
-                assert!(!self.refused, "nobody may show one");
+                assert!(self.sees(installation), "nothing in view may show one");
                 let given = self.given.entry(installation).or_default();
                 for (name, value) in values {
                     match value {
@@ -1261,7 +1279,7 @@ impl Run {
 
     /// The interface hears of the tree on `screen`, which `run` drew in `place`.
     fn take_tree(&mut self, place: Place, screen: Screen, (run, hears_from): (InstanceId, u64)) {
-        assert!(self.open.contains_key(&place));
+        assert_eq!(self.open.get(&place), Some(&true), "in view");
         let earlier = self.told_by(place.0).filter(|(told, _)| *told < run);
         let earlier = earlier.map(|(_, act)| act).max();
         let told = earlier.is_some_and(|act| act >= hears_from);

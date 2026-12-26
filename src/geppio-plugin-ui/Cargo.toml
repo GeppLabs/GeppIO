@@ -22,5 +22,10 @@ gpui.workspace = true
 geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
 
+[features]
+# How many times an area was drawn and how many rows of lists it built, for the tests of who
+# shows one. Never in the application.
+test-support = []
+
 [lints]
 workspace = true

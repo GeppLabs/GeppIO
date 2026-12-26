@@ -30,9 +30,10 @@ geppui = { workspace = true, features = ["test-support", "automation"] }
 gpui = { workspace = true, features = ["test-support"] }
 
 [features]
-# A language of its own for each thread and scripted answers to the questions, for the tests of
-# the crates that use this one: only in their dev-dependencies. The application's `automation`
-# feature leaves it off: a thread of that build gets the window's language, as in the application.
+# A language of its own for each thread, scripted answers to the questions, and the plugins' host
+# without its thread, turned by the test (`plugins::testing::ByHand`), for the tests of the crates
+# that use this one: only in their dev-dependencies. The application's `automation` feature leaves
+# it off: a thread of that build gets the window's language, as in the application.
 test-support = []
 
 [lints]

@@ -20,7 +20,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.119"
+version = "0.2.0-beta.120"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -53,6 +53,7 @@ geppio-format = { path = "src/geppio-format" }
 geppio-plugin-api = { path = "src/geppio-plugin-api" }
 geppio-plugin-host = { path = "src/geppio-plugin-host" }
 geppio-plugin-engine = { path = "src/geppio-plugin-engine" }
+geppio-plugin-ui = { path = "src/geppio-plugin-ui" }
 geppio-i18n = { path = "src/geppio-i18n" }
 geppio-platform = { path = "src/geppio-platform" }
 geppio-fs = { path = "src/geppio-fs" }

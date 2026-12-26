@@ -334,7 +334,7 @@ impl Run {
                     Waiting::Call { ticket, .. } => assert!(calls.insert(*ticket)),
                     Waiting::Init(_)
                     | Waiting::Cancel(_)
-                    | Waiting::Timer(_)
+                    | Waiting::Timer(..)
                     | Waiting::Happened(_) => {}
                 }
             }

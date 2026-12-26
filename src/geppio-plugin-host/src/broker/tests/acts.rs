@@ -445,7 +445,12 @@ fn an_act_without_room_is_lost_and_nothing_leaves_for_it() {
     assert_eq!(outbox.act(act("one", click("gone"))), 1, "in its room");
     assert_eq!(outbox.acts_bytes(), ACTS_BYTES);
     assert_eq!(outbox.bytes(), 0, "in a share of their own");
-    let acts: Vec<UiHappened> = outbox.into_acts().into_iter().map(|act| act.what).collect();
+    let acts: Vec<UiHappened> = outbox
+        .into_left()
+        .0
+        .into_iter()
+        .map(|act| act.what)
+        .collect();
     assert_eq!(acts.first(), Some(&submitted(&long(LONGEST))));
     let last = [typed(&long(most)), click("gone")];
     assert!(acts.ends_with(&last), "and after the text that stayed");

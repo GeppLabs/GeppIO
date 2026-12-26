@@ -33,6 +33,7 @@ use super::chain::Chain;
 use super::made_in::{HELD_BUSY, MadeIn};
 use super::waiting::{Outbox, Waiting};
 use crate::identity::{Installation, InstallationId};
+use crate::service::Wait;
 use crate::time::{Monotonic, SECOND};
 
 /// How long an instance has to start (to send `started`), in ms, counting only the time in
@@ -200,6 +201,8 @@ pub(crate) struct Instance {
     pub(crate) budgets: Budgets,
     /// Whether it may stay alive while idle (`background.persistent`), as at its start.
     pub(crate) persistent: bool,
+    /// When it was created.
+    pub(crate) since: Monotonic,
     /// When it is ended unless it sent `started` or a frame waits for it ([`START_MS`]).
     pub(crate) start_by: Monotonic,
     /// When it last took a frame that was not about its own timers: what idle counts from.
@@ -230,6 +233,7 @@ impl Instance {
             trees: 0,
             budgets,
             persistent,
+            since: now,
             start_by: now.after(START_MS),
             active: now,
         };
@@ -307,11 +311,11 @@ impl Instance {
         self.undelivered.insert(ticket, (place, call));
     }
 
-    /// Queues the event of its timer `name`, which fired, unless one waits already: a timer
-    /// has at most one event waiting, so a pause or a throttle brings no burst.
-    pub(crate) fn queue_timer(&mut self, name: Name) {
+    /// Queues the event of its timer `name`, set with `wait`, which fired, unless one waits
+    /// already: a timer has at most one event waiting, so a pause or a throttle brings no burst.
+    pub(crate) fn queue_timer(&mut self, name: Name, wait: Wait) {
         if self.outbox.timer(&name).is_none() {
-            self.outbox.push(Waiting::Timer(name));
+            self.outbox.push(Waiting::Timer(name, wait));
         }
     }
 

@@ -1,9 +1,10 @@
 //! The window's side of the plugins' thread: it starts with the plugins the application has, and
-//! while one was started, what the thread tells is taken here, at most once a frame.
+//! while one was started, what the thread tells is taken here, at most once a frame, for the
+//! plugins' areas ([`crate::areas`]); what is missing of them is noted in the diagnostics folder
+//! ([`crate::plugins_told`]).
 //!
-//! No screen shows a plugin yet, so what they draw or set stays with their host, and the window is
-//! woken only for what is to be acted on ([`crate::plugins_start`]); what is missing of them is
-//! noted in the diagnostics folder ([`crate::plugins_told`]).
+//! The window is woken for what is to be acted on, and for what a plugin does in view: no widget of
+//! a layout is a plugin's yet, so nothing of one is.
 
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -11,9 +12,9 @@ use std::time::{Duration, Instant};
 
 use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem};
 use geppio_fs::{Disk, Profile, Writer};
-use geppio_plugin_api::Locale;
-use gpui::Context;
+use gpui::{App, AppContext, Context, Entity, IntoElement, Window};
 
+use crate::areas::{self, Areas};
 use crate::crash::now_seconds;
 use crate::plugins_start::{self, Had};
 use crate::plugins_told::Told;
@@ -63,24 +64,48 @@ impl PluginsHeld {
     }
 }
 
+/// The plugins as the window has them.
+#[derive(Default)]
+pub struct PluginsHere {
+    pub(crate) held: PluginsHeld,
+    /// Their areas; none while no plugin was started.
+    pub(crate) areas: Option<Entity<Areas>>,
+    drawing: areas::Drawing,
+}
+
+impl PluginsHere {
+    /// What the window draws first of all for the areas, in each of its frames.
+    pub(crate) fn frame(
+        &self,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<impl IntoElement + use<>> {
+        self.areas.as_ref()?;
+        Some(areas::frame(&self.drawing, window, cx))
+    }
+}
+
 impl Workbench {
     /// Starts the plugins of `had`, and the task that takes what their thread tells. When none is
     /// to run there is neither.
-    pub(crate) fn start_plugins(&mut self, had: &Had, cx: &mut Context<Self>) {
+    pub(crate) fn start_plugins(&mut self, had: &Had, window: &Window, cx: &mut Context<Self>) {
         if !had.runs() {
             return;
         }
-        let locale = match crate::i18n::choice(cx).locale() {
-            geppio_i18n::Locale::En => Locale::En,
-            geppio_i18n::Locale::PtBr => Locale::PtBr,
-        };
+        let locale = areas::locale(crate::i18n::choice(cx).locale());
         // Their grants are read only by who can write them, and what they keep would be lost.
         let folder = self.profile.clone().zip(self.writer().cloned());
         let why = match folder {
             None => "nothing can be written in the data folder",
             Some(folder) => {
-                match plugins_start::start(&self.plugins.thread, had.clone(), folder, locale) {
-                    Ok(()) => return self.follow_plugins(cx),
+                let thread = &self.plugins.held.thread;
+                match plugins_start::start(thread, had.clone(), folder, locale) {
+                    Ok(()) => {
+                        // Nothing gives the application the files of a plugin yet, but its code.
+                        let read: areas::ReadFiles = Arc::new(|_| None);
+                        self.show_plugins(read, window, cx);
+                        return self.follow_plugins(window, cx);
+                    }
                     Err(StartProblem::Thread) => "the system made no thread for them",
                     Err(StartProblem::Running) => "an earlier start of them is not over",
                 }
@@ -93,16 +118,33 @@ impl Workbench {
         self.note_of_plugins(&report, cx);
     }
 
-    /// Takes what the plugins' thread tells until it is over, and notes what is missing.
-    pub(crate) fn follow_plugins(&self, cx: &mut Context<Self>) {
-        let changed = self.plugins.thread.changed();
+    /// Has areas for the plugins of the thread, whose files `read` reads.
+    pub(crate) fn show_plugins(
+        &mut self,
+        read: areas::ReadFiles,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let plugins = self.plugins.held.thread.clone();
+        let window = (window.window_handle(), self.plugins.drawing.clone());
+        self.plugins.areas = Some(cx.new(|cx| Areas::new(plugins, read, window, cx)));
+    }
+
+    /// Takes what the plugins' thread tells until it is over: what is missing is noted, and the
+    /// areas follow the rest.
+    pub(crate) fn follow_plugins(&self, window: &Window, cx: &mut Context<Self>) {
+        let changed = self.plugins.held.thread.changed();
         let executor = cx.background_executor().clone();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let take = || {
-                let goes_on = this.update(cx, |this, cx| {
-                    let report = this.plugins.thread.take();
+                let goes_on = this.update_in(cx, |this, window, cx| {
+                    let report = this.plugins.held.thread.take();
                     this.note_of_plugins(&report, cx);
-                    report.over.is_none()
+                    let goes_on = report.over.is_none();
+                    if let Some(areas) = &this.plugins.areas {
+                        areas.update(cx, |areas, cx| areas.follow(report, window, cx));
+                    }
+                    goes_on
                 });
                 goes_on.unwrap_or(false)
             };
@@ -112,14 +154,15 @@ impl Workbench {
     }
 
     /// Notes what `report` says is missing, once each, off this thread.
-    fn note_of_plugins(&self, report: &Report, cx: &gpui::App) {
-        if !self.plugins.told.add(report) {
+    fn note_of_plugins(&self, report: &Report, cx: &App) {
+        let told = &self.plugins.held.told;
+        if !told.add(report) {
             return;
         }
         let Some(profile) = self.profile.clone() else {
             return;
         };
-        let told = self.plugins.told.clone();
+        let told = told.clone();
         let write = async move {
             told.write(&profile.diagnostics(), now_seconds());
         };

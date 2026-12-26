@@ -104,6 +104,11 @@ impl Values {
         }
     }
 
+    /// Whether [`Values::changed`] has something to give.
+    pub(super) fn has_changed(&self) -> bool {
+        self.fresh
+    }
+
     /// Takes what changed since the last call, by source.
     pub(super) fn changed(&mut self) -> Vec<(Name, UiValues)> {
         let mut changed = Vec::new();

@@ -9,7 +9,10 @@
 //! **A gesture** is an act of the person, for [`UI_ACT_MS`](limits::UI_ACT_MS) from the act itself
 //! and not from its delivery: a plugin that was busy meanwhile must not take the focus from where
 //! the person is writing now. The delivery of the act carries it, and so do the answers to what the
-//! plugin asked while handling it ([`Slice`](super::instance::Slice)); nothing else does.
+//! plugin asked while handling it ([`Slice`](super::instance::Slice)) and a request made there that
+//! had to wait, which names that delivery (`made_in.rs`). Code that writes the prelude's frames
+//! itself can name it from a timer or a call as well. The limit holds all the same: the act's own
+//! time, while it is the last thing the person did, and among the plugin's own surfaces.
 
 use geppio_plugin_api::protocol::{UiHappened, UiSeen, UiValue};
 use geppio_plugin_api::view::NodeKey;

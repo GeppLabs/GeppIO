@@ -25,10 +25,9 @@
 //! - **Surfaces:** an instance with a surface in view is not idle. What a plugin drew and set stays
 //!   while it sleeps, and what the person did that an instance ended without taking waits for the
 //!   next; a new instance is told of both before anything else, and the tick starts one while a
-//!   surface is in view, a while after a failure or a slow end ([`RESTART_WAITS_MS`]). The third
-//!   failure, Stop,
-//!   Pause and Disable clear all of it, and after Stop only the person starts the plugin because of
-//!   its surfaces.
+//!   surface is in view, a while after a failure ([`RESTART_WAITS_MS`]) or a slow end
+//!   ([`SLOW_WAIT_MAX_MS`]). The third failure, Stop, Pause and Disable clear all of it, and after
+//!   Stop only the person starts the plugin because of its surfaces.
 //! - **The person's controls:** Stop ends the running instance and clears its timers; Pause
 //!   and Disable also keep the plugin from starting until it is resumed or enabled.
 
@@ -40,12 +39,12 @@ use geppio_plugin_api::scope::ScopeView;
 use geppio_plugin_api::{Budgets, Capability, Channel};
 
 use super::instance::{Instance, InstanceId};
-use super::registry::Run;
+use super::registry::{Plugin, Run};
 use super::{Broker, ENDS_KEPT, EndCause, InstanceEnd};
 use crate::authority::{Conditions, Need, Permit, Question, authorize, decide};
 use crate::error::HostError;
 use crate::identity::InstallationId;
-use crate::time::{MINUTE, Now, SECOND};
+use crate::time::{MINUTE, Monotonic, Now, SECOND};
 
 /// How many failures suspend a plugin, within [`FAILURE_SPAN`].
 pub const FAILURES: usize = 3;
@@ -53,10 +52,61 @@ pub const FAILURES: usize = 3;
 pub const FAILURE_SPAN: u64 = 10 * MINUTE;
 /// How long the tick waits, after the first failure that counts and after the second, before it
 /// starts a plugin again because a surface of it is in view: a trouble of some seconds (the disk,
-/// another plugin) is over by then, and does not suspend it. After an end that was the machine's
-/// ([`EndCause::Slow`]), no failure, it waits as after the second, for each start of a plugin makes a
-/// busy machine busier. An act of the person starts it at once.
+/// another plugin) is over by then, and does not suspend it. An act of the person starts it at once.
 pub const RESTART_WAITS_MS: [u64; FAILURES - 1] = [SECOND, 10 * SECOND];
+/// The longest the tick waits after an end that was the machine's ([`EndCause::Slow`]), which is no
+/// failure, before it starts the plugin again for a surface in view or for a timer: as after the
+/// second failure at first, and twice as long after each one that follows, for each start of a
+/// plugin makes a busy machine busier. A run that ended otherwise, or that lasted as long as this,
+/// makes the next wait the first one again, and so do an act of the person and their word that lets
+/// it run.
+pub const SLOW_WAIT_MAX_MS: u64 = 10 * MINUTE;
+
+/// How long the tick waits after the last of `ends` slow ends in a row.
+fn slow_wait(ends: u32) -> u64 {
+    let [_, first] = RESTART_WAITS_MS;
+    let times = 2_u64.saturating_pow(ends.saturating_sub(1));
+    first.saturating_mul(times).min(SLOW_WAIT_MAX_MS)
+}
+
+impl Plugin {
+    /// From when on it may start again because of its surfaces, as it ended lately: `None` when
+    /// nothing asks for a wait. After failures and slow ends it is the later of the two.
+    pub(super) fn rests_until(&self) -> Option<Monotonic> {
+        let wait = RESTART_WAITS_MS
+            .iter()
+            .take(self.failures.len())
+            .next_back();
+        let failed = self.failures.back().zip(wait);
+        let failed = failed.map(|(last, wait)| last.after(*wait));
+        failed.max(self.rests_slow_until())
+    }
+
+    /// From when on it may start again by itself, as a slow machine ended it lately: its timers wait
+    /// for this too. After a failure they do not, for the third one suspends it.
+    pub(super) fn rests_slow_until(&self) -> Option<Monotonic> {
+        self.slow.map(|last| last.after(slow_wait(self.slow_ends)))
+    }
+
+    /// The same for its timers: none waits while an instance of it runs.
+    pub(super) fn timers_rest_until(&self) -> Option<Monotonic> {
+        self.rests_slow_until().filter(|_| self.instance.is_none())
+    }
+
+    /// An instance of it that lived for `lasted` ms ended at `now`, because the machine was `slow`
+    /// or not.
+    fn ended(&mut self, slow: bool, lasted: u64, now: Monotonic) {
+        let earlier = if slow && lasted < SLOW_WAIT_MAX_MS {
+            self.slow_ends
+        } else {
+            0
+        };
+        self.slow_ends = earlier.saturating_add(u32::from(slow));
+        if slow {
+            self.slow = Some(now);
+        }
+    }
+}
 
 impl<D: Disk> Broker<D> {
     /// Starts an instance of `installation` when it may run, or answers its running one;
@@ -235,7 +285,8 @@ impl<D: Disk> Broker<D> {
 
     /// Ends `instance` for `cause`: its callers are answered `unavailable`, its own calls are
     /// withdrawn from their providers, and what the person did that it did not take waits for the
-    /// next one; a cause that is a failure counts as one.
+    /// next one; a cause that is a failure counts as one. A timer whose event it did not take is due
+    /// again when neither the plugin nor the person ended it.
     pub(super) fn end(&mut self, id: InstanceId, cause: EndCause, now: Now) {
         let Some(instance) = self.instances.remove(&id) else {
             return;
@@ -245,9 +296,8 @@ impl<D: Disk> Broker<D> {
             if plugin.instance == Some(id) {
                 plugin.instance = None;
             }
-            if cause == EndCause::Slow {
-                plugin.slow = Some(now.monotonic);
-            }
+            let lasted = now.monotonic.since(instance.since);
+            plugin.ended(cause == EndCause::Slow, lasted, now.monotonic);
         }
         for outbound in instance.requests.values() {
             self.withdraw(outbound.provider, outbound.ticket);
@@ -263,6 +313,7 @@ impl<D: Disk> Broker<D> {
             self.answer(inbound.caller, inbound.request, inbound.ticket, unavailable);
         }
         let failure = cause.failure();
+        let by_nobody = matches!(cause, EndCause::Slow | EndCause::Narrowed);
         let ends = self.ends.entry(installation).or_default();
         if ends.len() >= ENDS_KEPT {
             ends.pop_front();
@@ -273,8 +324,12 @@ impl<D: Disk> Broker<D> {
             cause,
             handling: instance.slice.as_ref().and_then(|slice| slice.origin),
         });
-        self.surfaces
-            .ended(installation, instance.outbox.into_acts());
+        let (acts, timers) = instance.outbox.into_left();
+        self.surfaces.ended(installation, acts);
+        for (name, wait) in timers.into_iter().filter(|_| by_nobody) {
+            let owner = &instance.installation;
+            self.timers.again(owner, name, wait, now.monotonic);
+        }
         if failure {
             self.failed(installation, now);
         }
@@ -337,7 +392,7 @@ impl<D: Disk> Broker<D> {
             .ok_or(HostError::Unknown)?;
         plugin.run = Run::Enabled;
         plugin.failures.clear();
-        plugin.slow = None;
+        (plugin.slow, plugin.slow_ends) = (None, 0);
         self.surfaces.resume(installation);
         Ok(())
     }

@@ -18,7 +18,9 @@ use geppio_plugin_api::limits::TEXT_DATA_UNITS;
 use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_api::view::{Data, NodeKey, Target, drawable_in_place};
 use geppui::{ListState, TabStripState, TabWay, TextField, TextFieldEvent};
-use gpui::{App, AppContext, Entity, FocusHandle, Pixels, Subscription, Window};
+use gpui::{
+    App, AppContext, Entity, EntityInputHandler, FocusHandle, Pixels, Subscription, Window,
+};
 
 use crate::act::{Did, Seen, Teller};
 use crate::prepared::{Piece, Prepared, Same, TREE_SIZE, What};
@@ -124,6 +126,23 @@ impl Kept {
         fields
             .find(|(_, field)| field.entity.read(cx).is_focused(window))
             .map(|(same, _)| same)
+    }
+
+    /// Whether an input method is at work on a word in the field that the person is in.
+    pub(crate) fn composes(&self, window: &mut Window, cx: &mut App) -> bool {
+        let field = self.writing_in(window, cx);
+        field.is_some_and(|field| {
+            field.update(cx, |field, cx| {
+                field.marked_text_range(window, cx).is_some()
+            })
+        })
+    }
+
+    /// The field that the person is in, itself.
+    pub(crate) fn writing_in(&self, window: &Window, cx: &App) -> Option<Entity<TextField>> {
+        let mut fields = self.fields.values().map(|field| &field.entity);
+        let own = fields.find(|field| field.read(cx).is_focused(window));
+        own.cloned()
     }
 
     /// The field of `target`.

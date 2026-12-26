@@ -95,7 +95,7 @@ declare global {
         warn(message: string): void; error(message: string): void;
       };
       readonly timer: {
-        /** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name, but one that the module sets with the same numbers while it starts goes on as it was. An event that the timer fired and that waits still comes. Timers last while GeppIO runs, and end before that with an update, with Stop, Pause and Disable, and when failures suspend the plugin (enforced by the host). Set them while the module starts, at its top level or in what that awaits: set later, a timer begins its wait anew at each start. For a long interval, take a shorter one and keep in storage when the job last ran. */
+        /** afterMs and everyMs: 1,000 to 86,400,000. Replaces a timer of the same name, but one that the module sets with the same numbers while it starts goes on as it was. An event that the timer fired and that waits still comes. Timers last while GeppIO runs, and end before that with an update, with Stop, Pause and Disable, and when failures suspend the plugin; after an end by a slow computer they wait 10 seconds, twice as long each time, up to 10 minutes, and then each that is due fires once (enforced by the host). Set them while the module starts, at its top level or in what that awaits: set later, a timer begins its wait anew at each start. For a long interval, take a shorter one and keep in storage when the job last ran. */
         set(name: string, when: { afterMs: number; everyMs?: number }): Promise<void>;
         /** An event that the timer fired and that waits does not come, except to a module that still starts (enforced by the host). */
         clear(name: string): Promise<void>;

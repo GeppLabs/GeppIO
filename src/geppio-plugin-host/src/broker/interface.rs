@@ -48,7 +48,6 @@ use super::chain::Chain;
 use super::dispatch::need_of;
 use super::held::{Drawing, InterfaceChange};
 use super::instance::{Handling, InstanceId};
-use super::lifecycle::RESTART_WAITS_MS;
 use super::registry::{Edition, Run};
 use super::surfaces::{Placement, invalid};
 use super::waiting::Outbox;
@@ -193,6 +192,9 @@ impl<D: Disk> Broker<D> {
         if !self.surfaces.acted(installation, &happened) {
             return;
         }
+        if let Some(plugin) = self.registry.get_mut(installation) {
+            plugin.slow_ends = 0;
+        }
         self.activate(installation, StartReason::Demand, now);
         let lost = self.outbox(installation, |outbox| outbox.act(happened));
         self.surfaces
@@ -200,12 +202,19 @@ impl<D: Disk> Broker<D> {
     }
 
     /// Takes everything the plugins and the host changed since the last call, in the order to
-    /// follow it.
+    /// follow it, but for what a plugin drew and set out of view.
     pub fn interface_changes(&mut self, now: Now) -> Vec<InterfaceChange> {
-        let allowed = self.policy.allows(Capability::Surface);
         let registry = &self.registry;
         let edition = |of| registry.get(of).map(|plugin| plugin.edition);
-        self.surfaces.changes(now.monotonic, allowed, edition)
+        self.surfaces.changes(now.monotonic, edition)
+    }
+
+    /// Whether [`Broker::interface_changes`] has anything that the interface wants now: that content
+    /// is over, that a surface closed, one to bring into view, or something for a surface in view.
+    /// What a plugin draws and sets out of view waits here, where only the latest of it is kept,
+    /// until a surface is in view.
+    pub fn tells_interface(&self) -> bool {
+        self.surfaces.tells()
     }
 
     /// Which edition of its plugin `installation` is now, as [`InterfaceChange::Cleared`] tells it.
@@ -287,8 +296,15 @@ impl<D: Disk> Broker<D> {
 
     /// Closes every surface, status items included, that its plugin may no longer have or that its
     /// manifest no longer has, and while the policy refuses surfaces hides what the plugins set (see
-    /// the module documentation).
+    /// the module documentation). It also looks which plugins may have widgets
+    /// ([`Standing::widgets`](super::Standing::widgets)).
     pub(super) fn recheck_surfaces(&mut self, now: Now) {
+        for installation in self.registry.ids() {
+            let widgets = self.allows(installation, Capability::Widget, now);
+            if let Some(plugin) = self.registry.get_mut(installation) {
+                plugin.widgets = widgets;
+            }
+        }
         self.recheck_items(now);
         for installation in self.surfaces.ids() {
             for (surface, kind) in self.surfaces.places(installation) {
@@ -336,23 +352,14 @@ impl<D: Disk> Broker<D> {
     }
 
     /// From when on the tick starts `installation` because of its surfaces: `None` while it runs,
-    /// may not run, or nothing there wants it. It is due at once but after a failure or a slow end
-    /// ([`RESTART_WAITS_MS`]), the later of the two.
+    /// may not run, or nothing there wants it. It is due at once but after a failure or a slow end.
     pub(super) fn wakes_at(&self, installation: InstallationId) -> Option<Monotonic> {
         let plugin = self.registry.get(installation)?;
         let starts = plugin.run == Run::Enabled && plugin.instance.is_none();
         if !starts || !self.surfaces.wants(installation) {
             return None;
         }
-        let wait = RESTART_WAITS_MS
-            .iter()
-            .take(plugin.failures.len())
-            .next_back();
-        let failed = plugin.failures.back().zip(wait);
-        let failed = failed.map(|(last, wait)| last.after(*wait));
-        let [_, longest] = RESTART_WAITS_MS;
-        let slow = plugin.slow.map(|last| last.after(longest));
-        Some(failed.max(slow).unwrap_or(Monotonic::ORIGIN))
+        Some(plugin.rests_until().unwrap_or(Monotonic::ORIGIN))
     }
 
     /// `instance` takes `happened`, authorized as it is taken: `None` when it has no use any more

@@ -48,20 +48,22 @@ impl Value {
 }
 
 impl Values {
-    /// These, after `changes` to the fields of `source`.
+    /// These, after `changes` to the fields of each source.
     #[must_use]
-    pub fn with(&self, source: &Name, changes: &UiValues) -> Values {
+    pub fn with(&self, changes: &BTreeMap<Name, UiValues>) -> Values {
         let mut next = self.clone();
-        let fields = next.sources.entry(source.clone()).or_default();
-        let held = Arc::make_mut(fields);
-        for (field, value) in changes {
-            match value {
-                Some(value) => drop(held.insert(field.clone(), Value::of(value))),
-                None => drop(held.remove(field)),
+        for (source, changes) in changes {
+            let fields = next.sources.entry(source.clone()).or_default();
+            let held = Arc::make_mut(fields);
+            for (field, value) in changes {
+                match value {
+                    Some(value) => drop(held.insert(field.clone(), Value::of(value))),
+                    None => drop(held.remove(field)),
+                }
             }
-        }
-        if held.is_empty() {
-            next.sources.remove(source);
+            if held.is_empty() {
+                next.sources.remove(source);
+            }
         }
         next
     }

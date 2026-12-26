@@ -6,7 +6,7 @@ mod measure;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use geppio_app_core::plugins::{Answer, Message, Over, Report};
 use geppio_plugin_api::{Capability, PluginId, PluginRef, Publisher, manifest};
@@ -207,29 +207,33 @@ fn until(plugins: &Plugins, enough: impl Fn(&Report) -> bool) -> Report {
     }
 }
 
-/// The log of `plugin`, once `enough` is in it. Their start is one that is shown.
+/// The log of `plugin`, once `enough` is in it. A line of a log wakes nobody by itself, so it is
+/// asked for again until then.
 fn log(plugins: &Plugins, plugin: &Installed, enough: impl Fn(&str) -> bool) -> Vec<String> {
     let id = plugin.installation.id();
     let signal = plugins.changed();
-    let (mut asked, mut moved) = (None, true);
+    let late = Instant::now() + PATIENCE;
+    let mut asked = None;
     loop {
-        if asked.is_none() && std::mem::take(&mut moved) {
-            asked = Some(plugins.send(Message::Show(id)).expect("the thread runs"));
-        }
+        let own =
+            *asked.get_or_insert_with(|| plugins.send(Message::Show(id)).expect("the thread runs"));
         assert!(signal.hold(PATIENCE), "the plugins' thread tells nothing");
         let report = plugins.take();
         assert_eq!(report.over, None, "{:?}", report.refused);
-        moved |= report.changed.contains(&id);
         for (no, answer) in report.answers {
             let Answer::Shown(shown) = answer else {
                 panic!("{answer:?}");
             };
-            assert_eq!(asked.take(), Some(no));
+            assert_eq!(no, own);
             let lines = shown.log.iter().map(|line| line.raw().to_owned());
             let lines: Vec<String> = lines.collect();
             if lines.iter().any(|line| enough(line)) {
                 return lines;
             }
+            assert!(Instant::now() < late, "{lines:?}");
+            // Not at once: the thread has its own work.
+            signal.hold(Duration::from_millis(5));
+            asked = None;
         }
     }
 }

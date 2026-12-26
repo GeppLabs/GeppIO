@@ -76,13 +76,13 @@ pub(super) struct Area {
     purse: Purse,
     tell: Tell,
     drawer: Rc<dyn InView>,
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) draws: usize,
     /// The rows of lists that it was asked for.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) built: usize,
     /// The parts of what is laid flat, the same way.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(super) parts: usize,
     #[cfg(test)]
     pub(super) looks: usize,
@@ -139,11 +139,11 @@ impl Area {
             purse: Purse::default(),
             tell,
             drawer: Rc::new(Drawer(cx.weak_entity())),
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             draws: 0,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             built: 0,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "test-support"))]
             parts: 0,
             #[cfg(test)]
             looks: 0,
@@ -162,8 +162,19 @@ impl Area {
         self.fresh = true;
         self.contents += 1;
         self.way.clear();
-        cx.notify();
+        // Nothing in the place of nothing looks as it did.
+        if prepared.is_some() || self.shown.is_some() {
+            cx.notify();
+        }
         std::mem::replace(&mut self.shown, prepared)
+    }
+
+    /// Its plugin has another name in the language that the person reads now.
+    pub(super) fn rename(&mut self, plugin: SharedString, cx: &mut Context<Self>) {
+        if self.plugin != plugin {
+            self.plugin = plugin;
+            cx.notify();
+        }
     }
 
     /// Goes by `values` from now on; gives back those it went by.
@@ -317,7 +328,7 @@ impl Area {
 
 impl Render for Area {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         {
             self.draws += 1;
         }

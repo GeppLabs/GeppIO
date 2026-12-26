@@ -1,5 +1,6 @@
 //! Trees, tables and values for tests, written as a plugin would write them.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geppio_plugin_api::bind::{Binding, FieldName};
@@ -211,7 +212,7 @@ pub(crate) fn set(values: &Values, fields: &[(&str, Option<UiValue>)]) -> Values
             (field, value.clone())
         })
         .collect();
-    values.with(&source, &changes)
+    values.with(&BTreeMap::from([(source, changes)]))
 }
 
 /// The number of the last act of the person, in the tests.

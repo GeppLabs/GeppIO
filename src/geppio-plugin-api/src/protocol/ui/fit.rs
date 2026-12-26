@@ -19,6 +19,14 @@ pub struct UiSeen {
     revision: Option<u64>,
 }
 
+impl UiSeen {
+    /// What a person saw of a node of `kind` whose content the plugin gave at `revision`: for who
+    /// draws a tree and has no node of it any more when the person acts.
+    pub fn new(kind: Kind, revision: Option<u64>) -> UiSeen {
+        UiSeen { kind, revision }
+    }
+}
+
 impl UiHappened {
     /// What it is about in `drawn`, the tree the person acted on. `None` when it is about no
     /// node, or when no node there gives it: one of another kind, or one without the option, the

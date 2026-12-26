@@ -12,8 +12,10 @@
 //! - **Out:** what happened is one [`Report`], taken with [`Plugins::take`] when
 //!   [`Plugins::changed`] says so, at most twice per cycle: once for the answers, once for the
 //!   rest. What the plugins draw and set waits with the host, the latest of each, until the last
-//!   of it was taken: an interface that is late is handed the present, not a queue. Where nothing
-//!   shows a plugin ([`Start::shown`]) it stays there, and nobody is woken because one moved.
+//!   of it was taken: an interface that is late is handed the present, not a queue. So does what
+//!   they draw and set out of view, until something of it is in view: nobody is woken for that, nor
+//!   for a message that was only read, nor because a plugin moved. Where nothing shows a plugin
+//!   ([`Start::shown`]) all of it stays there.
 //! - **At rest:** the thread sleeps until the first moment the host has something to do, and
 //!   without a timer when there is none: a plugin that does nothing costs nothing.
 //! - **The end:** [`Plugins::leave`] ends it within a bound and then flushes the writer. What the
@@ -38,6 +40,8 @@
 mod cycle;
 mod message;
 mod report;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testing;
 mod thread;
 mod waiting;
 
@@ -130,9 +134,10 @@ pub struct Start<D: Disk> {
     pub trust: Trust,
     /// The interface's language.
     pub locale: Locale,
-    /// Whether the interface shows plugins. Where it does not, what they draw and set stays with
-    /// the host, and only what is to be acted on wakes who waits for a [`Report`]: an answer, a
-    /// start, a refusal, a problem and the end.
+    /// Whether the interface shows plugins. Where it does, what one draws and sets in view wakes who
+    /// waits for a [`Report`], and so does how it stands. Where it does not, all of that stays with
+    /// the host, and only what is to be acted on wakes: an answer, a start, a refusal, a problem and
+    /// the end.
     pub shown: bool,
 }
 
@@ -161,7 +166,9 @@ pub enum StartProblem {
 pub enum SendProblem {
     /// No host runs, or its end was asked.
     NotRunning,
-    /// [`INBOX`] messages are out ([`RESERVED`] more for one that takes something away).
+    /// [`INBOX`] messages are out ([`RESERVED`] more for one that takes something away). Whoever
+    /// waits for [`Plugins::changed`] is woken once there is room, whether or not there is
+    /// something to take.
     Full,
     /// A [`Message::Show`] of the same plugin is out: its answer says as much as this one's.
     Asked,
@@ -258,7 +265,23 @@ impl Plugins {
         work: impl FnOnce(&Seat, Wake) -> Over + Send + 'static,
     ) -> Result<(), StartProblem> {
         let mut run = self.inner.run();
-        if run.as_ref().is_some_and(|running| !running.fate.over()) {
+        let (seat, wake, running) = self.seat(run.as_ref(), shown)?;
+        builder
+            .name(THREAD_NAME.to_owned())
+            .spawn(move || thread::live(&seat, |seat| work(seat, wake)))
+            .map_err(|_| StartProblem::Thread)?;
+        *run = Some(running);
+        Ok(())
+    }
+
+    /// What a host works with, what wakes it, and how the handle holds it: refused while the one of
+    /// before, `run`, is not over.
+    fn seat(
+        &self,
+        run: Option<&Running>,
+        shown: bool,
+    ) -> Result<(Seat, Wake, Running), StartProblem> {
+        if run.is_some_and(|running| !running.fate.over()) {
             return Err(StartProblem::Running);
         }
         let (inbox, letters) = sync_channel(INBOX + RESERVED + WAKES);
@@ -275,12 +298,7 @@ impl Plugins {
             let _ = bell.try_send(Letter::Wake);
         });
         self.inner.out.restart(shown);
-        builder
-            .name(THREAD_NAME.to_owned())
-            .spawn(move || thread::live(&seat, |seat| work(seat, wake)))
-            .map_err(|_| StartProblem::Thread)?;
-        *run = Some(Running { inbox, fate });
-        Ok(())
+        Ok((seat, wake, Running { inbox, fate }))
     }
 
     /// Whether a host runs and takes messages.
@@ -288,7 +306,8 @@ impl Plugins {
         self.inner.run().as_ref().is_some_and(Running::open)
     }
 
-    /// Sends `message` and returns; its answer comes in a [`Report`] under this number.
+    /// Sends `message` and returns; its answer, but for [`Message::Happened`], comes in a [`Report`]
+    /// under this number.
     pub fn send(&self, message: Message) -> Result<RequestNo, SendProblem> {
         let run = self.inner.run();
         let Some(running) = run.as_ref().filter(|running| running.open()) else {

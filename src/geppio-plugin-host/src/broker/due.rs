@@ -94,13 +94,17 @@ impl<D: Disk> Broker<D> {
         Due::at(self.surfaces.next_due(), now).min(Due::at(wakes.min(), now))
     }
 
-    /// The first timer of an enabled plugin.
+    /// The first timer of an enabled plugin, once the plugin may start for it.
     fn timers_due(&self, now: Now) -> Due {
         let timers = self
             .registry
             .all()
             .filter(|plugin| plugin.run == Run::Enabled)
-            .filter_map(|plugin| self.timers.first(&plugin.installation));
+            .filter_map(|plugin| {
+                let first = self.timers.first(&plugin.installation)?;
+                let rests = plugin.timers_rest_until();
+                Some(rests.map_or(first, |until| first.max(until)))
+            });
         Due::at(timers.min(), now)
     }
 

@@ -130,13 +130,18 @@ impl Surfaces {
         self.of.values().filter_map(Own::expires_at).min()
     }
 
-    /// Takes everything the plugins and the host changed since the last call: `edition` tells which
-    /// one of its plugin an installation is now, and the values wait while surfaces are not
-    /// `allowed`.
+    /// Whether [`Surfaces::changes`] has anything that the interface wants now
+    /// ([`Broker::tells_interface`](super::Broker::tells_interface)).
+    pub(crate) fn tells(&self) -> bool {
+        let over = !self.gone.is_empty() || !self.cleared.is_empty();
+        over || self.of.values().any(Own::tells)
+    }
+
+    /// Takes everything the plugins and the host changed since the last call, but for what is out
+    /// of view: `edition` tells which one of its plugin an installation is now.
     pub(crate) fn changes(
         &mut self,
         now: Monotonic,
-        allowed: bool,
         edition: impl Fn(InstallationId) -> Option<Edition>,
     ) -> Vec<InterfaceChange> {
         // First what went, then what is there now, which may be the same plugin.
@@ -151,7 +156,7 @@ impl Surfaces {
         });
         let mut changes: Vec<InterfaceChange> = told.collect();
         for (installation, own) in &mut self.of {
-            own.changes(*installation, (now, allowed), &mut changes);
+            own.changes(*installation, now, &mut changes);
         }
         changes
     }

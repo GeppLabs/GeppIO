@@ -23,6 +23,24 @@ fn written(host: &ViewTest<Host>, name: &str) -> Option<String> {
     host.read(|host, cx| host.area(cx).kept.written(&node(name), cx))
 }
 
+/// While an input method works on a word the area says so, and only of the field that the person is
+/// in.
+#[gpui::test]
+fn a_word_that_is_being_composed_is_known(cx: &mut TestAppContext) {
+    let mut host = open(cx, &column("", &[&field("f", ""), &field("g", "")]));
+    let composes = |host: &mut ViewTest<Host>| {
+        host.update(|host, window, cx| host.surface.composes(window, cx))
+    };
+    assert!(!composes(&mut host));
+    host.click("area-f");
+    host.press("a");
+    assert!(!composes(&mut host));
+    host.update(|host, window, cx| host.surface.compose("k", window, cx));
+    assert!(composes(&mut host));
+    host.click("area-g");
+    assert!(!composes(&mut host));
+}
+
 /// Each change is told, and stays when the plugin answers an older one: that tree has the
 /// `revision` that was applied last.
 #[gpui::test]

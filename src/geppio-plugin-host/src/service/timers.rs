@@ -3,7 +3,8 @@
 //! that a plugin which starts and sets one with the numbers it has leaves it as it is.
 //! The broker fires them at its tick, by the monotonic clock (a change of the time of day moves
 //! none): a timer is authorized when it fires, and fires again no sooner than the minimum
-//! interval (`DEFAULTS.timer_min_ms()`).
+//! interval (`DEFAULTS.timer_min_ms()`). One whose event nobody took, since a slow machine ended the
+//! instance, is due again ([`Timers::again`]).
 
 use std::collections::BTreeMap;
 
@@ -86,14 +87,14 @@ impl Timers {
         self.tables.remove(installation);
     }
 
-    /// The names of `installation`'s timers due at `now`.
-    pub(crate) fn due(&self, installation: &Installation, now: Monotonic) -> Vec<Name> {
+    /// `installation`'s timers due at `now`: the name of each, and what it was set with.
+    pub(crate) fn due(&self, installation: &Installation, now: Monotonic) -> Vec<(Name, Wait)> {
         self.tables
             .get(installation)
             .into_iter()
             .flatten()
             .filter(|(_, timer)| timer.due <= now)
-            .map(|(name, _)| name.clone())
+            .map(|(name, timer)| (name.clone(), timer.wait))
             .collect()
     }
 
@@ -120,6 +121,22 @@ impl Timers {
             None => {
                 table.remove(name);
             }
+        }
+    }
+
+    /// The event that the timer `name`, set with `wait`, fired left the instance untaken, and the
+    /// timer is due again from `now` on: also one that fired its only time, while its plugin has no
+    /// more timers than it may.
+    pub(crate) fn again(
+        &mut self,
+        installation: &Installation,
+        name: Name,
+        wait: Wait,
+        now: Monotonic,
+    ) {
+        if self.fits(installation, &name).is_ok() {
+            let table = self.tables.entry(installation.clone()).or_default();
+            table.entry(name).or_insert(Timer { due: now, wait }).due = now;
         }
     }
 

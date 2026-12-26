@@ -2,7 +2,7 @@
 //! taken, always the latest; what the person did is as old as it is, whatever it waited; and what
 //! was shown ends with the host.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use geppio_plugin_api::protocol::{Event, UiEvent, UiHappened};
 use geppio_plugin_api::view::{NodeKey, Target};
@@ -16,10 +16,10 @@ use super::super::cycle::Cycle;
 use super::cycle::{Alone, opened};
 use super::*;
 
-const AGENTS: &str = "acme.agents";
+pub(super) const AGENTS: &str = "acme.agents";
 
 /// A plugin with a panel, its installation id made of the byte 3.
-fn agents() -> Installed {
+pub(super) fn agents() -> Installed {
     let text = format!(
         r#"{{"kind": "geppio-plugin", "version": 1, "api": "1.1", "id": "{AGENTS}",
             "name": {{"en": "Sample"}}, "pluginVersion": "1.0.0", "entry": "main.js",
@@ -47,12 +47,12 @@ pub(super) fn texts() -> Arc<Texts> {
     Arc::new(Texts::parse(en.as_bytes(), None).unwrap())
 }
 
-fn panel() -> SurfaceName {
+pub(super) fn panel() -> SurfaceName {
     SurfaceName::parse("agents").unwrap()
 }
 
 /// `note`, and the button `send`.
-fn board(note: &str) -> Tree {
+pub(super) fn board(note: &str) -> Tree {
     let file = format!(
         r#"{{"kind": "geppio-plugin-view", "version": 1, "view": {{"kind": "column", "children": [
             {{"kind": "text", "text": {{"data": "{note}"}}}},
@@ -85,7 +85,7 @@ fn counting() -> Script {
 }
 
 /// The person clicked the button of the view file `ago_ms` ago, their act `number`.
-fn click(edition: Edition, number: u64, ago_ms: u64) -> Message {
+pub(super) fn click(edition: Edition, number: u64, ago_ms: u64) -> Message {
     let what = UiHappened::Activate {
         target: Some(Target::node(NodeKey::parse("send").unwrap())),
     };
@@ -114,7 +114,7 @@ pub(super) fn edition(report: &Report) -> Edition {
 }
 
 /// The trees `report` hands over.
-fn trees(report: &Report) -> Vec<Tree> {
+pub(super) fn trees(report: &Report) -> Vec<Tree> {
     let changes = report.interface.iter();
     let trees = changes.filter_map(|change| match change {
         InterfaceChange::Tree { tree, .. } => Some(Tree::clone(tree)),
@@ -123,14 +123,18 @@ fn trees(report: &Report) -> Vec<Tree> {
     trees.collect()
 }
 
-/// The person lets the plugin have its panel.
-fn allowed(cycle: &mut Cycle<MemoryRuntime, MemoryDisk>) -> Saved {
-    let give = Give::Capability {
+/// What the person gives a plugin that may have its panel.
+pub(super) fn grant() -> Give {
+    Give::Capability {
         capability: Capability::Panel,
         scope: None,
         lifetime: Lifetime::UntilRevoked,
-    };
-    cycle.host().control().give(id(3), give).unwrap()
+    }
+}
+
+/// The person lets the plugin have its panel.
+fn allowed(cycle: &mut Cycle<MemoryRuntime, MemoryDisk>) -> Saved {
+    cycle.host().control().give(id(3), grant()).unwrap()
 }
 
 /// The plugin with its panel in view, doing as `script` says, and its edition; all it told so far
@@ -163,7 +167,7 @@ fn what_changed_is_handed_over_once_the_last_was_taken() {
         alone.turn();
     }
     let (report, again) = alone.taken();
-    assert_eq!(report.answers.len(), 3, "each was read");
+    assert!(report.answers.is_empty(), "nobody asked anything");
     assert_eq!(trees(&report), [board("1")], "one, however many it drew");
     assert!(again, "there is more");
     alone.turn();
@@ -198,16 +202,17 @@ fn a_late_taker_is_handed_the_rest() {
     assert_eq!(given, Answer::Done);
     assert_eq!(asked(&plugins, place), Answer::Done);
 
-    let signal = plugins.changed();
-    let left = |clicks: usize| {
-        while plugins.inner.out.peek(|report, _| report.answers.len()) < clicks {
-            marked(&signal);
+    // What the thread leaves behind wakes nobody: the test looks after each of its cycles.
+    let rests = plugins.rests();
+    let left = |look: fn(&Report, bool) -> bool| {
+        while !plugins.inner.out.peek(look) {
+            next_rest(&rests);
         }
     };
     plugins.send(click(edition, 1, 0)).unwrap();
-    left(1);
+    left(|report, _| !report.interface.is_empty());
     plugins.send(click(edition, 2, 0)).unwrap();
-    left(2);
+    left(|_, behind| behind);
     assert_eq!(trees(&plugins.take()), [board("1")]);
     let rest = until(&plugins, |report| !report.interface.is_empty());
     assert_eq!(trees(&rest), [board("2")]);
@@ -260,8 +265,6 @@ fn what_the_person_did_is_as_old_as_its_message_makes_it() {
         alone.send_at(sent, click(edition, 1, ago));
         alone.turn();
         let report = alone.take();
-        assert_eq!(report.answers.len(), 1);
-        assert_eq!(report.waited >= waited, !asks);
         let show = InterfaceChange::Show {
             installation: id(3),
             surface: panel(),
@@ -284,7 +287,7 @@ fn an_act_from_before_starts_nothing_after() {
     alone.send(Message::Stop(id(3)));
     alone.turn();
     let order: Vec<_> = alone.take().answers.iter().map(|(no, _)| no.0).collect();
-    assert_eq!(order, [4, 5, 3], "both before the other's");
+    assert_eq!(order, [5, 3], "before the other's");
     assert_eq!(alone.cycle.host().broker().instance_of(id(3)), None);
     // One made since starts it: what stopped it was the person, and so is this.
     alone.send(click(edition, 2, 0));
@@ -328,16 +331,20 @@ fn what_asks_for_attention_is_not_followed_late() {
 }
 
 /// Where nothing shows a plugin, what one drew stays with the host and nobody is woken because one
-/// moved: that is there when something else is told.
+/// moved or stands otherwise: that is there when something else is told.
 #[test]
 fn where_nothing_shows_a_plugin_only_what_is_to_be_acted_on_wakes() {
     let out = Out::default();
     out.restart(false);
     let signal = out.changed();
+    let stands = || Report {
+        standing: BTreeMap::from([(id(1), None)]),
+        ..Report::default()
+    };
     let moved = || Report {
         changed: BTreeSet::from([id(1)]),
         waited: Duration::from_millis(1),
-        ..Report::default()
+        ..stands()
     };
     out.put(moved());
     assert!(!signal.hold(Duration::ZERO), "woken because one moved");
@@ -379,9 +386,14 @@ fn where_nothing_shows_a_plugin_only_what_is_to_be_acted_on_wakes() {
     }
     out.end(Over::Ended, || {});
     assert!(signal.hold(Duration::ZERO), "the end");
-    // The next start may be shown.
+    // The next start may be shown: then how one stands wakes, and still not that one moved.
     out.restart(true);
-    out.put(moved());
+    out.put(Report {
+        changed: BTreeSet::from([id(1)]),
+        ..Report::default()
+    });
+    assert!(!signal.hold(Duration::ZERO), "woken because one moved");
+    out.put(stands());
     assert!(signal.hold(Duration::ZERO) && out.takes_interface());
 }
 

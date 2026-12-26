@@ -90,6 +90,7 @@ pub(super) fn switch(
     let stop = focus
         .clone()
         .map(|focus| ControlFocus::from(focus).tab_stop(!pen.aside));
+    let taken = focus.clone();
     let teller = pen.teller(own, same);
     let turn = move |cx: &mut App| teller.say(Did::Turned, cx);
     let press = turn.clone();
@@ -130,6 +131,15 @@ pub(super) fn switch(
         .items_center()
         .gap(m.px(8.0))
         .when(disabled, |el| el.opacity(DIMMED))
+        // The box of a checkbox keeps its press for itself before the focus follows it. It comes
+        // here first, or the plugin's answer to that press would find the focus elsewhere.
+        .when_some(taken, |el, focus| {
+            el.capture_any_mouse_down(move |press, window, cx| {
+                if press.button == MouseButton::Left {
+                    window.focus(&focus, cx);
+                }
+            })
+        })
         .child(control)
         .child(words);
     Some(Drawn::whole(element, m.px(SWITCH)))

@@ -1,7 +1,8 @@
 //! The host's tick ([`Broker::tick`]), driven by the caller's clock: calls past their
 //! deadline, grants unused past their span, what the interface did not open in time and the surfaces
 //! that only a grant for once allowed, instances that did not start in time, idle instances, timers
-//! due (after the idle ones were suspended, so a timer starts a new instance), plugins with a
+//! due (after the idle ones were suspended, so a timer starts a new instance; those of a plugin that
+//! rests after a slow machine ended it stay due), plugins with a
 //! surface in view and no instance, the emits since the last tick, what the plugins' data store
 //! keeps waiting, and a save of the grants when they changed or, with a growing delay, when a
 //! queued save failed in a way that may pass.
@@ -148,17 +149,22 @@ impl<D: Disk> Broker<D> {
     }
 
     /// Fires every timer due at `now` of an enabled plugin, authorized as it fires (a plugin
-    /// the policy refuses timers gets none), starting its instance when it runs none.
+    /// the policy refuses timers gets none), starting its instance when it runs none. One that the
+    /// machine had no time for rests first: each start would make it busier, and a timer that
+    /// repeats would start it again at once each time.
     fn fire_timers(&mut self, now: Now) {
         for installation in self.registry.ids() {
             let Some(plugin) = self.registry.get(installation) else {
                 continue;
             };
-            if plugin.run != Run::Enabled {
+            let rests = plugin
+                .timers_rest_until()
+                .is_some_and(|until| now.monotonic < until);
+            if plugin.run != Run::Enabled || rests {
                 continue;
             }
             let owner = plugin.installation.clone();
-            for name in self.timers.due(&owner, now.monotonic) {
+            for (name, wait) in self.timers.due(&owner, now.monotonic) {
                 let fires = self
                     .permit_for(installation, Capability::Timer, now)
                     .is_ok();
@@ -168,7 +174,7 @@ impl<D: Disk> Broker<D> {
                     None
                 };
                 if let Some(current) = instance.and_then(|id| self.instances.get_mut(&id)) {
-                    current.queue_timer(name.clone());
+                    current.queue_timer(name.clone(), wait);
                 }
                 self.timers.fired(&owner, &name, now.monotonic);
             }

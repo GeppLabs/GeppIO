@@ -97,10 +97,43 @@ impl Surface {
             .update(cx, |area, cx| area.focus_on(target, act, window, cx));
     }
 
+    /// Whether an input method is at work on a word in the field that the person is in here: the
+    /// focus is not to go from there, and no key that it takes is counted.
+    pub fn composes(&self, window: &mut Window, cx: &mut App) -> bool {
+        self.area
+            .update(cx, |area, cx| area.kept.composes(window, cx))
+    }
+
+    /// The person knows its plugin as `plugin` from now on, in another language.
+    pub fn rename(&self, plugin: impl Into<SharedString>, cx: &mut App) {
+        let plugin = plugin.into();
+        self.area.update(cx, |area, cx| area.rename(plugin, cx));
+    }
+
+    /// An input method writes `text` in the field that the person is in, and goes on with the word.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn compose(&self, text: &str, window: &mut Window, cx: &mut App) {
+        use gpui::EntityInputHandler as _;
+
+        let field = self.area.read(cx).kept.writing_in(window, cx);
+        let field = field.expect("the person is in a field of the area");
+        field.update(cx, |field, cx| {
+            field.replace_and_mark_text_in_range(None, text, None, window, cx);
+        });
+    }
+
     /// The area as an element that fills the place it is put in. That is to have a height of its own: in
     /// one that is as high as its content every draw would build all there is.
     pub fn element(&self) -> impl IntoElement + use<> {
         AreaElement(self.area.clone())
+    }
+
+    /// How many times the area was drawn, and how many rows of lists and parts of what is laid flat it
+    /// built.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn drawn(&self, cx: &App) -> (usize, usize) {
+        let area = self.area.read(cx);
+        (area.draws, area.built + area.parts)
     }
 }
 

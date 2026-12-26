@@ -78,6 +78,13 @@ pub(crate) struct Plugin {
     pub(crate) failures: VecDeque<Monotonic>,
     /// When an instance of it last ended because the machine was slow.
     pub(crate) slow: Option<Monotonic>,
+    /// How many ended so in a row, since the last one that did not
+    /// ([`Broker::end`](super::Broker::end)).
+    pub(crate) slow_ends: u32,
+    /// Whether it may have widgets, as the host last looked ([`Standing::widgets`]).
+    ///
+    /// [`Standing::widgets`]: super::Standing::widgets
+    pub(crate) widgets: bool,
     /// Its running instance.
     pub(crate) instance: Option<InstanceId>,
     /// The computation of its instances in the time share's window.
@@ -135,6 +142,8 @@ impl Registry {
             run: Run::Enabled,
             failures: VecDeque::new(),
             slow: None,
+            slow_ends: 0,
+            widgets: false,
             instance: None,
             share: Share::default(),
             pace: Pace::default(),

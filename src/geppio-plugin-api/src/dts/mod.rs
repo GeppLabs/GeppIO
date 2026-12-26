@@ -184,7 +184,9 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              module sets with the same numbers while it starts goes on as it was. An event that \
              the timer fired and that waits still comes. Timers last while GeppIO runs, and end \
              before that with an update, with Stop, Pause and Disable, and when failures suspend \
-             the plugin (enforced by the host). Set them while the module starts, at its top \
+             the plugin; after an end by a slow computer they wait 10 seconds, twice as long each \
+             time, up to 10 minutes, and then each that is due fires once (enforced by the host). \
+             Set them while the module starts, at its top \
              level or in what that awaits: set later, a timer begins its wait anew at each start. \
              For a long interval, take a shorter one and keep in storage when the job last ran.",
             grouped(*limits::TIMER_MS.start()),

@@ -10,8 +10,8 @@ use gpui::{App, EntityInputHandler, InteractiveElement, IntoElement, TestAppCont
 
 use super::lists::scroll_to;
 use super::{
-    Host, application, draws, focus_on, give, heard, in_surface, on_surface, open, pressed, show,
-    show_nothing, shown, turned, typed,
+    Host, application, draws, focus_on, give, heard, in_surface, on_surface, open, pressed, resize,
+    show, show_nothing, shown, turned, typed,
 };
 use crate::testkit::{
     a_flag, button, column, field, key, list, node, row, scroll, segmented, select, set, switch,
@@ -153,6 +153,72 @@ fn a_plugin_moves_the_focus_to_a_node(cx: &mut TestAppContext) {
     focus_on(&mut host, Some(node("toggle")));
     host.press("space");
     assert_eq!(heard(&mut host), [turned("toggle", true)]);
+}
+
+/// A press with the mouse leaves the focus in the area, whatever it is on, also what keeps its
+/// press for itself. An answer moves the focus only while it is in an area of its plugin, and what
+/// works with the keyboard works with the mouse.
+#[gpui::test]
+fn a_press_on_whatever_is_in_the_area_leaves_the_focus_in_it(cx: &mut TestAppContext) {
+    let view = column(
+        "",
+        &[
+            &text("text", "x", ""),
+            &button("button", ""),
+            &button("icon", r#""icon":"git","iconOnly":true"#),
+            &button("off", r#""disabled":true"#),
+            &field("field", ""),
+            &switch("toggle", "toggle", ""),
+            &switch("checkbox", "checkbox", ""),
+            &select("select", &["a", "b"], ""),
+            &segmented("side", &["a", "b"], ""),
+            &tabs("tabs", "one", &[("one", &[]), ("two", &[])], ""),
+            &rows(2, ""),
+        ],
+    );
+    let mut host = open(cx, &view);
+    resize(&mut host, 400.0, 460.0);
+    let press = |host: &mut ViewTest<Host>, id: &str| {
+        host.update(|_, window, cx| window.blur(cx));
+        assert!(!in_surface(host));
+        host.click(id);
+        assert!(in_surface(host), "{id}");
+    };
+    let all = [
+        "area-text",
+        "area-button",
+        "area-icon",
+        "area-field",
+        "area-toggle",
+        "area-toggle-label",
+        "area-checkbox",
+        "area-checkbox-label",
+        "area-side-b",
+        "area-tabs-tab-2",
+        "area-rows-row-1",
+        "area-rows-r0-go",
+    ];
+    for id in all {
+        press(&mut host, id);
+    }
+    assert_eq!(
+        focused(&mut host).map(|own| own.0),
+        Some(in_row("r0", "go"))
+    );
+    // One that is turned off leaves the focus where it was, and nothing is told that a plugin could
+    // answer.
+    host.update(|_, window, cx| window.blur(cx));
+    heard(&mut host);
+    host.click("area-off");
+    assert!(!in_surface(&mut host));
+    assert_eq!(heard(&mut host), []);
+    // The control itself has it, so that the keys act on what was pressed.
+    press(&mut host, "area-checkbox");
+    assert_eq!(focused(&mut host), Some((node("checkbox"), None)));
+    // The menu of a choice gives it back to the choice.
+    press(&mut host, "area-select");
+    host.click("area-select-option-area-select-b");
+    assert_eq!(focused(&mut host), Some((node("select"), None)));
 }
 
 /// Nobody is put where they can do nothing: the area has the focus then.

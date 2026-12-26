@@ -298,12 +298,34 @@ impl Own {
         drawn || asks || waits || !self.values.is_empty()
     }
 
+    /// Whether something in view may show what the plugin set: a surface. Nothing shows a status item
+    /// yet; what does is to count here with the fields that the item binds, and those alone, or
+    /// every value of a plugin that has one would wake the interface.
+    fn sees(&self) -> bool {
+        self.open.values().any(|open| open.shown)
+    }
+
+    /// Whether it holds something that the interface wants now
+    /// ([`Broker::tells_interface`](super::Broker::tells_interface)).
+    pub(super) fn tells(&self) -> bool {
+        let shown = || self.open.values().filter(|open| open.shown);
+        let fresh = |open: &Open| open.drawn.as_ref().is_some_and(|drawn| drawn.fresh);
+        let closed = self.closed.values().any(|closing| !closing.told);
+        let asks = self.asked.as_ref().is_some_and(|asked| !asked.taken);
+        let focus = self.focus.as_ref().map(|focus| &focus.surface);
+        let focus =
+            focus.is_some_and(|surface| self.open.get(surface).is_some_and(|open| open.shown));
+        let values = self.sees() && self.values.has_changed();
+        closed || !self.lost_items.is_empty() || asks || focus || values || shown().any(fresh)
+    }
+
     /// Adds what the interface has not taken, in the order to follow it: a move of the focus comes
-    /// after the tree it is about. The values wait while surfaces are not `allowed`.
+    /// after the tree it is about. What was drawn and set out of view stays here, or each time that
+    /// something in view changes the interface would work on what nobody looks at.
     pub(super) fn changes(
         &mut self,
         of: InstallationId,
-        (now, allowed): (Monotonic, bool),
+        now: Monotonic,
         changes: &mut Vec<InterfaceChange>,
     ) {
         self.expire(now);
@@ -331,7 +353,7 @@ impl Own {
             });
         }
         for (surface, open) in &mut self.open {
-            if let Some(drawn) = &mut open.drawn
+            if let Some(drawn) = open.drawn.as_mut().filter(|_| open.shown)
                 && std::mem::take(&mut drawn.fresh)
             {
                 changes.push(InterfaceChange::Tree {
@@ -343,7 +365,7 @@ impl Own {
                 });
             }
         }
-        let values = allowed.then(|| self.values.changed());
+        let values = self.sees().then(|| self.values.changed());
         for (source, values) in values.unwrap_or_default() {
             changes.push(InterfaceChange::Values {
                 installation: of,

@@ -12,6 +12,7 @@ mod interface;
 mod rest;
 mod restarts;
 mod stored;
+mod wakes;
 
 use std::path::Path;
 use std::sync::Arc;

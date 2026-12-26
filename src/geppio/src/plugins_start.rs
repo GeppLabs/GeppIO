@@ -80,8 +80,7 @@ pub(crate) fn start_of<D: Disk>(
         // Nothing says yet that a workspace is trusted.
         trust: Trust::NotTrusted,
         locale,
-        // No screen shows a plugin yet.
-        shown: false,
+        shown: true,
     }
 }
 

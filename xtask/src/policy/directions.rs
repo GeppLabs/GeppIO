@@ -80,6 +80,7 @@ pub const DIRECTIONS: &[(&str, &[&str])] = &[
             "geppio-core",
             "geppio-plugin-api",
             "geppio-plugin-host",
+            "geppio-plugin-ui",
             ENGINE,
             "gpui",
             "gpui_platform",

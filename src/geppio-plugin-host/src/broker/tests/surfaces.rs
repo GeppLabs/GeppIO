@@ -70,7 +70,8 @@ fn an_unchanged_tree_is_not_handed_over() {
     assert_eq!(names(&desk.changes(now())), ["tree agents"]);
 }
 
-/// Out of view it is open all the same: it shows what the plugin drew meanwhile as it comes back.
+/// Out of view it is open all the same: it shows what the plugin drew meanwhile as it comes back,
+/// and the interface has nothing to do with it before.
 #[test]
 fn a_hidden_surface_takes_a_tree() {
     let mut desk = Desk::new();
@@ -78,6 +79,8 @@ fn a_hidden_surface_takes_a_tree() {
     desk.place("agents", HIDDEN, now());
     desk.takes(&guest, now());
     assert_eq!(desk.ask(&mut guest, draw("agents", "new"), now()), done());
+    assert_eq!(desk.changes(now()), []);
+    desk.place("agents", SHOWN, now());
     assert_eq!(names(&desk.changes(now())), ["tree agents"]);
 }
 
@@ -835,8 +838,9 @@ fn a_plugin_in_view_that_keeps_failing_ends_suspended() {
     assert_eq!(fails(&mut desk, 120..180), [120, 121, 131]);
 }
 
-/// Nor is a machine that is slow made slower: a plugin in view that it ended waits ten seconds each
-/// time before it starts again, as often as that happens, since it is no failure.
+/// Nor is a machine that is slow made slower: a plugin in view that it ended waits ten seconds
+/// before it starts again, and longer each time (`slow_ends.rs`), as often as that happens, since it
+/// is no failure.
 #[test]
 fn a_plugin_in_view_that_a_slow_machine_ends_waits_and_is_never_suspended() {
     let mut desk = Desk::new();
@@ -850,15 +854,15 @@ fn a_plugin_in_view_that_a_slow_machine_ends_waits_and_is_never_suspended() {
         }
         running.is_some()
     };
-    let started: Vec<u64> = (0..45).filter(starts).collect();
-    assert_eq!(started, [0, 10, 20, 30, 40]);
+    let started: Vec<u64> = (0..75).filter(starts).collect();
+    assert_eq!(started, [0, 10, 30, 70]);
     assert_eq!(desk.broker.run_state(desk.agents), Some(Run::Enabled));
     // The person starts it at once, and so does their word.
     let running = |desk: &Desk| desk.broker.instance_of(desk.agents).is_some();
-    desk.broker.tick(at(45_000));
+    desk.broker.tick(at(75_000));
     assert!(!running(&desk));
     desk.broker.resume(desk.agents).unwrap();
-    desk.broker.tick(at(45_000));
+    desk.broker.tick(at(75_000));
     assert!(running(&desk));
 }
 

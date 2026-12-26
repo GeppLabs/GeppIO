@@ -6,14 +6,16 @@
 //! diagnostics folder ([`geppio_fs::ProfileFolder::Diagnostics`]), which keeps at most [`KEEP`]
 //! reports.
 //!
-//! A panic on a thread of the plugins ([`THREADS`]) is contained there and the application goes on
-//! ([`Effect`]). It shows no message, and its report is of another family ([`Report::plugins`]): it
-//! pushes out none of the application's, says nothing that was put together as the plugins ran, and
-//! is written for the first panic of each place in the code, at most [`PLACES`] in a run.
+//! A panic on a thread of the plugins ([`THREADS`]), or in work done for one elsewhere
+//! ([`contained`]), is contained there and the application goes on ([`Effect`]). It shows no
+//! message, and its report is of another family ([`Report::plugins`]): it pushes out none of the
+//! application's, says nothing that was put together as the plugins ran, and is written for the
+//! first panic of each place in the code, at most [`PLACES`] in a run.
 use std::{
     backtrace::Backtrace,
+    cell::Cell,
     fmt::Write as _,
-    panic::Location,
+    panic::{AssertUnwindSafe, Location, catch_unwind},
     sync::atomic::{AtomicBool, Ordering},
     sync::{Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
@@ -36,21 +38,26 @@ const TITLE: &str = "GeppIO";
 /// of the plugins' threads ([`Effect`]).
 static SHOWN: AtomicBool = AtomicBool::new(false);
 
+thread_local! {
+    /// Whether what this thread does now is [`contained`].
+    static CONTAINED: Cell<bool> = const { Cell::new(false) };
+}
+
 /// A place in the code: its file and its line.
 type Place = (String, u32);
 
 /// The places where a panic of the plugins' threads wrote its report in this run.
 static PLUGIN_PLACES: Mutex<Vec<Place>> = Mutex::new(Vec::new());
 
-/// What a panic does besides ending what it interrupts, by the thread it is on.
+/// What a panic does besides ending what it interrupts, by whose work it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Effect {
     /// The application is in an unknown state: the queued writes are flushed, a report is
     /// written, and the first of a run tells the user.
     ReportAndMessage,
-    /// The first at its place on a thread of the plugins, where it is contained: a report, this one
-    /// of them in the run, from 1. The user is told what became of the plugins by the interface,
-    /// and the application's one message is not spent.
+    /// The first at its place in work of the plugins, where it is contained: a report, this one of
+    /// them in the run, from 1. The user is told what became of the plugins by the interface, and
+    /// the application's one message is not spent.
     Report(usize),
     /// Another one there: nothing. A plugin that provokes one after another writes no file each
     /// time, and one of the host itself that comes after still leaves its trace, while fewer than
@@ -58,9 +65,19 @@ enum Effect {
     Nothing,
 }
 
-/// What a panic on `thread` at `place` does; `places` remembers those of the plugins' threads.
+/// Does `work` for a plugin on a thread that is not the plugins' own. A panic of it ends the work
+/// alone, and does what one on their threads does; `None` then.
+pub(crate) fn contained<T>(work: impl FnOnce() -> T) -> Option<T> {
+    let before = CONTAINED.replace(true);
+    let done = catch_unwind(AssertUnwindSafe(work));
+    CONTAINED.set(before);
+    done.ok()
+}
+
+/// What a panic on `thread`, this one, at `place` does; `places` remembers those of the plugins'
+/// work.
 fn effect(thread: Option<&str>, place: Option<Place>, places: &Mutex<Vec<Place>>) -> Effect {
-    if !thread.is_some_and(|name| THREADS.contains(&name)) {
+    if !(CONTAINED.get() || thread.is_some_and(|name| THREADS.contains(&name))) {
         return Effect::ReportAndMessage;
     }
     let place = place.unwrap_or_default();
@@ -470,6 +487,19 @@ mod tests {
             let effect = effect(thread, at("engine.rs", 1), &places);
             assert_eq!(effect, Effect::ReportAndMessage);
         }
+    }
+
+    /// Work for a plugin on any other thread is the plugins' own as long as it goes on, and no
+    /// longer: a panic ends it alone.
+    #[test]
+    fn a_panic_of_contained_work_is_one_of_the_plugins() {
+        let places = Mutex::default();
+        let does = |line| effect(Some("main"), at("prepared.rs", line), &places);
+        assert_eq!(contained(|| does(1)), Some(Effect::Report(1)));
+        assert_eq!(does(2), Effect::ReportAndMessage);
+        let failed = contained::<()>(|| std::panic::panic_any("a known defect"));
+        assert_eq!(failed, None);
+        assert_eq!(does(3), Effect::ReportAndMessage);
     }
 
     /// One of a plugin, contained as often as it likes, does not keep the one of the host, which

@@ -53,7 +53,7 @@ impl<D: Disk> Broker<D> {
                     continue;
                 }
                 // Authorized again as it is taken: a timer the policy now refuses is dropped.
-                Waiting::Timer(name) => {
+                Waiting::Timer(name, _) => {
                     if self
                         .permit_for(installation, Capability::Timer, now)
                         .is_ok()

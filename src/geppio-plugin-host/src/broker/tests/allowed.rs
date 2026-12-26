@@ -556,9 +556,10 @@ fn a_policy_that_refuses_surfaces_closes_them_all() {
         source,
         values,
     };
-    assert_eq!(desk.changes(now()), [both], "as the plugin left them");
+    assert_eq!(desk.changes(now()), [], "nothing shows them");
     assert_eq!(desk.takes(&guest, now()), [], "none is open");
     desk.place("agents", SHOWN, now());
+    assert_eq!(desk.changes(now()), [both], "as the plugin left them");
     assert_eq!(
         desk.takes(&guest, now()),
         [told("agents", visible(true), 0)]

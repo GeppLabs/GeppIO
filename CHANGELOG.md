@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.120
+
+- Nothing visible changes, and every stored file is read and written as before.
+- Inside GeppIO, the window can now follow the areas of plugins and tell a plugin what you do in one. What a plugin draws is worked out beside the interface, one area at a time, so typing and scrolling wait for none of it. What a plugin drew is gone at once when it is stopped or updated, or when it may not show it any more. A plugin moves the focus only between its own areas, and only as the answer to the last thing you did. No plugin has an area on screen yet: none can be installed, and no widget or panel is a plugin's.
+- A plugin that this computer is too slow to run will start again after 10 seconds, then 20, then 40, up to 10 minutes, for what it shows and for its timers, until a run goes well or you do something in it. Before, it was to start every 10 seconds, or as often as a timer of it went off. A timer that went off for a run that ended before it could take it goes off again.
+
 ## 0.2.0-beta.119
 
 - A layout that names a widget this GeppIO does not have opens now. Before, one such widget sent the whole layout to recovery. The widget keeps its place and its size and says why it is empty: "This version of GeppIO does not have this widget.", or "The plugin of this widget is not installed.". Its title is "Unavailable widget". In Edit you can move it, resize it in the areas where the layout has it, or remove it. One of a later version does not get smaller than it is, and once Edit has ended a removed one does not come back. The list of widgets does not offer it, and it works again when what it needs is back. "Import layout" in Settings takes a file with such a widget too.
