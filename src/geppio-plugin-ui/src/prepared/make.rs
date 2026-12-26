@@ -1,20 +1,22 @@
-//! How a tree is worked out: one walk, each parent before its children.
+//! How a tree is worked out: one walk, each parent before its children, and, for the area and each
+//! `scroll`, a look at how much it holds, which goes no further than it has to.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use geppio_plugin_api::bind::Binding;
 use geppio_plugin_api::table::TextKey;
 use geppio_plugin_api::text::Locale;
-use geppio_plugin_api::view::kind::KeyRule;
+use geppio_plugin_api::view::kind::{Align, KeyRule};
 use geppio_plugin_api::view::{
-    ChoiceNode, Content, Flag, Kind, Lines, Node, NodeKey, SwitchNode, Target, Text,
+    ChoiceNode, Content, Data, Flag, Kind, Lines, Node, NodeKey, SwitchNode, Target, Text,
 };
 use geppio_plugin_api::{Texts, Tree};
 use geppui::automation::id_part;
 
-use super::{Choice, Choosable, Named, Piece, Prepared, Run, Switch, TREE_SIZE, What, Worded};
-use crate::words::Words;
+use super::{Choice, Choosable, FEW, Named, Piece, Prepared, Run, Switch, TREE_SIZE, What, Worded};
+use crate::words::{Words, cost_of};
 
 pub(super) fn prepared(
     tree: &Tree,
@@ -29,23 +31,49 @@ pub(super) fn prepared(
         known: Default::default(),
         ids: HashMap::new(),
         reads: BTreeSet::new(),
+        spaces: HashSet::new(),
+        count: 0,
         left: TREE_SIZE,
+        long: false,
         shown_while: Vec::new(),
         named: HashMap::new(),
         holders: Vec::new(),
         scrolls: false,
     };
     let root = maker.piece(tree.root(), &Place::Area(area));
+    let mut nodes = Vec::with_capacity(maker.count as usize);
+    in_order(&root, None, &mut nodes);
+    // In an area where something takes what the rest leaves, how high all of that is matters; and
+    // one in which free space is shared out is laid out as a whole.
+    let may_be_flat = root.flat && !maker.scrolls && !root.shares_room();
+    let flat = may_be_flat && maker.holds_much(std::slice::from_ref(tree.root()));
     Prepared {
         area: area.into(),
         root,
         run,
         reads: maker.reads.into_iter().collect(),
+        nodes,
         named: maker.named,
         holders: maker.holders,
         scrolls: maker.scrolls,
+        flat,
     }
 }
+
+/// Every node from `piece` on, each parent before its children, with the place of its parent.
+fn in_order(piece: &Arc<Piece>, around: Option<u32>, nodes: &mut Vec<(Arc<Piece>, Option<u32>)>) {
+    nodes.push((piece.clone(), around));
+    for child in &piece.children {
+        in_order(child, Some(piece.place), nodes);
+    }
+}
+
+/// What the texts of a node, and what the plugin writes in a field, cost for it to count as one more
+/// ([`Words::cost`]). What counts no more than [`FEW`] is then about what one draw may cost at the most.
+const TEXTS: usize = 128;
+/// What a text counts that the plugin sets while it runs. Of the longest in Latin letters, a draw has
+/// room for four.
+const BOUND: usize = FEW / 4;
 
 /// Where a node is.
 enum Place<'a> {
@@ -57,7 +85,51 @@ enum Place<'a> {
         within: Within<'a>,
         path: &'a str,
         index: usize,
+        lies: Lies,
+        /// Whether what is around it gives it its room, whatever is in it.
+        given: bool,
     },
+}
+
+/// How a node lies in what it is in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lies {
+    /// In a column, which gives it all of its width.
+    Wide,
+    /// In a column, which gives it the width that it needs.
+    Narrow,
+    /// Beside others, or alone in the middle of something.
+    Beside,
+}
+
+impl Lies {
+    /// How what is in `node` lies.
+    fn inside(node: &Node) -> Lies {
+        match node.content() {
+            Content::Column(own) if own.align == Align::Stretch => Lies::Wide,
+            Content::Column(_) => Lies::Narrow,
+            Content::Scroll | Content::Tab(_) => Lies::Wide,
+            _ => Lies::Beside,
+        }
+    }
+}
+
+/// Whether `child` gets its room from `node`, which has its own from what is around it: its width, the
+/// rest of a row or all of a column, and no more height than there is. Any other is as wide as what is
+/// in it wants to be, up to that; and a row of a list is as high as what is in it, as is one that
+/// wraps.
+fn gives_room(node: &Node, child: &Node) -> bool {
+    let takes_all = matches!(child.kind(), Kind::List | Kind::Tabs);
+    match node.content() {
+        Content::Column(own) => takes_all || own.align == Align::Stretch,
+        Content::ListItem(_) => false,
+        Content::Row(own) if own.wrap => false,
+        Content::Row(_) => {
+            takes_all
+                || matches!(child.content(), Content::Column(own) | Content::Row(own) if own.grow)
+        }
+        _ => true,
+    }
 }
 
 /// What the keys below name a node in.
@@ -87,9 +159,15 @@ struct Maker<'a> {
     known: [BTreeMap<&'a TextKey, Words>; 2],
     /// The ids given, each with the number that the next node of the same name tries.
     ids: HashMap<Arc<str>, usize>,
+    /// The numbers given for the ids of nodes ([`Piece::space`]).
+    spaces: HashSet<u64>,
+    /// How many nodes it came to.
+    count: u32,
     reads: BTreeSet<Binding>,
     /// How much text the tree may still hold.
     left: usize,
+    /// Whether the node being made is in a `scroll` that is laid flat.
+    long: bool,
     /// The flags that the node being made shows by: those of the nodes it is in, then its own.
     shown_while: Vec<Flag>,
     named: HashMap<Target, Named>,
@@ -99,13 +177,22 @@ struct Maker<'a> {
 
 impl<'a> Maker<'a> {
     fn piece(&mut self, node: &'a Node, place: &Place<'_>) -> Arc<Piece> {
-        let (within, path) = match place {
-            Place::Area(area) => (Within::Area(area), String::new()),
+        let at = self.count;
+        self.count += 1;
+        let (within, path, lies, given) = match place {
+            Place::Area(area) => (Within::Area(area), String::new(), Lies::Wide, true),
             Place::Child {
                 within,
                 path,
                 index,
-            } => (*within, format!("{path}-{index}")),
+                lies,
+                given,
+            } => (*within, format!("{path}-{index}"), *lies, *given),
+        };
+        let flat = match node.kind() {
+            Kind::Column => lies == Lies::Wide,
+            Kind::Tabs => lies != Lies::Beside,
+            _ => false,
         };
         let name = match node.key() {
             Some(key) => format!("{}-{}", within.id(), part(key)),
@@ -114,6 +201,10 @@ impl<'a> Maker<'a> {
         let id = self.id(name);
         let what = self.what(node, &id);
         self.scrolls |= matches!(node.kind(), Kind::Scroll | Kind::List);
+        // How large one is that goes by what is in it is not known from a part of that.
+        let may_be_long = node.kind() == Kind::Scroll && given && !self.long;
+        let long = may_be_long && self.holds_much(node.children());
+        self.long |= long;
         self.read(node.visible());
         let outside = self.shown_while.len();
         if *node.visible() != Flag::Fixed(true) {
@@ -129,6 +220,7 @@ impl<'a> Maker<'a> {
             Some(below) => (below, ""),
             None => (within, path.as_str()),
         };
+        let lies = Lies::inside(node);
         let children: Vec<Arc<Piece>> = node
             .children()
             .iter()
@@ -140,10 +232,13 @@ impl<'a> Maker<'a> {
                         within: within_below,
                         path,
                         index,
+                        lies,
+                        given: given && gives_room(node, child),
                     },
                 )
             })
             .collect();
+        self.long &= !long;
         let target = target(node, within);
         let piece = Arc::new(Piece {
             kind: node.kind(),
@@ -152,6 +247,10 @@ impl<'a> Maker<'a> {
             visible: node.visible().clone(),
             what,
             children,
+            place: at,
+            space: self.space(&id),
+            flat,
+            long,
             id,
         });
         if piece.what.revision().is_some() {
@@ -166,6 +265,44 @@ impl<'a> Maker<'a> {
         }
         self.shown_while.truncate(outside);
         piece
+    }
+
+    /// Whether `nodes`, with all that is in them, count more than [`FEW`].
+    fn holds_much(&self, nodes: &[Node]) -> bool {
+        self.count_of(nodes, FEW) > FEW
+    }
+
+    /// What `nodes` count: 1 each, more for their texts by what those cost to draw, and what is in
+    /// them. Past `most` nothing more is looked at.
+    fn count_of(&self, nodes: &[Node], most: usize) -> usize {
+        let mut count = 0;
+        for node in nodes {
+            let options = node.options().iter().map(|option| &option.label);
+            let texts = node.texts().map(|(_, text)| text).chain(options);
+            let written = match node.content() {
+                Content::TextField(own) if !own.value.raw().is_empty() => cost_of(own.value.raw()),
+                _ => 0,
+            };
+            count += 1 + (written + texts.map(|text| self.cost_of(text)).sum::<usize>()) / TEXTS;
+            if count > most {
+                break;
+            }
+            count += self.count_of(node.children(), most - count);
+        }
+        count
+    }
+
+    /// About what `text` costs to draw.
+    fn cost_of(&self, text: &Text) -> usize {
+        match text {
+            Text::Data(data) => cost_of(data.raw()),
+            Text::Key { key, args } => {
+                let written = self.texts.get(key, self.locale).unwrap_or_default();
+                let args = args.iter().map(Data::raw).map(cost_of);
+                cost_of(written) + args.sum::<usize>()
+            }
+            Text::Bound { .. } => BOUND * TEXTS,
+        }
     }
 
     /// `name`, or `name` with a number when a node before has it: two keys that differ only in
@@ -184,6 +321,18 @@ impl<'a> Maker<'a> {
                 return id;
             }
         }
+    }
+
+    /// The number of `id` ([`Piece::space`]).
+    fn space(&mut self, id: &str) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        id.hash(&mut hasher);
+        let mut own = hasher.finish();
+        // Two ids may come to one number, and a plugin may have looked for two that do.
+        while !self.spaces.insert(own) {
+            own = own.wrapping_add(1);
+        }
+        own
     }
 
     /// What `node` is, under the id it was given.

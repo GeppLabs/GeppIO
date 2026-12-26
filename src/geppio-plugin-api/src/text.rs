@@ -162,6 +162,7 @@ pub const INVISIBLE: &[(u32, u32)] = &[
     (0x110cd, 0x110cd),   // Kaithi number sign above
     (0x13430, 0x1343f),   // Egyptian hieroglyph format controls
     (0x1bca0, 0x1bca3),   // shorthand format controls
+    (0x1d159, 0x1d159),   // musical null notehead
     (0x1d173, 0x1d17a),   // musical formatting
     (0xe0000, 0xe0fff),   // tags, variation selectors supplement
     (0xf0000, 0xfffff),   // plane 15, private use

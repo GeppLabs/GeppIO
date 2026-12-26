@@ -12,14 +12,14 @@ use std::sync::Arc;
 use geppio_plugin_api::view::Stack;
 use geppio_plugin_api::view::kind::{Align, Justify, Kind};
 use geppui::focus::ControlFocus;
-use geppui::scroll_area;
+use geppui::{part_ids, scroll_area};
 use gpui::{
     AlignItems, AnyElement, Axis, Bounds, InteractiveElement, IntoElement, ParentElement, Pixels,
     Role, Styled, div, prelude::FluentBuilder, px,
 };
 
-use super::{BAR, Drawn, Pen, id, piece, placed, ring};
-use crate::kept::ROW;
+use super::{BAR, Drawn, Pen, Scroller, flow, id, piece, placed, ring};
+use crate::look::ROW;
 use crate::prepared::Piece;
 
 /// Something that scrolls has room for so many rows of a list, or for all that it holds.
@@ -55,11 +55,18 @@ pub(super) fn children(own: &Piece, along: Axis, pen: &mut Pen<'_>) -> Children 
         yields: false,
         leasts: Vec::with_capacity(count),
     };
+    // What is a part where the column is laid flat has the ids of one here too: what the library keeps
+    // by them, an open menu for one, is there still when that changes with the next tree.
+    let parts = own.is_flat() || matches!(own.kind(), Kind::Scroll | Kind::Tab);
     for child in own.children() {
         if let Some(drawn) = piece(child, along, pen) {
             all.yields |= drawn.yields;
             all.leasts.push(drawn.least);
-            all.elements.push(drawn.element);
+            all.elements.push(if parts && !child.is_flat() {
+                part_ids(child.space(), drawn.element).into_any_element()
+            } else {
+                drawn.element
+            });
         }
     }
     all
@@ -112,16 +119,21 @@ pub(super) fn stack(
         Justify::Between => element.justify_between(),
     };
     let mut element = element;
-    element.style().align_items = Some(match style.align {
-        Align::Start => AlignItems::FlexStart,
-        Align::Center => AlignItems::Center,
-        Align::End => AlignItems::FlexEnd,
-        Align::Stretch => AlignItems::Stretch,
-    });
+    element.style().align_items = Some(items(style.align));
     Drawn {
         element: element.into_any_element(),
         yields,
         least,
+    }
+}
+
+/// Where a stack puts what does not take all the room across it.
+pub(super) fn items(align: Align) -> AlignItems {
+    match align {
+        Align::Start => AlignItems::FlexStart,
+        Align::Center => AlignItems::Center,
+        Align::End => AlignItems::FlexEnd,
+        Align::Stretch => AlignItems::Stretch,
     }
 }
 
@@ -155,7 +167,8 @@ pub(super) fn least_of(inside: Pixels, pen: &Pen<'_>) -> Pixels {
     pen.look.metrics.px(ROW * LEAST_ROWS as f32).min(inside)
 }
 
-/// `scroll`: a column as high as what it holds, up to the room there is; past it, it scrolls.
+/// `scroll`: a column as high as what it holds, up to the room there is; past it, it scrolls. One that
+/// holds much is laid flat ([`crate::flat`]).
 pub(super) fn scroll(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<Drawn> {
     let same = own.same()?;
     let bar = pen.kept.scroll(same);
@@ -163,40 +176,44 @@ pub(super) fn scroll(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
     let keys = focus.is_focused(pen.window) && pen.window.last_input_was_keyboard();
     let stop = ControlFocus::from(focus).tab_stop(!pen.aside);
     let name = pen.kind(Kind::Scroll);
-    let beside = std::mem::replace(&mut pen.beside, false);
-    let children = children(own, Axis::Vertical, pen);
-    pen.beside = beside;
     // The last draw saw how high all of it is; the bar goes by that draw too.
     let held = pen.kept.height(own.id(), px(0.0));
     let most = least_of(px(f32::MAX), pen);
     let least = most.min(held.get());
     let (contents, area) = (pen.stay.0, pen.place.clone());
     let shows = bar.draw(pen.stay);
-    let content = div()
-        .flex()
-        .flex_col()
-        .on_children_prepainted(move |bounds, window, _| {
-            held.set(from_first_to_last(&bounds));
-            if most.min(held.get()) != least {
-                window.request_animation_frame();
-            }
-        })
-        .children(children.elements);
-    let handle = bar.handle.clone();
+    let is_flat = own.is_long();
+    let inside = if is_flat {
+        let flow = flow::flow(Some(own), &bar, shows, pen)?;
+        Scroller::Flat(flow.keyboard(stop, Role::ScrollView, name))
+    } else {
+        let beside = std::mem::replace(&mut pen.beside, false);
+        let children = children(own, Axis::Vertical, pen);
+        pen.beside = beside;
+        let held = held.clone();
+        let content = div()
+            .flex()
+            .flex_col()
+            .on_children_prepainted(move |bounds, _, _| held.set(from_first_to_last(&bounds)))
+            .children(children.elements);
+        let whole = scroll_area(id(own), bar.whole(pen.look.metrics.px(1.0)))
+            .when(!shows, |scrolls| scrolls.auto_gutter())
+            .gutter(BAR.0, BAR.1)
+            .keyboard(stop, Role::ScrollView, name);
+        Scroller::Whole(whole.child(content))
+    };
     let element = placed(div(), along, Some(least), false)
         .relative()
         .on_children_prepainted(move |_, window, _| {
-            if bar.laid_out((contents, area.bounds().size)) != shows {
+            let another_bar = bar.laid_out((contents, area.bounds().size)) != shows;
+            if is_flat {
+                held.set(bar.height());
+            }
+            if another_bar || most.min(held.get()) != least {
                 window.request_animation_frame();
             }
         })
-        .child(
-            scroll_area(id(own), &handle)
-                .when(!shows, |scrolls| scrolls.auto_gutter())
-                .gutter(BAR.0, BAR.1)
-                .keyboard(stop, Role::ScrollView, name)
-                .child(content),
-        )
+        .child(inside)
         .children(keys.then(|| ring(pen.look)));
     Some(Drawn {
         element: element.into_any_element(),

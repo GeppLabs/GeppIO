@@ -12,9 +12,10 @@ use gpui::{
     Window, div, prelude::FluentBuilder, transparent_black,
 };
 
-use super::{DrawRows, Drawn, Pen, id, not_shown, ring, stack, wide};
+use super::{Drawn, InView, Pen, id, not_shown, ring, stack, wide};
 use crate::act::Did;
-use crate::kept::{ROW, Shown};
+use crate::kept::Shown;
+use crate::look::ROW;
 use crate::prepared::{Piece, What, Worded};
 
 /// The rows of a list that show.
@@ -22,7 +23,7 @@ struct Rows {
     shown: Rc<Shown>,
     /// What a row is called whose name has nothing to see.
     unnamed: SharedString,
-    draw: DrawRows,
+    area: Rc<dyn InView>,
 }
 
 impl Rows {
@@ -56,7 +57,7 @@ impl ListRows for Rows {
     }
 
     fn render(&self, rows: &[RowState], window: &mut Window, cx: &mut App) -> Vec<AnyElement> {
-        (self.draw)(&self.shown, rows, window, cx)
+        self.area.rows(&self.shown, rows, window, cx)
     }
 }
 
@@ -82,7 +83,7 @@ pub(super) fn list(
     let rows = Rc::new(Rows {
         shown,
         unnamed: pen.kind(Kind::ListItem),
-        draw: pen.rows.clone(),
+        area: pen.area.clone(),
     });
     let choose = pen.teller(own, same);
     let activate = choose.clone();

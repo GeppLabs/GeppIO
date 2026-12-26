@@ -2,6 +2,18 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.118
+
+- What the application shows does not change, and every stored file is written as before. Nothing starts a plugin yet, and no window shows an area of one. This version changes what such an area shows of much content.
+- **What scrolls in a plugin's area is there whole, however long it is, where it lies one below the other.** Only what is in view is drawn. Before, one drawing paid for all of it, and an ellipsis stood for the rest. Now the ellipsis stands only where what is in view is more than one drawing has, and it moves as you scroll. One very long text, a row that is more than one drawing, and what stands around a list or a part that scrolls by itself still end in an ellipsis.
+- In something long, what you read stays where it is when the plugin adds, takes away or changes something above it. At the very start of it, what comes in there is seen.
+- In something long, Tab goes through every control in its order, also through those that are out of view, and brings each into view. A control that you scroll away from keeps the focus, and what you type goes on in it. In a row of a list, the list takes the focus, as before.
+- With a screen reader, something long holds what is in view and, as far as one drawing pays for it, as much again past each end; Tab, the scroll keys, Home and End bring the rest.
+- In the plugin API, each thing in something long takes 64 units of a drawing besides its own. The documentation says what is long, what stays in place and what does not: in what is not long, what comes in above still moves what is below it.
+- A text that is written from the right and goes on in other lines takes more units than before, since its lines are made one by one.
+- U+1D159, a musical sign that draws nothing, counts as an invisible character now, as others do that nobody sees. A name or a purpose with it is refused, also in the file of grants, which nothing fills yet.
+- GeppIO builds with GeppUI 0.1.15 now, up from 0.1.14. Nothing that it shows changes with it.
+
 ## 0.2.0-beta.117
 
 - A text field that was scrolled out of view comes back into view when you write in it. Before, what you wrote went where you could not see it. While the caret of a text field or of the editor is out of view, the window is no longer drawn twice a second for it. GeppIO builds with GeppUI 0.1.14 now, up from 0.1.12.

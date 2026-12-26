@@ -12,11 +12,9 @@ use std::sync::{Arc, Weak};
 use geppio_plugin_api::view::NodeKey;
 use geppui::{ListState, RowHeights, RowKey, ScrollTo, SelectionMode, TabStripState};
 
+use crate::look::ROW;
 use crate::prepared::Piece;
 use crate::values::Values;
-
-/// The height of a row before it was drawn once, and the least of any.
-pub(crate) const ROW: f32 = 28.0;
 
 /// The number of each child of a node.
 pub(crate) struct Numbers {

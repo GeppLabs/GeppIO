@@ -9,7 +9,7 @@ use super::{
     Host, data, focus_on, give, heard, in_surface, name, on_surface, open, show, shown, typed,
 };
 use crate::draw::cost::{self, DRAW_COST};
-use crate::testkit::{a_text, button, column, field, key, list, node, set, tabs, text};
+use crate::testkit::{a_text, button, column, field, key, list, node, row, set, tabs, text};
 use crate::values::Values;
 use crate::words::{IN_A_LINE, LINE_COST, SIGN_COST};
 
@@ -150,19 +150,21 @@ fn what_grows_before_the_field_does_not_take_it_away(cx: &mut TestAppContext) {
 
 /// Only the field is free. What it is in is paid for like the rest, and past the budget there is no
 /// more of it than the way to the field: of all the titles of a `tabs`, the open one with a sign.
-/// So new titles in each tree cost a draw nothing, one `tabs` in another as deep as a tree goes.
+/// So new titles in each tree cost a draw nothing, one `tabs` in another as deep as a tree goes: laid
+/// out as a whole, in a row, and laid flat, where those in view alone are drawn.
 #[gpui::test]
 fn the_way_to_the_field_has_nothing_that_is_not_paid_for(cx: &mut TestAppContext) {
     const DEEP: usize = 7;
-    let view = |title: &str| {
+    let view = |title: &str, is_flat: bool| {
         let own = (0..DEEP).fold(field("f", ""), |inside, n| {
             let all = [("open", &[inside.as_str()][..]), ("one", &[]), ("two", &[])];
             tabs(&format!("t{n}"), "open", &all, "")
         });
-        ["open", "one", "two"].iter().fold(own, |own, key| {
+        let own = ["open", "one", "two"].iter().fold(own, |own, key| {
             let label = |says: &str| format!(r#""label":{{"data":"{says}"}}"#);
             own.replace(&label(key), &label(title))
-        })
+        });
+        if is_flat { own } else { row("", &[&own]) }
     };
     let titles = |host: &mut ViewTest<Host>| -> Vec<f32> {
         let all = host.elements().into_iter();
@@ -170,17 +172,20 @@ fn the_way_to_the_field_has_nothing_that_is_not_paid_for(cx: &mut TestAppContext
             .map(|own| f32::from(own.bounds.size.width))
             .collect()
     };
-    let mut host = open(cx, &view("x"));
-    assert_eq!(titles(&mut host).len(), 3 * DEEP);
-    focus_on(&mut host, Some(node("f")));
-    for sign in ["\u{4e00}", "\u{4e01}"] {
-        show(&mut host, &view(&sign.repeat(IN_A_LINE)));
-        let left = titles(&mut host);
-        assert_eq!(left.len(), DEEP);
-        assert!(left.iter().all(|width| *width < 60.0), "{left:?}");
-        assert!(in_surface(&mut host) && !on_surface(&mut host));
-        host.type_text("a");
-        assert_eq!(heard(&mut host).len(), 1);
+    for is_flat in [false, true] {
+        let mut host = open(cx, &view("x", is_flat));
+        assert_eq!(titles(&mut host).len(), 3 * DEEP);
+        focus_on(&mut host, Some(node("f")));
+        for sign in ["\u{4e00}", "\u{4e01}"] {
+            show(&mut host, &view(&sign.repeat(IN_A_LINE), is_flat));
+            let left = titles(&mut host);
+            let there = if is_flat { 1..DEEP } else { DEEP..DEEP + 1 };
+            assert!(there.contains(&left.len()), "{is_flat}: {left:?}");
+            assert!(left.iter().all(|width| *width < 60.0), "{left:?}");
+            assert!(in_surface(&mut host) && !on_surface(&mut host));
+            host.type_text("a");
+            assert_eq!(heard(&mut host).len(), 1);
+        }
     }
 }
 

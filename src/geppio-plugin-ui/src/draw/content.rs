@@ -7,19 +7,16 @@ use std::sync::Arc;
 use geppio_plugin_api::icon::Icon;
 use geppio_plugin_api::view::Color;
 use geppio_plugin_api::view::kind::TextVariant;
-use geppui::{Accessible, AutomationId, empty_state};
+use geppui::{Accessible, AutomationId, empty_state, wrapped_text};
 use gpui::{
     App, Axis, Bounds, Div, ParentElement, Pixels, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use super::cost::{on_a_line, on_many_lines};
+use super::cost::{self, on_a_line, on_many_lines};
 use super::{Drawn, Pen, id, piece, placed};
-use crate::look::{ICON, glyph};
+use crate::look::{BADGE, ICON, glyph};
 use crate::prepared::{Piece, What, Worded};
-
-/// The height of a badge.
-const BADGE: f32 = 18.0;
 
 /// `text`: its lines, each cut at its end or going on in others. It is drawn inside its own box, so
 /// marks stacked over a letter cover nothing beside it. One that is more than the draw has left is
@@ -40,9 +37,9 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<D
         words
     } else {
         // What is left is spent on the part that is drawn, or each list would have it again.
-        // Nothing costs more than twice its letters and its line by the lines that it is on.
         pen.said_more = true;
-        words.cut_to(std::mem::take(&mut pen.left) / 2)
+        let times = cost::times(&words, *wrap);
+        words.cut_to(std::mem::take(&mut pen.purse.left) / times)
     };
     let words = SharedString::from(words.text());
     let look = pen.look;
@@ -63,7 +60,7 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<D
         .when_some(height, |el, height| el.on_children_prepainted(sees(height)));
     let element = said(element, own, *variant, words.clone());
     let element = if *wrap {
-        element.child(words)
+        element.child(wrapped_text(words))
     } else if lines == 1 {
         element.truncate().child(words)
     } else {

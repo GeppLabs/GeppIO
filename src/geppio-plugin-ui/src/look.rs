@@ -17,6 +17,20 @@ pub(crate) struct Look {
 
 /// The size of an icon.
 pub(crate) const ICON: f32 = 16.0;
+/// The height of a control.
+pub(crate) const CONTROL: f32 = 28.0;
+/// The least width of a field beside others.
+pub(crate) const FIELD_WIDTH: f32 = 120.0;
+/// The width of a `select` that has the room.
+pub(crate) const SELECT_WIDTH: f32 = 180.0;
+/// The height of a badge.
+pub(crate) const BADGE: f32 = 18.0;
+/// The height of a switch or a checkbox with its label.
+pub(crate) const SWITCH: f32 = 18.0;
+/// The height of a row of a list before it was drawn once, and the least of any.
+pub(crate) const ROW: f32 = 28.0;
+/// The height of a `segmented`.
+pub(crate) const SEGMENTED: f32 = geppui::segmented::TRACK_HEIGHT;
 
 /// How the text of a variant is drawn.
 pub(crate) struct Letters {
@@ -56,9 +70,10 @@ impl Look {
     }
 
     pub(crate) fn letters(&self, variant: TextVariant) -> Letters {
+        let (size, line) = line_of(variant);
         let body = Letters {
-            size: 12.0,
-            line: 18.0,
+            size,
+            line,
             weight: FontWeight::NORMAL,
             color: self.theme.text,
             mono: false,
@@ -66,19 +81,24 @@ impl Look {
         match variant {
             TextVariant::Body => body,
             TextVariant::Caption => Letters {
-                size: 11.0,
-                line: 16.0,
                 color: self.theme.text_muted,
                 ..body
             },
             TextVariant::Heading => Letters {
-                size: 13.0,
-                line: 20.0,
                 weight: FontWeight::BOLD,
                 ..body
             },
             TextVariant::Code => Letters { mono: true, ..body },
         }
+    }
+}
+
+/// The size of the letters of a variant and the height of its lines.
+pub(crate) fn line_of(variant: TextVariant) -> (f32, f32) {
+    match variant {
+        TextVariant::Body | TextVariant::Code => (12.0, 18.0),
+        TextVariant::Caption => (11.0, 16.0),
+        TextVariant::Heading => (13.0, 20.0),
     }
 }
 

@@ -32,6 +32,11 @@ fn on_many_lines(text: &str) -> usize {
     cost_of(text) + cost::WRAP + size_of(text) / 2
 }
 
+/// The same for one with a letter that is written from the right: its lines are made at two widths.
+fn on_lines_from_the_right(text: &str) -> usize {
+    on_many_lines(text) + 2 * cost_of(text)
+}
+
 /// The nodes on screen whose id starts so.
 fn count(host: &mut ViewTest<Host>, prefix: &str) -> usize {
     let all = host.elements().into_iter();
@@ -55,6 +60,11 @@ fn every_kind_is_paid_for(cx: &mut TestAppContext) {
             "text, wrap",
             text("k", "x", r#""wrap":true"#),
             cost::TEXT + on_many_lines("x"),
+        ),
+        (
+            "text, wrap, from the right",
+            text("k", "\u{5d0}", r#""wrap":true"#),
+            cost::TEXT + on_lines_from_the_right("\u{5d0}"),
         ),
         (
             "icon",
@@ -102,13 +112,14 @@ fn every_kind_is_paid_for(cx: &mut TestAppContext) {
         ),
     ];
     for (kind, view, each) in kinds {
-        let fits = (DRAW_COST - cost::STACK) / each;
+        // In a row the column is one thing: past a number of nodes it would be laid flat.
+        let fits = (DRAW_COST - 2 * cost::STACK) / each;
         let mut paid = |count: usize| {
             let nodes: Vec<String> = (0..count)
                 .map(|n| view.replacen(r#""key":"k""#, &format!(r#""key":"k{n}""#), 1))
                 .collect();
             // Of a text that is not paid for this sign is all that shows, too.
-            let all = open(cx, &listed(&nodes)).elements();
+            let all = open(cx, &row("", &[&listed(&nodes)])).elements();
             !all.iter()
                 .any(|own| own.name.as_deref() == Some("\u{2026}"))
         };
@@ -155,22 +166,36 @@ fn past_the_budget_one_sign_stands_for_all_the_rest(cx: &mut TestAppContext) {
 fn a_text_is_cut_where_the_budget_ends(cx: &mut TestAppContext) {
     let long = r#"{"kind":"text","text":{"text":"long"}}"#;
     let each = cost::TEXT + on_a_line(&"x".repeat(LONG));
-    let fits = (DRAW_COST - cost::STACK) / each;
+    let around = 2 * cost::STACK;
+    let fits = (DRAW_COST - around) / each;
     let mut children = vec![r#"{"kind":"text","text":{"text":"long"},"visible":false}"#];
     children.extend(vec![long; fits]);
     let last = text("last", &"x".repeat(LONG), "");
     let past = text("past", "x", r#""visible":{"bind":"status.on"}"#);
     children.extend([last.as_str(), past.as_str()]);
-    let mut host = open(cx, &column("", &children));
-    let whole = name(&mut host, &format!("area-at-{fits}")).unwrap();
+    // In a row the column is one thing: with so much text it would be laid flat.
+    let mut host = open(cx, &row("", &[&column("", &children)]));
+    let whole = name(&mut host, &format!("area-at-0-{fits}")).unwrap();
     assert_eq!(whole.chars().count(), LONG, "the last one that fits");
-    let left = (DRAW_COST - cost::STACK) % each - cost::TEXT;
+    let left = (DRAW_COST - around) % each - cost::TEXT;
     let cut = name(&mut host, "area-last").unwrap();
     assert_eq!(cut.chars().count(), left / 2 - LINE_COST);
     assert!(cut.ends_with('\u{2026}'));
     assert!(!host.exists(REST), "the text says it");
     give(&mut host, &set(&Values::default(), &[("on", a_flag(true))]));
     assert!(!host.exists("area-past"));
+}
+
+/// One that is written from the right costs more where it goes on in other lines, so less of it is
+/// drawn, and what is drawn is within the budget.
+#[gpui::test]
+fn a_text_from_the_right_is_cut_by_what_its_lines_cost(cx: &mut TestAppContext) {
+    let own = text("own", &"\u{5d0}".repeat(4_000), r#""wrap":true"#);
+    let mut host = open(cx, &column("", &[&own]));
+    let cut = name(&mut host, "area-own").unwrap();
+    assert!(cut.ends_with('\u{2026}'));
+    let spent = cost::PART + cost::TEXT + on_lines_from_the_right(&cut);
+    assert!(spent <= DRAW_COST && 4 * spent > 3 * DRAW_COST, "{spent}");
 }
 
 /// The rows of a list take what the rest leaves, though they come before it in the tree: a long
@@ -242,9 +267,9 @@ fn a_closed_menu_pays_for_the_option_that_it_shows(cx: &mut TestAppContext) {
         )
     };
     let each = cost::SELECT + 60 * cost::OPTION + 2 * (LINE_COST + IN_A_LINE);
-    let fits = (DRAW_COST - cost::STACK) / each;
+    let fits = (DRAW_COST - 2 * cost::STACK) / each;
     let menus: Vec<String> = (0..=fits).map(menu).collect();
-    let mut host = open(cx, &listed(&menus));
+    let mut host = open(cx, &row("", &[&listed(&menus)]));
     assert!(host.exists(&format!("area-n{}", fits - 1)));
     assert!(!host.exists(&format!("area-n{fits}")) && host.exists(REST));
 }

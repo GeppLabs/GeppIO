@@ -237,8 +237,8 @@ fn a_scroll_keeps_its_place(cx: &mut TestAppContext) {
             host.surface.area.update(cx, |area, cx| {
                 let shown = area.shown.clone().expect("it shows a tree");
                 let same = shown.root().same().expect("a scroll is known");
-                let handle = area.kept.scroll(same).handle;
-                handle.set_offset(point(px(0.0), px(-50.0)));
+                let scroll = area.kept.scroll(same);
+                scroll.handle().set_offset(point(px(0.0), px(-50.0)));
                 cx.notify();
             });
         });

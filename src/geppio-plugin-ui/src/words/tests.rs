@@ -1,3 +1,5 @@
+use geppui::editor::words::{blank, unseen};
+
 use super::*;
 
 fn data(text: &str, lines: Lines) -> Words {
@@ -25,6 +27,22 @@ fn a_text_is_the_one_that_the_contract_draws() {
         &**Words::filled("{0} left", &[], Lines::One).text(),
         "{0} left"
     );
+}
+
+/// Nothing that moves, covers or hides what is beside it in a line gets to the screen from a text
+/// of a plugin: the contract's table has all that GeppUI knows of. The marks around an argument are
+/// the contract's own.
+#[test]
+fn what_nobody_sees_is_never_drawn() {
+    let all = (0..=u32::from(char::MAX)).filter_map(char::from_u32);
+    let found: Vec<char> = all.filter(|own| unseen(*own) || blank(*own)).collect();
+    assert!(found.len() > 80, "{found:?}");
+    for own in found {
+        assert!(invisible(own), "U+{:04X}", u32::from(own));
+        let drawn = data(&format!("a{own}b"), Lines::Many);
+        let kept = drawn.text().contains(own);
+        assert_eq!(kept, own == '\n', "U+{:04X}", u32::from(own));
+    }
 }
 
 #[test]
@@ -100,6 +118,21 @@ fn a_cut_costs_each_line_once_more() {
     assert_eq!(of(&"x".repeat(4_000)), LINE_COST + IN_A_LINE);
     assert_eq!(of("\u{5d0}"), LINE_COST + LETTER_COST);
     assert_eq!(of("\u{4e00}"), LINE_COST + AGAIN_COST);
+}
+
+/// A text that is written from the right is shaped line by line where it goes on in other lines, at
+/// each width that its place is tried at. Of any other one the line is only cut.
+#[test]
+fn a_text_from_the_right_pays_for_its_lines() {
+    let of = |text: &str| data(text, Lines::Many).cost_of_its_lines();
+    assert_eq!(of("abc\n\u{4e00}"), 0);
+    assert_eq!(
+        of("abc\u{5d0}"),
+        WIDTHS * (LINE_COST + 3 + LETTER_COST),
+        "one letter is enough"
+    );
+    let again = 2 * LINE_COST + LETTER_COST + AGAIN_COST;
+    assert_eq!(of("\u{628}\n\u{4e00}"), WIDTHS * again);
 }
 
 #[test]

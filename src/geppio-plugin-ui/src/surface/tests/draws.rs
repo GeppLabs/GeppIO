@@ -5,6 +5,7 @@ use std::time::Duration;
 use geppui::testing::ViewTest;
 use gpui::{ScrollDelta, ScrollEvent, TestAppContext, point, px};
 
+use super::in_view::wheel;
 use super::{Host, draws, focus_on, open, resize, show};
 use crate::testkit::{
     button, column, field, list, node, scroll, segmented, select, switch, tabs, text,
@@ -76,6 +77,22 @@ fn each_thing_that_a_person_does_draws_the_area_once(cx: &mut TestAppContext) {
     assert_eq!(wheel, 1, "a step of the wheel");
 }
 
+/// A draw goes by one look, however many parts and rows it draws one after the other.
+#[gpui::test]
+fn a_draw_asks_once_how_it_looks(cx: &mut TestAppContext) {
+    let keys: Vec<String> = (0..9).map(|n| format!("r{n}")).collect();
+    let rows: Vec<(&str, &str, &[&str])> =
+        keys.iter().map(|key| (key.as_str(), "", &[][..])).collect();
+    let mut all = vec![list("rows", &rows, "")];
+    all.extend((0..100).map(|n| text(&format!("n{n}"), "x", "")));
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let mut host = open(cx, &column("", &[&scroll("s", &all)]));
+    let before = host.read(|host, cx| (host.area(cx).draws, host.area(cx).looks));
+    host.update(|host, _, cx| host.surface.area.update(cx, |_, cx| cx.notify()));
+    let after = host.read(|host, cx| (host.area(cx).draws, host.area(cx).looks));
+    assert_eq!(after, (before.0 + 1, before.1 + 1));
+}
+
 /// The first draw of a tree does not know how high what wraps is, nor whether the area scrolls. It
 /// asks for others until it does, and they are few, however much is in it.
 #[gpui::test]
@@ -138,4 +155,16 @@ fn a_caret_draws_the_area_when_it_blinks(cx: &mut TestAppContext) {
     for _ in 0..2 {
         assert_eq!(during(&mut host, |host| host.elapse(PHASE)), 1);
     }
+    // One that is scrolled away blinks for nobody.
+    let mut all = vec![field("f", r#""value":"x""#)];
+    all.extend((0..200).map(|n| text(&format!("n{n}"), "x", "")));
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    show(&mut host, &column("", &all));
+    focus_on(&mut host, Some(node("f")));
+    host.elapse(PHASE);
+    wheel(&mut host, -900.0);
+    assert!(host.exists("area-f"));
+    host.elapse(PHASE);
+    assert_eq!(during(&mut host, |host| host.elapse(PHASE * 10)), 0);
+    host.assert_quiet();
 }

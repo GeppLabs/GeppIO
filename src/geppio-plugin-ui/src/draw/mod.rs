@@ -6,7 +6,9 @@ mod content;
 mod controls;
 pub(crate) mod cost;
 mod field;
+pub(crate) mod flow;
 mod list;
+mod scroller;
 mod stack;
 mod tabs;
 
@@ -17,36 +19,69 @@ use geppio_plugin_api::view::Flag;
 use geppio_plugin_api::view::NodeKey;
 use geppio_plugin_api::view::kind::Kind;
 use geppui::focus::ControlFocus;
-use geppui::{Accessible, AutomationId, RowState};
+use geppui::{Accessible, AutomationId, GroupKey, RowState, TabWay};
 use gpui::{
     AnyElement, App, Axis, Div, FocusHandle, IntoElement, ParentElement, Pixels, Role,
-    ScrollHandle, SharedString, Styled, Window, div,
+    ScrollHandle, SharedString, Stateful, Styled, Window, div,
 };
 
 use crate::act::{Seen, Tell, Teller};
+use crate::flat::Laid;
 use crate::kept::{Kept, Shown, Stay};
 use crate::look::Look;
-use crate::prepared::{Piece, Same, What, Worded};
+use crate::prepared::{Piece, Prepared, Same, What, Worded};
 use crate::surface::Application;
 use crate::values::Values;
 use crate::words::MORE;
 
-pub(crate) use cost::DRAW_COST;
+pub(crate) use cost::Purse;
+pub(crate) use flow::{Flowing, Why};
 pub(crate) use list::row;
+pub(crate) use scroller::Scroller;
 
-/// The height of a control, and its corner.
-const HEIGHT: f32 = 28.0;
+/// The corner of a control.
 const RADIUS: f32 = 7.0;
 /// The room that the bar of what scrolls takes at its side while there is one, and the bar's width.
 pub(crate) const BAR: (f32, f32) = (12.0, 5.0);
 
-/// Draws rows of a list, each with its state, when the list knows which are in view: after the
-/// area drew the rest.
-pub(crate) type DrawRows =
-    Rc<dyn Fn(&Shown, &[RowState], &mut Window, &mut App) -> Vec<AnyElement>>;
+/// What the library asks an area for once it knows what is in view: after the area drew the rest.
+pub(crate) trait InView {
+    /// Draws rows of a list, each with its state.
+    fn rows(
+        &self,
+        list: &Shown,
+        rows: &[RowState],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Vec<AnyElement>;
+
+    /// Draws part `index` of what is laid flat ([`flow::part`]).
+    fn part(
+        &self,
+        own: &Flowing,
+        index: usize,
+        why: Why,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement>;
+
+    /// The focus of what Tab stops at first in part `index`, going this way, which was not drawn yet.
+    fn stop(
+        &self,
+        laid: &Laid,
+        index: usize,
+        way: TabWay,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<FocusHandle>;
+
+    /// What the open tab of this number is in ([`flow::panel`]).
+    fn tab(&self, laid: &Laid, tab: GroupKey, window: &mut Window, cx: &mut App) -> Stateful<Div>;
+}
 
 /// What a draw goes by.
 pub(crate) struct Pen<'a> {
+    pub(crate) tree: Option<&'a Arc<Prepared>>,
     pub(crate) values: &'a Arc<Values>,
     pub(crate) look: &'a Look,
     pub(crate) application: &'a Application,
@@ -56,26 +91,27 @@ pub(crate) struct Pen<'a> {
     pub(crate) run: u64,
     pub(crate) kept: &'a mut Kept,
     pub(crate) tell: &'a Tell,
-    pub(crate) rows: &'a DrawRows,
+    pub(crate) area: &'a Rc<dyn InView>,
     pub(crate) window: &'a Window,
     pub(crate) cx: &'a mut App,
-    /// What this draw may still cost ([`DRAW_COST`]).
-    pub(crate) left: usize,
+    /// What this draw may still cost, and what it did.
+    pub(crate) purse: Purse,
     /// Whether something was more than was left: nothing else is drawn.
     pub(crate) spent: bool,
     /// Whether what is drawn says already that there is more.
     pub(crate) said_more: bool,
-    /// The field that the person is in and what it is in, from the root on. They are drawn whatever
-    /// is left: nothing goes from under a person's hands. Only the field is free: what it is in is
-    /// paid for like the rest, and past the budget there is no more of it than the way to the
-    /// field.
+    /// The field that the person is in, or the node of something laid flat that has the focus or is
+    /// to have it, and what it is in, from the root on. They are drawn whatever is left: nothing
+    /// goes from under a person's hands, and no focus to what is not there. Only a field that the
+    /// person is in is free: the rest is paid for like anything else, and past the budget there is
+    /// no more of it than the way to the node.
     pub(crate) way: &'a [Arc<Piece>],
     /// The id of the area, or of the row, that is drawn.
     pub(crate) within: SharedString,
     /// What is drawn, by the number that changes with its height, and the size of the area
     /// ([`crate::kept::Bar`]).
     pub(crate) stay: Stay,
-    /// Where the area is.
+    /// Where the area is, when it is laid out as a whole.
     pub(crate) place: &'a ScrollHandle,
     /// Whether what is drawn stands beside something that scrolls, or may: how high it is matters
     /// before it is laid out.
@@ -91,13 +127,14 @@ impl Pen<'_> {
 
     /// Takes `cost` from what is left. If that is less, the draw is over.
     fn pay(&mut self, cost: usize) -> bool {
-        let left = self.left.checked_sub(cost).filter(|_| !self.spent);
+        let left = self.purse.left.checked_sub(cost);
+        let left = left.filter(|_| !self.spent);
         self.spent |= left.is_none();
-        self.left = left.unwrap_or(self.left);
+        self.purse.left = left.unwrap_or(self.purse.left);
         left.is_some()
     }
 
-    /// Whether `piece` is the field that the person is in, or holds it.
+    /// Whether `piece` is what the person is in, or holds it.
     fn is_on_way(&self, piece: &Piece) -> bool {
         self.way.iter().any(|own| std::ptr::eq(&**own, piece))
     }
@@ -195,9 +232,8 @@ pub(crate) fn piece(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Optio
     if !piece.is_shown(pen.values) {
         return None;
     }
-    if !pen.takes(piece) {
-        let said = std::mem::replace(&mut pen.said_more, true);
-        return (!said).then(|| not_shown(pen));
+    if let Err(instead) = paid(piece, pen) {
+        return instead;
     }
     match piece.what() {
         What::Column(style) => Some(stack::stack(piece, style, Axis::Vertical, along, pen)),
@@ -223,6 +259,15 @@ pub(crate) fn piece(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Optio
         // Their list and their tabs draw them.
         What::ListItem { .. } | What::Tab { .. } => None,
     }
+}
+
+/// Takes what `piece` costs, which shows, or gives what is drawn instead of it.
+fn paid(piece: &Piece, pen: &mut Pen<'_>) -> Result<(), Option<Drawn>> {
+    if pen.takes(piece) {
+        return Ok(());
+    }
+    let said = std::mem::replace(&mut pen.said_more, true);
+    Err((!said).then(|| not_shown(pen)))
 }
 
 /// What stands for the node that a draw does not pay for, and for all that comes after it: a person

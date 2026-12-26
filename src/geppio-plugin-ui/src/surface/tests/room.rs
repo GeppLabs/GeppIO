@@ -32,7 +32,7 @@ fn rows(key: &str, count: usize) -> String {
 
 /// How much higher than the area its content is.
 fn past(host: &ViewTest<Host>) -> f32 {
-    host.read(|host, cx| f32::from(host.area(cx).bar.handle.max_offset().y))
+    host.read(|host, cx| f32::from(host.area(cx).bar.past()))
 }
 
 /// Without something in it that scrolls, what does not fit would be cut with no sign of it: for the
@@ -143,24 +143,27 @@ fn a_bar_that_showed_stays(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_bar_goes_with_what_it_was_for(cx: &mut TestAppContext) {
     let hides = |view: String| view.replacen('{', r#"{"visible":{"bind":"status.on"},"#, 1);
-    let high = hides(column("", &of(&lines("n", 10))));
     let fits = text("fits", "x", "");
     let on = set(&Values::default(), &[("on", a_flag(true))]);
-    for view in [column("", &[&fits, &high]), scroll("s", &[&fits, &high])] {
-        let mut host = open(cx, &view);
-        give(&mut host, &on);
-        assert_eq!(rect(&mut host, "area-fits").2, 188.0, "{view}");
-        give(&mut host, &Values::default());
-        assert_eq!(rect(&mut host, "area-fits").2, 200.0, "{view}");
+    // The second time it is laid flat.
+    for count in [10, 100] {
+        let high = hides(column("", &of(&lines("n", count))));
+        for view in [column("", &[&fits, &high]), scroll("s", &[&fits, &high])] {
+            let mut host = open(cx, &view);
+            give(&mut host, &on);
+            assert_eq!(rect(&mut host, "area-fits").2, 188.0, "{view}");
+            give(&mut host, &Values::default());
+            assert_eq!(rect(&mut host, "area-fits").2, 200.0, "{view}");
+            host.assert_quiet();
+        }
+        let (many, fits) = (lines("n", count), [fits.as_str()]);
+        let parts = [("high", &of(&many)[..]), ("low", &fits[..])];
+        let mut host = open(cx, &tabs("t", "high", &parts, ""));
+        assert_eq!(rect(&mut host, "area-n0").2, 188.0);
+        host.click("area-t-tab-2");
+        assert_eq!(rect(&mut host, "area-fits").2, 200.0);
         host.assert_quiet();
     }
-    let (many, fits) = (lines("n", 10), [fits.as_str()]);
-    let parts = [("high", &of(&many)[..]), ("low", &fits[..])];
-    let mut host = open(cx, &tabs("t", "high", &parts, ""));
-    assert_eq!(rect(&mut host, "area-n0").2, 188.0);
-    host.click("area-t-tab-2");
-    assert_eq!(rect(&mut host, "area-fits").2, 200.0);
-    host.assert_quiet();
 }
 
 /// A column that grows is as high as the area, and a higher one as high as what it holds.

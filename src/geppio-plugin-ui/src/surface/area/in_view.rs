@@ -1,0 +1,171 @@
+//! What the area draws, all at once and then what is in view, from one budget.
+
+use std::rc::Rc;
+
+use geppio_plugin_api::view::NodeKey;
+use geppui::{GroupKey, RowState, TabWay};
+use gpui::{
+    AnyElement, App, Context, Div, ElementId, FocusHandle, InteractiveElement, Stateful,
+    WeakEntity, Window, div,
+};
+
+use super::Area;
+use crate::draw::{self, Flowing, InView, Pen, Why, flow};
+use crate::flat::Laid;
+use crate::kept::Shown;
+use crate::look::Look;
+
+/// An area as the library asks it for what is in view. One that is gone draws nothing.
+pub(super) struct Drawer(pub(super) WeakEntity<Area>);
+
+impl InView for Drawer {
+    fn rows(
+        &self,
+        list: &Shown,
+        rows: &[RowState],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Vec<AnyElement> {
+        let area = &self.0;
+        let drawn = area.update(cx, |area, cx| area.draw_rows(list, rows, window, cx));
+        drawn.unwrap_or_default()
+    }
+
+    fn part(
+        &self,
+        own: &Flowing,
+        index: usize,
+        why: Why,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<AnyElement> {
+        let area = &self.0;
+        let drawn = area.update(cx, |area, cx| {
+            #[cfg(test)]
+            {
+                area.parts += 1;
+            }
+            area.draw(false, window, cx, |pen| flow::part(own, index, why, pen))
+        });
+        drawn.ok().flatten()
+    }
+
+    fn stop(
+        &self,
+        laid: &Laid,
+        index: usize,
+        way: TabWay,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<FocusHandle> {
+        let area = &self.0;
+        let stop = area.update(cx, |area, cx| area.stop_in(laid, index, way, window, cx));
+        stop.ok().flatten()
+    }
+
+    fn tab(&self, laid: &Laid, tab: GroupKey, window: &mut Window, cx: &mut App) -> Stateful<Div> {
+        let panel = laid.tab(tab).and_then(|own| {
+            let area = &self.0;
+            let panel = area.update(cx, |area, cx| {
+                area.draw(false, window, cx, |pen| flow::panel(&own, pen))
+            });
+            panel.ok()
+        });
+        panel.unwrap_or_else(|| div().id(ElementId::Integer(tab)))
+    }
+}
+
+impl Area {
+    /// Draws what is left for, `beside` something that scrolls or not ([`Pen::beside`]).
+    pub(super) fn draw<R>(
+        &mut self,
+        beside: bool,
+        window: &Window,
+        cx: &mut App,
+        draw: impl FnOnce(&mut Pen<'_>) -> R,
+    ) -> R {
+        let look = self.look(window, cx);
+        let mut pen = Pen {
+            tree: self.shown.as_ref(),
+            values: &self.values,
+            look: &look,
+            application: &self.application,
+            plugin: &self.plugin,
+            run: self.shown.as_ref().map_or(0, |shown| shown.run().number),
+            kept: &mut self.kept,
+            tell: &self.tell,
+            area: &self.drawer,
+            window,
+            cx,
+            purse: self.purse,
+            within: self.id.clone().unwrap_or_default(),
+            stay: (self.contents, self.size),
+            place: self.bar.handle(),
+            spent: false,
+            said_more: false,
+            way: &self.way,
+            beside,
+            aside: false,
+        };
+        let drawn = draw(&mut pen);
+        self.purse = pen.purse;
+        drawn
+    }
+
+    /// What all that it shows costs, worked out as far as `most`.
+    #[cfg(test)]
+    pub(in crate::surface) fn price(
+        &mut self,
+        most: usize,
+        window: &Window,
+        cx: &mut App,
+    ) -> usize {
+        self.draw(false, window, cx, |pen| {
+            let root = pen.tree.map(|tree| tree.root().clone());
+            root.map_or(0, |root| draw::cost::price(&root, most, pen))
+        })
+    }
+
+    /// What the draw under way looks like: what it draws in view, one after the other, goes by one
+    /// look.
+    pub(super) fn look(&mut self, window: &Window, cx: &App) -> Rc<Look> {
+        #[cfg(test)]
+        {
+            self.looks += usize::from(self.look.is_none());
+        }
+        let new = || Rc::new(Look::of(window, cx));
+        self.look.get_or_insert_with(new).clone()
+    }
+
+    /// Draws rows of a list, which come into view with it.
+    fn draw_rows(
+        &mut self,
+        list: &Shown,
+        rows: &[RowState],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        #[cfg(test)]
+        {
+            self.built += rows.len();
+        }
+        let Some(own) = list.list() else {
+            return Vec::new();
+        };
+        let drawn = self.draw(false, window, cx, |pen| {
+            let before = pen.purse.left;
+            let row = |state: &RowState| draw::row(list.row(&own, state.index), state, pen);
+            let drawn = rows.iter().map(row).collect();
+            pen.purse.drew_rows(before - pen.purse.left, pen.spent);
+            drawn
+        });
+        if let Some(key) = own.key() {
+            let are_there = |key: &NodeKey| {
+                let mut rows = rows.iter();
+                rows.any(|state| list.row(&own, state.index).key() == Some(key))
+            };
+            self.settle_rows(key, are_there, window, cx);
+        }
+        drawn
+    }
+}

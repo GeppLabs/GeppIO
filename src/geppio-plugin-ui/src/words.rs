@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use geppio_plugin_api::text::{combining, invisible};
 use geppio_plugin_api::view::{Data, Lines, drawable, filled};
+use geppui::editor::words::turns;
 
 /// What a line counts for besides its UTF-16 units: a text of line feeds alone would otherwise be
 /// next to nothing.
@@ -28,6 +29,9 @@ pub(crate) const EMOJI_COST: usize = 900;
 /// What it costs at most to shape a letter again that this draw has shaped already.
 pub(crate) const AGAIN_COST: usize = 40;
 
+/// At how many widths a stack tries a text that goes on in other lines.
+pub(crate) const WIDTHS: usize = 2;
+
 /// The most that a place of one line shows of a text, in UTF-16 units: the option of a menu, a
 /// title, a tooltip. Nobody sees more of it.
 pub(crate) const IN_A_LINE: usize = 256;
@@ -49,7 +53,12 @@ pub(crate) struct Words {
     text: Arc<str>,
     size: usize,
     cost: usize,
+    lines: u32,
+    /// How wide its lines are together, about, in hundredths of the size of the letters.
+    wide: u32,
     seen: bool,
+    /// What it costs besides where it goes on in other lines.
+    its_lines: usize,
     /// What a place of one line shows of it, when that is less than all: cut once, by the thread
     /// that worked the text out, however many draws show it.
     line: Option<Arc<Words>>,
@@ -89,7 +98,14 @@ impl Words {
         Words {
             size: size_of(&text),
             cost: cost_of(&text),
+            lines: 1 + text.chars().filter(|own| *own == '\n').count() as u32,
+            wide: text.chars().map(wide).sum(),
             seen,
+            its_lines: if text.contains(turns) {
+                WIDTHS * cost_again(&text, usize::MAX)
+            } else {
+                0
+            },
             text: text.into(),
             line: None,
         }
@@ -110,6 +126,16 @@ impl Words {
         self.cost
     }
 
+    /// How many lines it has where none goes on in another.
+    pub(crate) fn lines(&self) -> f32 {
+        self.lines as f32
+    }
+
+    /// How wide its lines are together, about, in letters of this size: what is drawn tells.
+    pub(crate) fn wide(&self, size: f32) -> f32 {
+        self.wide as f32 * size / 100.0
+    }
+
     /// What a place of one line shows of it ([`IN_A_LINE`]).
     pub(crate) fn in_a_line(&self) -> &Words {
         self.line.as_deref().unwrap_or(self)
@@ -118,11 +144,14 @@ impl Words {
     /// What it costs besides when its place is narrower than its lines: what fits of each is shaped
     /// once more, with the ellipsis.
     pub(crate) fn cost_of_a_cut(&self) -> usize {
-        let again = |line: &str| {
-            let fits = line.chars().take(IN_A_LINE);
-            LINE_COST + fits.map(|own| cost(own).min(AGAIN_COST)).sum::<usize>()
-        };
-        self.text.split('\n').map(again).sum()
+        cost_again(&self.text, IN_A_LINE)
+    }
+
+    /// What it costs besides where it goes on in other lines: nothing, for the line that was shaped
+    /// is only cut. One that is written from the right is cut first and shaped line by line then,
+    /// at each of the [`WIDTHS`] that the stacks it is in try it at.
+    pub(crate) fn cost_of_its_lines(&self) -> usize {
+        self.its_lines
     }
 
     /// Whether it has anything to see. A name that has nothing is not one: what it would name is
@@ -197,6 +226,15 @@ pub(crate) fn cost_of(text: &str) -> usize {
     LINE_COST + text.chars().map(cost).sum::<usize>()
 }
 
+/// What it costs to shape `most` letters of each line of `text` once more.
+fn cost_again(text: &str, most: usize) -> usize {
+    let line = |line: &str| {
+        let letters = line.chars().take(most);
+        LINE_COST + letters.map(|own| cost(own).min(AGAIN_COST)).sum::<usize>()
+    };
+    text.split('\n').map(line).sum()
+}
+
 /// What a character counts for; a line feed starts another line.
 fn size(character: char) -> usize {
     match character {
@@ -218,6 +256,16 @@ fn cost(character: char) -> usize {
         '\u{900}'..='\u{1dff}' => CLUSTER_COST,
         '\u{1f000}'..='\u{1faff}' => EMOJI_COST,
         _ => SIGN_COST,
+    }
+}
+
+/// How wide a character is, about, in hundredths of its size.
+fn wide(character: char) -> u32 {
+    match cost(character) {
+        _ if character == '\n' => 0,
+        1 | LETTER_COST => 52,
+        CLUSTER_COST => 60,
+        _ => 100,
     }
 }
 

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use geppio_plugin_api::limits::TEXT_DATA_UNITS;
 use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_api::view::{Data, NodeKey, Target, drawable_in_place};
-use geppui::{ListState, TabStripState, TextField, TextFieldEvent};
+use geppui::{ListState, TabStripState, TabWay, TextField, TextFieldEvent};
 use gpui::{App, AppContext, Entity, FocusHandle, Pixels, Subscription, Window};
 
 use crate::act::{Did, Seen, Teller};
@@ -30,8 +30,8 @@ pub(crate) use focus::Place;
 use heights::Heights;
 pub(crate) use held::Held;
 use held::Own;
+pub(crate) use rows::Shown;
 use rows::{Lines, Present, Strip};
-pub(crate) use rows::{ROW, Shown};
 
 /// What is kept of the nodes of an area.
 #[derive(Default)]
@@ -273,9 +273,30 @@ impl Kept {
             .or_else(|| own.options.iter().find_map(|option| of(Some(&option.key))))
     }
 
+    /// The focus of what Tab stops at first in `piece` itself, going this way, if the draw under way
+    /// showed it.
+    pub(crate) fn stop_of(&self, piece: &Piece, way: TabWay) -> Option<FocusHandle> {
+        let same = piece.same()?;
+        let of = |part: Option<&NodeKey>| self.focuses.of(&(same.clone(), part.cloned()));
+        let What::Segmented(own) = piece.what() else {
+            return of(None);
+        };
+        let options = own.options.iter();
+        let mut options = options.filter_map(|option| of(Some(&option.key)));
+        match way {
+            TabWay::Forward => options.next(),
+            TabWay::Backward => options.next_back(),
+        }
+    }
+
     /// The focus of `list`, if the draw under way showed it.
     pub(crate) fn way_into_list(&self, list: &NodeKey) -> Option<FocusHandle> {
         self.focuses.of(&(list_of(list), None))
+    }
+
+    /// What has the focus, drawn or not.
+    pub(crate) fn focused(&self, window: &Window) -> Option<&Place> {
+        self.focuses.focused(window)
     }
 
     /// What has the focus though the draw under way did not show it.

@@ -10,17 +10,15 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use super::{Drawn, HEIGHT, Pen, RADIUS, id, placed};
+use super::{Drawn, Pen, RADIUS, id, placed};
 use crate::act::Did;
-use crate::look::{ICON, glyph};
+use crate::look::{CONTROL, ICON, SWITCH, glyph};
 use crate::prepared::{Piece, Switch, What};
 
 /// A button is never wider: past it, its text is cut.
 const WIDEST: f32 = 280.0;
 /// The side of a checkbox.
 const BOX: f32 = 14.0;
-/// The height of a switch or a checkbox with its label.
-const TURNED: f32 = 18.0;
 /// The opacity of what nobody can use now.
 const DIMMED: f32 = 0.5;
 
@@ -43,13 +41,13 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
     let danger = pen.look.theme.destructive;
     let teller = pen.teller(own, same);
     let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| teller.say(Did::Pressed, cx);
-    let height = pen.look.metrics.px(HEIGHT);
+    let height = pen.look.metrics.px(CONTROL);
     let place = placed(div(), along, None, false).flex();
     if let (true, Some(icon)) = (icon_only, icon) {
         let button = geppui::icon_button(id(own), glyph(*icon))
             .label(pen.name_on_a_line(label, Kind::Button))
             .tooltip_caption(pen.plugin.clone())
-            .size(HEIGHT, ICON)
+            .size(CONTROL, ICON)
             .radius(RADIUS)
             .disabled(disabled)
             .when_some(focus, |button, focus| button.focus(focus))
@@ -60,7 +58,7 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
     }
     let button = geppui::button(id(own))
         .label(pen.name(label, Kind::Button))
-        .height(HEIGHT, RADIUS)
+        .height(CONTROL, RADIUS)
         .text(12.0, 500.0)
         .gap(6.0)
         .max_width(WIDEST)
@@ -134,5 +132,5 @@ pub(super) fn switch(
         .when(disabled, |el| el.opacity(DIMMED))
         .child(control)
         .child(words);
-    Some(Drawn::whole(element, m.px(TURNED)))
+    Some(Drawn::whole(element, m.px(SWITCH)))
 }

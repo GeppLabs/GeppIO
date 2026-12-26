@@ -6,13 +6,12 @@ use geppio_plugin_api::view::kind::Kind;
 use geppui::input_frame;
 use gpui::{Axis, Focusable, Styled, prelude::FluentBuilder};
 
-use super::{Drawn, HEIGHT, Pen, RADIUS, id, wide};
+use super::{Drawn, Pen, RADIUS, id, wide};
+use crate::look::{CONTROL, FIELD_WIDTH};
 use crate::prepared::{Piece, What};
 
 /// The space at each side of the text.
 const PADDING: f32 = 8.0;
-/// The least room of a field in a row.
-const NARROWEST: f32 = 120.0;
 
 /// `textField`.
 pub(super) fn field(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<Drawn> {
@@ -42,8 +41,8 @@ pub(super) fn field(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<
     }
     let m = pen.look.metrics;
     let element = wide(input_frame(&field), along, None)
-        .height(HEIGHT, RADIUS)
+        .height(CONTROL, RADIUS)
         .padding(PADDING)
-        .when(along == Axis::Horizontal, |el| el.min_w(m.px(NARROWEST)));
-    Some(Drawn::whole(element, m.px(HEIGHT)))
+        .when(along == Axis::Horizontal, |el| el.min_w(m.px(FIELD_WIDTH)));
+    Some(Drawn::whole(element, m.px(CONTROL)))
 }

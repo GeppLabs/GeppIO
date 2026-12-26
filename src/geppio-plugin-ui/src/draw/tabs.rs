@@ -10,8 +10,9 @@ use gpui::{
     div, px,
 };
 
-use super::{Drawn, HEIGHT, Pen, id, placed, stack, wide};
+use super::{Drawn, Pen, id, placed, stack, wide};
 use crate::act::Did;
+use crate::look::CONTROL;
 use crate::prepared::{Piece, What, Worded};
 use crate::words::MORE;
 
@@ -61,17 +62,18 @@ impl TabItems for Titles {
     }
 }
 
-/// `tabs`: the titles in a line, which scrolls when they do not fit, and under it what the open
-/// tab holds, from top to bottom. One that is open and hidden stays open, and shows nothing.
+/// What is drawn of `tabs` but for what is in the open one.
+pub(super) struct Strip {
+    pub(super) element: AnyElement,
+    /// The open tab, when it shows, and its name.
+    open: Option<(Arc<Piece>, SharedString)>,
+}
+
+/// The titles of `tabs` in a line, which scrolls when they do not fit.
 ///
-/// Past the budget it is drawn only when the field that the person is in is in it: then the open
-/// tab is there alone, and a sign stands for what the titles say.
-pub(super) fn tabs(
-    own: &Arc<Piece>,
-    label: &Worded,
-    along: Axis,
-    pen: &mut Pen<'_>,
-) -> Option<Drawn> {
+/// Past the budget they are drawn only when what the person is in is in the open tab: then that one
+/// is there alone, and a sign stands for what the titles say.
+pub(super) fn titles(own: &Arc<Piece>, label: &Worded, pen: &mut Pen<'_>) -> Option<Strip> {
     let same = own.same()?;
     let name = pen.name(label, Kind::Tabs);
     let (state, numbers) = pen.kept.strip(own, same);
@@ -92,7 +94,7 @@ pub(super) fn tabs(
         }
         let name = pen.name(label, Kind::Tab);
         if is_open {
-            open = Some((number, tab, name.clone()));
+            open = Some((number, tab.clone(), name.clone()));
         }
         let text = if unpaid {
             MORE.into()
@@ -111,22 +113,37 @@ pub(super) fn tabs(
     let teller = pen.teller(own, same);
     let strip = geppui::tab_strip(id(own), &state, titles)
         .name(name)
-        .height(HEIGHT)
+        .height(CONTROL)
         .focus(focus)
         .on_select(move |number, _, _, cx| teller.say(Did::WentTo(number), cx))
         .flex_none()
         .w_full()
         .border_b(m.border(1.0))
         .border_color(pen.look.theme.border);
-    let mut least = m.px(HEIGHT);
+    Some(Strip {
+        element: strip.into_any_element(),
+        open: open.map(|(_, tab, name)| (tab, name)),
+    })
+}
+
+/// `tabs`: the titles, and under them what the open tab holds, from top to bottom. One that is open
+/// and hidden stays open, and shows nothing.
+pub(super) fn tabs(
+    own: &Arc<Piece>,
+    label: &Worded,
+    along: Axis,
+    pen: &mut Pen<'_>,
+) -> Option<Drawn> {
+    let Strip { element, open } = titles(own, label, pen)?;
+    let mut least = pen.look.metrics.px(CONTROL);
     let mut yields = false;
-    let part = open.map(|(_, tab, name)| {
-        let children = stack::children(tab, Axis::Vertical, pen);
+    let part = open.map(|(tab, name)| {
+        let children = stack::children(&tab, Axis::Vertical, pen);
         let inside = children.under_each_other(px(0.0));
         least += inside;
         yields = children.yields;
         placed(div(), Axis::Vertical, yields.then_some(inside), false)
-            .automation_id(id(tab))
+            .automation_id(id(&tab))
             .accessible(Role::TabPanel, name)
             .flex()
             .flex_col()
@@ -135,7 +152,7 @@ pub(super) fn tabs(
     let element = wide(div(), along, yields.then_some(least))
         .flex()
         .flex_col()
-        .child(strip)
+        .child(geppui::part_ids(own.space(), element))
         .children(part);
     Some(Drawn {
         element: element.into_any_element(),

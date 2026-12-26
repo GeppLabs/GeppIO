@@ -97,7 +97,8 @@ impl Surface {
             .update(cx, |area, cx| area.focus_on(target, act, window, cx));
     }
 
-    /// The area as an element that fills the place it is put in.
+    /// The area as an element that fills the place it is put in. That is to have a height of its own: in
+    /// one that is as high as its content every draw would build all there is.
     pub fn element(&self) -> impl IntoElement + use<> {
         AreaElement(self.area.clone())
     }

@@ -10,7 +10,8 @@
 //!    nothing changes one after it was made. Both are let go there too: a [`Surface`] gives back
 //!    the one that another takes the place of, and keeps nothing of it.
 //! 2. **On it**, a [`Surface`] draws the latest of both. Each time that it is drawn it builds what
-//!    shows of the tree again, at a cost that has a limit. It is drawn when it was given something
+//!    shows of the tree again, at a cost that has a limit. What scrolls and holds much is built as
+//!    far as it is in view. It is drawn when it was given something
 //!    that it shows, when the person did something in it, and with the window when all of that is
 //!    drawn again, as when the focus moves. While only something beside it changes, the window
 //!    paints it from the frame before, except while assistive technology reads the window. It keeps
@@ -20,6 +21,7 @@
 
 mod act;
 mod draw;
+mod flat;
 mod kept;
 mod look;
 mod prepared;

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use geppio_plugin_api::bind::Binding;
 use geppio_plugin_api::icon::Icon;
 use geppio_plugin_api::text::Locale;
-use geppio_plugin_api::view::kind::{ButtonVariant, Kind, TextVariant};
+use geppio_plugin_api::view::kind::{ButtonVariant, Justify, Kind, TextVariant};
 use geppio_plugin_api::view::{Color, Data, Flag, Lines, NodeKey, Stack, Target};
 use geppio_plugin_api::{Texts, Tree};
 
@@ -22,6 +22,10 @@ use crate::words::Words;
 /// thousands of times, each with an argument, comes near it; what is past it is cut.
 pub(crate) const TREE_SIZE: usize = 1 << 20;
 
+/// What scrolls and holds more than this is laid flat, and only what is in view of it is drawn
+/// ([`crate::flat`]): so many nodes, or fewer with much text. What it looks like is no matter of that.
+pub(crate) const FEW: usize = 64;
+
 /// A tree ready to be drawn. Nothing changes one: another tree, another language or another place
 /// is another one.
 #[derive(Debug)]
@@ -30,9 +34,12 @@ pub struct Prepared {
     root: Arc<Piece>,
     run: Run,
     reads: Vec<Binding>,
+    /// Every node, each parent before its children, with the place here of what it is in.
+    nodes: Vec<(Arc<Piece>, Option<u32>)>,
     named: HashMap<Target, Named>,
     holders: Vec<Arc<Piece>>,
     scrolls: bool,
+    flat: bool,
 }
 
 /// The run of the plugin that gave a tree: what the person did before it came to know of an area
@@ -72,6 +79,11 @@ pub(crate) struct Piece {
     kind: Kind,
     key: Option<NodeKey>,
     same: Option<Same>,
+    /// Its place in [`Prepared::nodes`].
+    place: u32,
+    space: u64,
+    flat: bool,
+    long: bool,
     visible: Flag,
     what: What,
     children: Vec<Arc<Piece>>,
@@ -314,6 +326,16 @@ impl Prepared {
         self.scrolls
     }
 
+    /// Whether the area itself is laid flat ([`crate::flat`]).
+    pub(crate) fn is_flat(&self) -> bool {
+        self.flat
+    }
+
+    /// The node at `place` ([`Piece::place`]).
+    pub(crate) fn node(&self, place: u32) -> Option<&Arc<Piece>> {
+        Some(&self.nodes.get(place as usize)?.0)
+    }
+
     /// The values it shows, each once.
     pub(crate) fn reads(&self) -> &[Binding] {
         &self.reads
@@ -326,19 +348,14 @@ impl Prepared {
 
     /// The nodes that `same` is in, from the root on, and itself; none when it is not in the tree.
     pub(crate) fn way_to(&self, same: &Same) -> Vec<Arc<Piece>> {
-        fn goes<'a>(from: &'a Arc<Piece>, to: &Arc<Piece>, way: &mut Vec<&'a Arc<Piece>>) -> bool {
-            way.push(from);
-            if Arc::ptr_eq(from, to) || from.children.iter().any(|child| goes(child, to, way)) {
-                return true;
-            }
-            way.pop();
-            false
-        }
+        let mut next = self.named_as(same).map(|named| named.piece.place);
         let mut way = Vec::new();
-        if let Some(named) = self.named_as(same) {
-            goes(&self.root, &named.piece, &mut way);
+        while let Some((piece, around)) = next.and_then(|place| self.nodes.get(place as usize)) {
+            way.push(piece.clone());
+            next = *around;
         }
-        way.into_iter().cloned().collect()
+        way.reverse();
+        way
     }
 
     /// Whether it has this node, shown or not.
@@ -394,9 +411,56 @@ impl Piece {
         self.same.as_ref()
     }
 
+    /// Where it is among the nodes of its tree.
+    pub(crate) fn place(&self) -> u32 {
+        self.place
+    }
+
+    /// A number that no other node of the tree has, and that the same id has in every tree: what is
+    /// drawn of a node of a column has its ids in a space of this number.
+    pub(crate) fn space(&self) -> u64 {
+        self.space
+    }
+
+    /// Whether it lies in a column as if its children were that column's own: a column does, and
+    /// `tabs` with what its open tab holds, where the column that they are in gives them all of its
+    /// width.
+    pub(crate) fn is_flat(&self) -> bool {
+        self.flat
+    }
+
+    /// Whether it is a `scroll` that is laid flat ([`crate::flat`]): it holds more than [`FEW`],
+    /// is in no other one, and has its room from what is around it.
+    pub(crate) fn is_long(&self) -> bool {
+        self.long
+    }
+
+    /// Whether it takes the free space of the stack that it is in.
+    fn grows(&self) -> bool {
+        matches!(&self.what, What::Column(own) | What::Row(own) if own.grow)
+    }
+
+    /// Whether the free space that it takes moves something in it, shown or not.
+    fn shares_room(&self) -> bool {
+        let What::Column(own) = &self.what else {
+            return self.grows();
+        };
+        let moves = own.justify != Justify::Start;
+        let mut children = self.children.iter().rev();
+        let last = children.next().is_some_and(|last| last.shares_room());
+        own.grow && (moves || last || children.any(|child| child.grows()))
+    }
+
     /// Whether it shows now.
     pub(crate) fn is_shown(&self, values: &Values) -> bool {
         self.visible.is_on(|bind| values.flag(bind))
+    }
+
+    /// Whether something is drawn of it now: a badge without a text to see is not there, or an empty
+    /// pill would say that something is wrong.
+    pub(crate) fn is_there(&self, values: &Values) -> bool {
+        let empty = |text: &Worded| !text.now(values).is_some_and(Words::seen);
+        self.is_shown(values) && !matches!(&self.what, What::Badge { text, .. } if empty(text))
     }
 
     /// What it is.
@@ -412,3 +476,5 @@ impl Piece {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_flat;

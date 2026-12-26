@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
-use gpui::{App, Window};
+use gpui::App;
 
-use super::focus::Place;
 use super::*;
 use crate::prepared::Run;
 use crate::testkit::{RUN, field, key, node, prepared, prepared_by, row, segmented};
@@ -13,11 +12,6 @@ impl Kept {
     pub(crate) fn written(&self, target: &Target, cx: &App) -> Option<String> {
         let own: Same = Arc::new((Kind::TextField, target.clone()));
         Some(self.fields.get(&own)?.entity.read(cx).text().to_owned())
-    }
-
-    /// The place that has the focus, drawn or not.
-    pub(crate) fn focused(&self, window: &Window) -> Option<&Place> {
-        self.focuses.focused(window)
     }
 
     /// The state of the list `key`.

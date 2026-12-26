@@ -19,7 +19,7 @@ pub(super) fn rect(host: &mut ViewTest<Host>, id: &str) -> (f32, f32, f32, f32) 
 }
 
 /// The same, of a stack: it says nothing, so only a test finds it.
-fn place(host: &mut ViewTest<Host>, id: &'static str) -> (f32, f32, f32, f32) {
+pub(super) fn place(host: &mut ViewTest<Host>, id: &'static str) -> (f32, f32, f32, f32) {
     let place = host.cx().debug_bounds(id);
     numbers(place.unwrap_or_else(|| panic!("{id} is not drawn")))
 }

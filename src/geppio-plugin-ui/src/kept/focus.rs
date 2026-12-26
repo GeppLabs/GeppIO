@@ -63,8 +63,7 @@ impl Focuses {
             .map(|(place, _)| place)
     }
 
-    /// The place that has the focus, drawn or not.
-    #[cfg(test)]
+    /// The place that has the focus, drawn or not. It looks at every place too.
     pub(crate) fn focused(&self, window: &Window) -> Option<&Place> {
         let mut own = self.of.iter();
         own.find(|(_, own)| own.handle.is_focused(window))

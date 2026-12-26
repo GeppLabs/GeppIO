@@ -7,14 +7,11 @@ use geppio_plugin_api::view::kind::Kind;
 use geppui::{Segment, SelectOption};
 use gpui::{App, Axis, ParentElement, SharedString, Styled, div};
 
-use super::{Drawn, HEIGHT, Pen, id, placed};
+use super::{Drawn, Pen, id, placed};
 use crate::act::Did;
+use crate::look::{CONTROL, SEGMENTED, SELECT_WIDTH};
 use crate::prepared::{Choice, Choosable, Piece};
 
-/// The width of a `select` that has the room.
-const WIDTH: f32 = 180.0;
-/// The height of a `segmented`.
-const BESIDE_HEIGHT: f32 = geppui::segmented::TRACK_HEIGHT;
 /// The most of the text of one of the options side by side, in UTF-16 units: nothing else cuts it.
 pub(super) const BESIDE: usize = 64;
 
@@ -46,7 +43,7 @@ pub(super) fn select(
     let mut select = geppui::select(id(own), options, selected)
         .label(name)
         .caption(pen.plugin.clone())
-        .metrics(HEIGHT, 12.0, 18.0)
+        .metrics(CONTROL, 12.0, 18.0)
         .disabled(disabled)
         .on_change(move |id, _, cx: &mut App| {
             if let Some((_, key)) = keys.iter().find(|(own, _)| own == id) {
@@ -58,9 +55,9 @@ pub(super) fn select(
     }
     let m = pen.look.metrics;
     let element = placed(div(), along, None, false)
-        .w(m.px(WIDTH))
+        .w(m.px(SELECT_WIDTH))
         .child(select);
-    Some(Drawn::whole(element, m.px(HEIGHT)))
+    Some(Drawn::whole(element, m.px(CONTROL)))
 }
 
 /// `segmented`: every option, each with a focus of its own.
@@ -106,7 +103,7 @@ pub(super) fn segmented(
         });
     // What does not fit is scrolled to by the library, which goes by the room it is given here.
     let element = placed(div(), along, None, false).child(segmented);
-    Some(Drawn::whole(element, pen.look.metrics.px(BESIDE_HEIGHT)))
+    Some(Drawn::whole(element, pen.look.metrics.px(SEGMENTED)))
 }
 
 fn is(option: &Choosable, chosen: Option<&NodeKey>) -> bool {
