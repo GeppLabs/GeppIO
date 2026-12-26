@@ -20,7 +20,7 @@ members = [
 exclude = ["src/geppio-plugin-engine/module"]
 
 [workspace.package]
-version = "0.2.0-beta.112"
+version = "0.2.0-beta.113"
 edition = "2024"
 license = "Apache-2.0"
 publish = false

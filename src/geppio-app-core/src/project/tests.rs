@@ -6,7 +6,7 @@ use geppio_fs::name::ListedName;
 
 use super::*;
 
-const ONE: &str = r"C:\one";
+pub(super) const ONE: &str = r"C:\one";
 const TWO: &str = r"C:\work\two";
 
 /// The one file of each folder.
@@ -51,7 +51,7 @@ impl ExplorerFs for Folders {
 }
 
 /// An operation opens the folder at `path`: its id.
-fn opens(project: &mut Project, path: &str) -> NodeId {
+pub(super) fn opens(project: &mut Project, path: &str) -> NodeId {
     let mut store = project.lend().expect("no operation has the grant");
     let root = store.select(path, &mut Folders).expect("a folder");
     assert_eq!(root.kind, NodeKind::Directory);

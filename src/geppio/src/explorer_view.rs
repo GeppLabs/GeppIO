@@ -1161,7 +1161,11 @@ mod tests_lock;
 #[cfg(test)]
 mod tests_told;
 #[cfg(test)]
+mod tests_untold;
+#[cfg(test)]
 mod tests_wait;
+#[cfg(test)]
+mod tests_wait_terminal;
 
 #[cfg(test)]
 mod tests {

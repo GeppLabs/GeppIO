@@ -77,7 +77,7 @@ mod tests_own_order;
 #[cfg(test)]
 mod tests_quick_open;
 #[cfg(test)]
-mod tests_rest;
+pub(crate) mod tests_rest;
 #[cfg(test)]
 mod tests_said;
 #[cfg(test)]

@@ -41,7 +41,6 @@ use alacritty_terminal::term::color::Colors;
 use alacritty_terminal::term::{Config, Osc52, Term, TermMode};
 use alacritty_terminal::vte::ansi::{Color, CursorShape, NamedColor, Processor, Rgb};
 
-use geppio_core::explorer::{NodeId, RootGrant};
 use geppio_core::terminal::{
     self as model, InputBudget, Phase, Shell, TerminalState,
     keys::{self, Key},
@@ -70,8 +69,10 @@ use crate::terminal_session::{Process, Queued, Signal};
 use crate::workbench::Workbench;
 
 mod cells;
+mod launch;
 
 use cells::Shaped;
+use launch::Launch;
 
 /// The font family (`Consolas, monospace`) and size.
 const FONT_FAMILY: &str = "Consolas";
@@ -82,9 +83,6 @@ const CELL_HEIGHT: f32 = 15.0;
 const MEASURE_SCALE: f32 = 64.0;
 /// One line of the system wheel setting is 100/3 CSS px.
 const WHEEL_LINE: f32 = 100.0 / 3.0;
-/// How often the start looks again while the Explorer holds its grant, and for how long.
-const GRANT_POLL: Duration = Duration::from_millis(25);
-const GRANT_WAIT: Duration = Duration::from_secs(5);
 /// The danger colour of a failed status item (`var(--color-danger, #e66b6b)`).
 const DANGER: u32 = 0xe66b6b;
 
@@ -349,6 +347,8 @@ pub struct Terminal {
     /// its scrollbar's thumb (the pointer's x and the offset when it began, window px).
     pub toolbar_scroll: gpui::ScrollHandle,
     toolbar_drag: Option<(Pixels, Pixels)>,
+    #[cfg(test)]
+    pub(crate) double: double::Double,
     _pump: Task<()>,
     /// Ends the shell when the app quits, even if this entity outlives the window.
     _quit: Subscription,
@@ -411,6 +411,8 @@ impl Terminal {
             scrollbar: Scrollbar::default(),
             toolbar_scroll: gpui::ScrollHandle::new(),
             toolbar_drag: None,
+            #[cfg(test)]
+            double: Default::default(),
             _pump: pump,
             _quit: quit,
         }
@@ -454,6 +456,10 @@ impl Terminal {
     fn spawn(&mut self, generation: u64, launch: Launch, cx: &mut Context<Self>) {
         if !self.starting(generation) {
             return;
+        }
+        #[cfg(test)]
+        if self.doubled(&launch) {
+            return cx.notify();
         }
         let (cols, rows) = self.size;
         let spec = PtySpec {
@@ -1766,77 +1772,10 @@ fn same_style(a: &TextRun, b: &TextRun) -> bool {
 
 // ---- start -------------------------------------------------------------------------------
 
-/// The resolved launch: the shell, its environment and the startup folder.
-pub struct Launch {
-    shell: Shell,
-    shell_path: String,
-    environment: Vec<(String, String)>,
-    directory: String,
-    note: Option<Msg>,
-}
-
-/// The project folder the start revalidates: none, or the root (its id and a copy of the
-/// grant that carries the root only, with the grant's generation).
-type Witness = Option<(NodeId, RootGrant)>;
-
-/// Resolves the launch off the UI thread (`startupDirectory().resolve()` and the shell
-/// lookup): the first shell that exists, the environment without the test hooks (a variable
-/// whose name or value is not Unicode cannot be passed on), and the project folder
-/// revalidated through the grant, else the user's folder (with a note when the
-/// project folder could not be revalidated, or when Win32 would open another folder for its
-/// path: a trailing dot or space, a DOS device name, `MAX_PATH`).
-fn resolve_launch(witness: Option<RootGrant>, root: Option<NodeId>) -> Option<Launch> {
-    let program_files = std::env::var("ProgramFiles").ok();
-    let system_root = std::env::var("SystemRoot").ok();
-    let (shell, shell_path) =
-        model::shell_candidates(program_files.as_deref(), system_root.as_deref())
-            .into_iter()
-            .find(|(_, path)| std::path::Path::new(path).is_file())?;
-    let vars = geppio_platform::environment::inherited()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
-    let environment = model::environment(vars);
-    let home = || {
-        std::env::home_dir()
-            .and_then(|p| p.to_str().map(str::to_owned))
-            .filter(|p| model::win32_directory(p))
-    };
-    let (directory, note) = match (witness, root) {
-        (Some(store), Some(root)) => match store.folder(root, &mut crate::host_fs::HostFs) {
-            Ok(folder) if model::win32_directory(&folder) => (folder, None),
-            _ => (home()?, Some(model::PROJECT_UNAVAILABLE)),
-        },
-        _ => (home()?, None),
-    };
-    Some(Launch {
-        shell,
-        shell_path,
-        environment,
-        directory,
-        note,
-    })
-}
-
 impl Workbench {
     /// The window's terminal.
     pub(crate) fn terminal_state(&self, cx: &App) -> TerminalState {
         self.terminal.read(cx).state.clone()
-    }
-
-    /// The explorer's grant once no operation holds it, waiting a bounded time.
-    async fn terminal_witness(
-        this: &gpui::WeakEntity<Self>,
-        cx: &mut gpui::AsyncApp,
-    ) -> Option<Witness> {
-        let deadline = Instant::now() + GRANT_WAIT;
-        loop {
-            match this.update(cx, |this, _| this.project.grant()) {
-                Ok(Some(witness)) => return Some(witness),
-                Ok(None) if Instant::now() < deadline => {
-                    cx.background_executor().timer(GRANT_POLL).await
-                }
-                _ => return None,
-            }
-        }
     }
 
     /// "Iniciar terminal" / "Reiniciar terminal" (`start`): a new generation starts; the
@@ -1849,40 +1788,26 @@ impl Workbench {
         };
         let focus = self.terminal.read(cx).focus.clone();
         window.focus(&focus, cx);
-        let root = self.explorer.session().root().map(|r| r.id);
+        let root = self.project.folder().map(|folder| folder.root.id);
         let terminal = self.terminal.downgrade();
+        #[cfg(test)]
+        let gate = self.terminal.read(cx).double.gate.clone();
         cx.spawn(async move |this, cx| {
-            let fail = |cx: &mut gpui::AsyncApp| {
-                let _ = terminal.update(cx, |t, cx| {
+            let launch = launch::find(
+                &this,
+                root,
+                #[cfg(test)]
+                gate,
+                cx,
+            )
+            .await;
+            let _ = terminal.update(cx, |t, cx| match launch {
+                Some(launch) => t.spawn(generation, launch, cx),
+                None => {
                     t.fail(generation);
                     cx.notify();
-                });
-            };
-            // The project the click saw, revalidated through its grant.
-            let witness = match Self::terminal_witness(&this, cx).await {
-                Some(witness) if witness.as_ref().map(|w| w.0) == root => witness,
-                _ => return fail(cx),
-            };
-            let captured = witness
-                .as_ref()
-                .map(|(id, grant)| (*id, grant.generation()));
-            let store = witness.map(|(_, store)| store);
-            let launch = cx
-                .background_executor()
-                .spawn(async move { resolve_launch(store, root) })
-                .await;
-            let Some(launch) = launch else {
-                return fail(cx);
-            };
-            // `directory.current()` right before the native spawn.
-            let current = match Self::terminal_witness(&this, cx).await {
-                Some(witness) => witness.map(|(id, grant)| (id, grant.generation())) == captured,
-                None => false,
-            };
-            if !current {
-                return fail(cx);
-            }
-            let _ = terminal.update(cx, |t, cx| t.spawn(generation, launch, cx));
+                }
+            });
         })
         .detach();
         cx.notify();
@@ -2246,6 +2171,9 @@ fn classic_hbar(
 }
 
 #[cfg(test)]
+mod double;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2256,7 +2184,7 @@ mod tests {
         let places = ["ANDROID_ROOT", "ANDROID_DATA"];
         let own = places.map(|name| std::env::var_os(name).is_some());
         geppio_platform::environment::guard_time_zone_places();
-        let launch = resolve_launch(None, None).expect("a shell");
+        let launch = launch::resolve_launch(None, None).expect("a shell");
         let given = |wanted: &str| {
             launch
                 .environment

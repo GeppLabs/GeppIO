@@ -8,6 +8,7 @@
 //! - **Who asks gets a copy that holds the folder alone** ([`Project::grant`]), with the id that
 //!   the grant itself has for it: a folder that is opened again has another id. The copy looks at
 //!   the folder on the disk at each use.
+//! - **Who waits for it is woken when it is back** ([`wait()`]), and looks again.
 //! - **Nothing comes back in silence.** What an operation leaves, and a file that was written
 //!   outside one, is a [`Told`], which the window tells its parts at once.
 //! - **A project of the list is a matter of its own.** The folder is open before it is registered,
@@ -23,8 +24,10 @@ use geppio_core::projects::ProjectId;
 use geppio_fs::path::native::names_below;
 
 mod disk;
+mod wait;
 
 pub use disk::DiskChange;
+pub use wait::wait;
 
 /// What the window tells its parts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,6 +75,7 @@ pub struct Project {
     replaced: Vec<Replaced>,
     /// The id in the list of projects of the folder that was last registered.
     registered: Option<(NodeId, ProjectId)>,
+    waiting: wait::Waiting,
 }
 
 impl Default for Project {
@@ -80,6 +84,7 @@ impl Default for Project {
             grant: Grant::Here(DirectoryStore::new()),
             replaced: Vec::new(),
             registered: None,
+            waiting: wait::Waiting::default(),
         }
     }
 }
@@ -152,7 +157,14 @@ impl Project {
     fn back(&mut self, store: DirectoryStore) {
         if self.is_lent() {
             self.grant = Grant::Here(store);
+            self.look_again();
         }
+    }
+
+    /// Who waits for the grant looks again: it is back, or the window changed in a way that ends
+    /// what they wait for.
+    pub fn look_again(&self) {
+        self.waiting.wake();
     }
 
     /// What a part of the window revalidates off the interface's thread: `None` while an operation

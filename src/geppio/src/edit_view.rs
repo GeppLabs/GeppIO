@@ -344,9 +344,10 @@ impl Workbench {
             self.maximize_clear();
             self.pending_focus = Some(true);
             self.edit.catalog = Default::default();
-            self.edit
-                .search
-                .update(cx, |field, cx| field.set_text("", cx));
+            let search = &self.edit.search;
+            search.update(cx, |field, cx| field.set_text("", cx));
+            // A file of a replacement that waits for the grant is not written in Edit.
+            self.project.look_again();
             self.edit.set_catalog(true, now, reduced);
             self.toasts.show(&Text::new(Msg::EditStarted), now);
         } else if self.session.recovery() {

@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.113
+
+- A terminal that starts, a file of a replacement in the project and the list of Quick Open wait while the Explorer works in the project folder. They now go on the moment it ends. Before, each looked again and again, 10 to 40 times a second, and went on at its next look.
+- How long they wait is as before: the terminal gives up after 5 seconds, each of the two times that it may wait, and the replacement after 10, and Quick Open waits until its text changes or it closes. When another folder was opened meanwhile, the same one was opened again or it was closed, the terminal does not start and the file is not written.
+- A terminal that had to wait right before its shell starts now looks at the project's folder once more. If the folder was renamed or replaced meanwhile, the terminal starts in your own folder and says so. Before, its shell could start at the old path.
+- Nothing else changes, and every stored file is read and written as before.
+
 ## 0.2.0-beta.112
 
 - Nothing visible changes, and every stored file is read and written as before.

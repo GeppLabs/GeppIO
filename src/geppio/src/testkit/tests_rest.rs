@@ -23,7 +23,7 @@ use crate::workbench::Workbench;
 /// The tick is three phases of a caret's blink, and the steps of these tests end on a tick:
 /// that is why a caret's blink is due exactly one phase after the same instant below. With
 /// the tick gone, a test that names a blink moves time to the end of a phase itself.
-pub(super) const MEMORY_TICK: [Duration; 2] =
+pub(crate) const MEMORY_TICK: [Duration; 2] =
     [Duration::from_millis(600), Duration::from_millis(1500)];
 
 /// One phase of a caret's blink.

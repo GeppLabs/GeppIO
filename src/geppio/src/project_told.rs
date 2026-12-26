@@ -1,10 +1,17 @@
 //! What the window's project says ([`Told`]), told to the parts of the window: always from here,
 //! and in one order.
-use geppio_app_core::project::Told;
+use geppio_app_core::project::{Project, Told};
 use gpui::Context;
 
 use crate::document_fs::Evidence;
 use crate::workbench::Workbench;
+
+/// For who waits for its grant ([`geppio_app_core::project::wait`]).
+impl AsMut<Project> for Workbench {
+    fn as_mut(&mut self) -> &mut Project {
+        &mut self.project
+    }
+}
 
 impl Workbench {
     pub(crate) fn project_told(&mut self, told: Told, cx: &mut Context<Self>) {

@@ -5,12 +5,15 @@
 //! of them, so it runs off the interface's thread, one at a time: a text that is typed while one
 //! runs has its own when that one returns, and an answer shows only while its question is the
 //! last one ([`Asked`]). While the inventory runs, the list is asked for again [`POLL_MS`] after
-//! each answer. An inventory that is let go stops at once, and what it holds, which may be every
-//! name of a large project, is dropped off that thread too ([`QuickOpenUi::let_go`]).
+//! each answer. While an operation of the Explorer has the grant the inventory cannot start: the
+//! question waits for it, until another one takes its place ([`project::wait`]). An inventory that
+//! is let go stops at once, and what it holds, which may be every name of a large project, is
+//! dropped off that thread too ([`QuickOpenUi::let_go`]).
 
 use std::sync::Arc;
 use std::time::Duration;
 
+use geppio_app_core::project;
 use geppio_core::search::quick_open::{LIMITS, POLL_MS};
 use geppio_core::search::scan::{Job, QuickJob, QuickPage, SystemClock};
 use geppio_core::search::{Status, valid_query};
@@ -26,7 +29,7 @@ pub(crate) struct Asked {
     /// The number of the question. Another text, a file that opens and a dialog that closes end
     /// one: what a pass found for it is not shown any more.
     question: u64,
-    /// When the inventory is asked, or asked again.
+    /// When the inventory is asked, or asked again: at a time, or when the grant is back.
     timer: Option<Task<()>>,
     /// A pass runs, for this question or for one that is over.
     ranking: bool,
@@ -111,6 +114,20 @@ impl Workbench {
         }
     }
 
+    /// Asks for the list when no operation of the Explorer has the grant any more, unless the
+    /// question is over by then.
+    fn quick_open_wait(&mut self, cx: &mut Context<Self>) {
+        let question = self.quick_open.asked.question;
+        let back = move |this: &mut Self, cx: &mut Context<Self>| {
+            let back = !this.project.is_lent();
+            back.then(|| this.quick_open_fetch(question, cx))
+        };
+        let waits = cx.spawn(async move |this, cx| {
+            project::wait(&this, None, cx, back).await;
+        });
+        self.quick_open.asked.timer = Some(waits);
+    }
+
     /// The dialog's inventory, started; none while it has to wait, and then the list is asked
     /// for again.
     fn quick_open_start(&mut self, cx: &mut Context<Self>) -> Option<Arc<QuickJob>> {
@@ -119,11 +136,11 @@ impl Workbench {
             self.quick_open.pending = true;
             return None;
         }
-        let Some(Some((root, store))) = self.project.grant() else {
-            // The Explorer holds the grant for a moment: try again.
-            self.quick_open_schedule(POLL_MS, cx);
+        let Some(grant) = self.project.grant() else {
+            self.quick_open_wait(cx);
             return None;
         };
+        let (root, store) = grant?;
         let q = &mut self.quick_open;
         if Some(root) != q.root {
             return None;

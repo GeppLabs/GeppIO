@@ -32,6 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use geppio_app_core::project;
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
 use geppio_core::explorer::{NodeId, RootGrant};
@@ -1108,24 +1109,11 @@ impl Workbench {
         if let Some(hold) = hold {
             cx.background_executor().timer(hold).await;
         }
-        let started = std::time::Instant::now();
-        let write = loop {
-            let ready = this
-                .update(cx, |this, _| this.replace_file_ready(generation, file))
-                .ok();
-            match ready {
-                Some(Ok(Some(write))) => break Ok(write),
-                Some(Ok(None)) if started.elapsed() < GRANT_WAIT => {
-                    cx.background_executor()
-                        .timer(Duration::from_millis(50))
-                        .await;
-                }
-                Some(Ok(None)) => break Err(Step::Refuse(replace::texts::BUSY)),
-                Some(Err(step)) => break Err(step),
-                None => return None,
-            }
+        let ready = |this: &mut Self, _: &mut Context<Self>| {
+            this.replace_file_ready(generation, file).transpose()
         };
-        let write = match write {
+        let write = project::wait(this, Some(GRANT_WAIT), cx, ready).await;
+        let write = match write.unwrap_or(Err(Step::Refuse(replace::texts::BUSY))) {
             Ok(write) => write,
             Err(step) => {
                 let _ = this.update(cx, |this, cx| this.document_end(cx));

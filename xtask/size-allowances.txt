@@ -15,6 +15,6 @@ src/geppio/src/git_view.rs 1584
 src/geppio/src/panels.rs 1253
 src/geppio/src/presentations_view.rs 1165
 src/geppio/src/recovery_view.rs 838
-src/geppio/src/search_view.rs 1566
-src/geppio/src/terminal_view.rs 1955
+src/geppio/src/search_view.rs 1554
+src/geppio/src/terminal_view.rs 1897
 src/geppio/src/workbench.rs 1909
