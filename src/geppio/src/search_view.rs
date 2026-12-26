@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use geppio_app_core::project;
+use geppio_app_core::surfaces::PROJECT_SEARCH;
 use geppio_core::document::DocumentError;
 use geppio_core::document::registry::Location;
 use geppio_core::explorer::{NodeId, RootGrant};
@@ -53,7 +54,6 @@ use gpui::{
 };
 
 use crate::executor_clock::ExecutorClock;
-use crate::floating::Kind;
 use crate::i18n::Msg;
 use crate::replace_fs::{self, Applied, ApplyFailure, ReviewFailure};
 use crate::said::Notice;
@@ -765,12 +765,6 @@ impl Workbench {
             self.search.feedback = (!shown).then(|| Notice::done(texts::PRESERVED));
         }
         cx.notify();
-    }
-
-    /// "Abrir busca em janela" from the panel.
-    fn search_open_window(&mut self, cx: &mut Context<Self>) {
-        let opener = self.controls.handle("code-search-window", cx);
-        self.floating_open(Kind::Search, Some(opener), cx);
     }
 
     // ---- filtered replacement --------------------------------------------------------------
@@ -1612,7 +1606,9 @@ impl Workbench {
                     button("code-search-window")
                         .label(tr.t(texts::OPEN_WINDOW))
                         .text(12.0, 400.0)
-                        .on_click(cx.listener(|this, _, _, cx| this.search_open_window(cx))),
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.floating_open_in_code(&PROJECT_SEARCH, cx)
+                        })),
                 )
             });
         let index = surface.index();
@@ -1763,7 +1759,7 @@ impl Workbench {
             "first": s.matches.first().map(|m| format!("{} {}:{}", m.file, m.line, m.column)),
             "feedback": s.feedback.as_ref().map(|notice| tr.text(&notice.text)),
             "matchCase": s.match_case,
-            "window": self.floating.is_open(Kind::Search),
+            "window": self.floating.is_open(&PROJECT_SEARCH),
             "replace": self.trace_replace(),
         })
     }

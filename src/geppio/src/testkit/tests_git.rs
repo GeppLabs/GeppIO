@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use geppio_app_core::project::Told;
+use geppio_app_core::surfaces::GIT_CHANGES;
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::history::Page;
 use geppio_core::git::{GitChange, GitError, GitFailure, GitSnapshot, GitStatus};
@@ -158,7 +159,7 @@ pub(super) fn refresh(app: &mut ViewTest<Workbench>) {
 
 /// The floating Git window, beside the Explorer: its lines are `git-window-file-…`.
 pub(super) fn open_git_window(app: &mut ViewTest<Workbench>) {
-    app.update(|wb, _, cx| wb.floating_open(crate::floating::Kind::Git, None, cx));
+    app.update(|wb, _, cx| wb.floating_open(&GIT_CHANGES, None, cx));
     app.settle();
 }
 

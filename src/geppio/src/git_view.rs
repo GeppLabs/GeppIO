@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use geppio_app_core::surfaces::GIT_CHANGES;
 use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::NodeId;
 use geppio_core::explorer::follow::Millis;
@@ -790,19 +791,14 @@ impl Workbench {
     pub(crate) fn git_close_comparison(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.git.comparison = None;
         let trigger = self.git.trigger.take();
-        let handle = match &trigger {
-            Some((id, from_window)) => {
-                if self.git_trigger_alive(id) {
-                    Some(self.controls.handle(id, cx))
-                } else if *from_window && self.floating.is_open(crate::floating::Kind::Git) {
-                    Some(self.controls.handle("git-window-close", cx))
-                } else {
-                    Some(self.floating_fallback(crate::floating::Kind::Git, cx))
-                }
-            }
-            None => None,
-        };
-        if let Some(handle) = handle {
+        if let Some((id, from_window)) = &trigger {
+            let handle = if self.git_trigger_alive(id) {
+                Some(self.controls.handle(id, cx))
+            } else {
+                let from_window = from_window.then(|| self.floating_close_button(&GIT_CHANGES, cx));
+                from_window.flatten()
+            };
+            let handle = handle.unwrap_or_else(|| self.floating_fallback(&GIT_CHANGES, cx));
             window.focus(&handle, cx);
         }
         self.git_drain(cx);
@@ -911,8 +907,7 @@ impl Workbench {
                         .text(12.0, 400.0)
                         .disabled(!interactive)
                         .on_click(cx.listener(|this, _, _, cx| {
-                            let opener = this.controls.handle("code-git-window", cx);
-                            this.floating_open(crate::floating::Kind::Git, Some(opener), cx)
+                            this.floating_open_in_code(&GIT_CHANGES, cx)
                         })),
                 )
             });

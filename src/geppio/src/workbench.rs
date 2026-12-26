@@ -91,7 +91,7 @@ pub struct Workbench {
     pub(crate) quick_open: crate::quick_open_view::QuickOpenUi,
     /// "Relatórios do projeto": the reports session of the open root.
     pub(crate) tools: crate::tools_view::ToolsUi,
-    /// The shared floating windows (Git, Search, Tools).
+    /// The floating windows that are open.
     pub(crate) floating: crate::floating::Floating,
     /// The maximized Main surface (presentation only).
     pub(crate) maximize: crate::maximize_view::MaximizeUi,
@@ -1221,7 +1221,7 @@ impl Workbench {
         let code = self.code_active();
         let heading = if code {
             // GeppIO Code titles the Sidebar with the selected activity (`rail.heading`).
-            i18n::tr(cx).t(self.apps.code.activity.heading())
+            self.code_heading()
         } else {
             let tr = i18n::tr(cx);
             let snapshot = self.session.draft();
@@ -1803,7 +1803,7 @@ impl Render for Workbench {
                             .px(m.px(11.0))
                             .pb(m.px(10.0))
                             .child(if code {
-                                self.code_terminal(m, t, cx)
+                                self.code_terminal(tray, m, t, window, cx)
                             } else if bottom_frames.is_empty() {
                                 self.empty_region(&c, "bottom", cx).into_any_element()
                             } else {

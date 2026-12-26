@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use geppio_app_core::notifications::{Level, Notification};
 use geppio_app_core::questions::said;
+use geppio_app_core::surfaces::PROJECT_REPORTS;
 use geppio_core::document::dialogs::{overwrite, unsaved};
 use geppio_core::git::GitComparison;
 use geppio_core::git::history::{Detail, File, Page, Summary};
@@ -25,7 +26,6 @@ use super::Profile;
 use super::tests_explorer::{element, options, row_of};
 use super::tests_git::{Script, alone, open_git_window, refresh, snapshot};
 use super::turned::{Turned, raw};
-use crate::floating::Kind;
 use crate::git_fs::{Reply, Request};
 use crate::i18n::{Msg, Text};
 use crate::options::Options;
@@ -506,7 +506,7 @@ fn a_long_path_is_told(walk: &mut Walk) {
 fn a_report(cx: &mut TestAppContext) {
     let mut walk = Walk::open(cx);
     walk.app
-        .update(|wb, _, cx| wb.floating_open(Kind::Tools, None, cx));
+        .update(|wb, _, cx| wb.floating_open(&PROJECT_REPORTS, None, cx));
     walk.app.advance(Duration::from_secs(1));
     assert_eq!(walk.name("tools-article"), "Qua\u{fffd}lity");
     let drawn = walk.keeps_its_order("a report");

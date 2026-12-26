@@ -1,5 +1,5 @@
 //! "Relatórios do projeto": the project reports of
-//! `.geppio/tools.json`, shown in the third floating window ([`crate::floating::Kind::Tools`]).
+//! `.geppio/tools.json`, shown in a floating window.
 //!
 //! - **Session** ([`geppio_core::workspace_tools::Session`]): one read when a root is
 //!   selected or restored, then only on "Atualizar"; opening, raising or closing the window
@@ -14,6 +14,7 @@
 //!   focusable, horizontally scrolling "Tabela do relatório".
 use std::collections::HashMap;
 
+use geppio_app_core::surfaces::PROJECT_REPORTS;
 use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
 use geppui::{
     Accessible, Announce, AutomationId, Metrics, Theme, button, own_lines, own_order, select,
@@ -24,7 +25,6 @@ use gpui::{
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::floating::Kind;
 use crate::i18n::Tr;
 use crate::tools_fs;
 use crate::workbench::Workbench;
@@ -143,18 +143,14 @@ impl Workbench {
         .detach();
     }
 
-    /// "Abrir relatórios do projeto" from GeppIO Code's rail.
-    fn tools_open_from_rail(&mut self, cx: &mut Context<Self>) {
-        let opener = self.controls.handle("code-tools-window", cx);
-        self.floating_open(Kind::Tools, Some(opener), cx);
-    }
-
     /// The rail's "Abrir relatórios do projeto" button.
     pub(crate) fn tools_rail_button(&self, t: Theme, cx: &mut Context<Self>) -> geppui::IconButton {
         geppui::icon_button("code-tools-window", "document-chart-bar")
             .label(crate::i18n::tr(cx).t(texts::OPEN_WINDOW))
             .color(t.text_muted)
-            .on_click(cx.listener(|this, _, _, cx| this.tools_open_from_rail(cx)))
+            .on_click(
+                cx.listener(|this, _, _, cx| this.floating_open_in_code(&PROJECT_REPORTS, cx)),
+            )
     }
 
     /// `WorkspaceTools`: the controls, the status and the selected report.
@@ -396,7 +392,7 @@ impl Workbench {
             "message": s.message().map_or_else(String::new, |m| tr.text(&m).to_string()),
             "lastRead": s.last_read.and_then(|at| last_read_label(tr, at)).map(|l| l.to_string()),
             "blocks": s.report().map(|r| r.blocks.len()),
-            "window": self.floating.is_open(Kind::Tools),
+            "window": self.floating.is_open(&PROJECT_REPORTS),
         })
     }
 }

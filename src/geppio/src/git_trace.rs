@@ -9,6 +9,7 @@ use std::time::Duration;
 #[cfg(any(test, feature = "automation"))]
 use std::time::Instant;
 
+use geppio_app_core::surfaces::GIT_CHANGES;
 use geppio_core::apps::code::GitMode;
 use geppio_core::git::{GitError, GitFailure, diff};
 
@@ -215,8 +216,8 @@ impl Workbench {
                 .map(|c| format!("{}{} {}", c.index, c.working, c.name))
                 .collect::<Vec<_>>()
         });
-        let window = self.floating.get(crate::floating::Kind::Git);
-        let bounds = self.floating_bounds_of(crate::floating::Kind::Git);
+        let window = self.floating.get(&GIT_CHANGES);
+        let bounds = self.floating_bounds_of(&GIT_CHANGES);
         serde_json::json!({
             "repo": status.is_some(),
             "branch": status.map(|s| git_text::status_branch(crate::i18n::current(), s).to_string()),

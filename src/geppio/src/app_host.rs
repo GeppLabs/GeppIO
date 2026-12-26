@@ -10,7 +10,7 @@
 //! status bar stay.
 use geppio_core::apps::{
     self, Experience, ExperienceTransition, Presentation,
-    code::{ActivityRequest, CodeActivity, CodePresentation, SidebarPresence},
+    code::{ActivityRequest, CodePresentation, SidebarPresence},
     pins::{self, PinState, SwitchIntent},
 };
 use geppio_core::workbench::WorkbenchChrome;
@@ -196,7 +196,7 @@ impl Workbench {
 
     /// A rail activity (`selectActivity`): the active one collapses or shows the Sidebar,
     /// another one switches and reveals a collapsed Sidebar as a peek.
-    pub(crate) fn select_code_activity(&mut self, activity: CodeActivity, cx: &mut Context<Self>) {
+    pub(crate) fn select_code_activity(&mut self, activity: &str, cx: &mut Context<Self>) {
         match self.apps.code.select_activity(activity) {
             ActivityRequest::ToggleSidebar => self.toggle_sidebar(cx),
             ActivityRequest::Reveal => {

@@ -2,6 +2,10 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.114
+
+- Inside GeppIO, GeppIO Code and the floating windows take what they show from the same list as the Workbench: the activities in the rail of GeppIO Code and their panels, the editor, the terminal, and the windows of the project search, of "Git changes" and of the project reports. Each of these is written down once, with all the places it can be in. What you see stays the same, and every stored file is read and written as before.
+
 ## 0.2.0-beta.113
 
 - A terminal that starts, a file of a replacement in the project and the list of Quick Open wait while the Explorer works in the project folder. They now go on the moment it ends. Before, each looked again and again, 10 to 40 times a second, and went on at its next look.

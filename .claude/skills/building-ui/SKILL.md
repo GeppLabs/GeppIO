@@ -13,7 +13,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 - Colours, spacing and motion come from theme tokens and `Metrics`. No literal colours or pixel constants in screens.
 - Sizes are logical pixels through `Metrics`, so the interface scale and device-pixel snapping keep working.
 - Motion is interruptible and honours reduced motion.
-- What the Workbench shows as a widget is an entry of `geppio_app_core::surfaces` (GeppIO's in `src/geppio/src/surfaces.rs`). A host asks the registry and never matches on a surface.
+- What a window shows to work with, as a widget, in GeppIO Code or in a floating window, is an entry of `geppio_app_core::surfaces` (GeppIO's in `src/geppio/src/surfaces.rs`). A host asks the registry and never matches on a surface.
 - What goes above a window's content is a layer of its one stack: a GeppUI popover, dialog or list by itself, anything else in `geppui::layers::layer` with a band. GeppIO's own bands, for what follows the pointer while something is dragged and for the cover that keeps the pointer, are in `src/geppio-app-core/src/layers.rs`. The framework's `deferred`, `with_priority` and `defer_draw` are for the code of `geppui::layers` alone: `xtask check` refuses them everywhere else, in that file too.
 - A child of full height fills its parent only when the parent has a height of its own. In a row whose height comes from its content, leave a bar's height out, and it stretches with the row.
 

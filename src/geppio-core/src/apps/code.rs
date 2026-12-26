@@ -9,38 +9,9 @@ use geppio_i18n::Msg;
 
 use crate::workbench::{RegionChrome, WorkbenchChrome};
 
-/// An activity of the rail ("Atividades do Editor").
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum CodeActivity {
-    #[default]
-    Explorer,
-    Search,
-    Git,
-}
-
-impl CodeActivity {
-    pub const ALL: [Self; 3] = [Self::Explorer, Self::Search, Self::Git];
-
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::Explorer => "explorer",
-            Self::Search => "search",
-            Self::Git => "git",
-        }
-    }
-    /// The rail button's accessible name, which is also its tooltip.
-    pub fn label(self) -> Msg {
-        match self {
-            Self::Explorer => Msg::CodeActivityExplorer,
-            Self::Search => Msg::SearchTitle,
-            Self::Git => Msg::WidgetsGitChanges,
-        }
-    }
-    /// The Sidebar heading while the activity is selected (`rail.heading`).
-    pub fn heading(self) -> Msg {
-        self.label()
-    }
-}
+/// The key of the activity that GeppIO Code starts with, the Explorer. Which activities the rail
+/// ("Atividades do Editor") has is the application's to say.
+pub const EXPLORER: &str = "explorer";
 
 /// What selecting an activity asks of the Sidebar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,10 +52,11 @@ impl SidebarPresence {
 }
 
 /// The session-only Sidebar and the selected activity.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct CodePresentation {
     pub sidebar: RegionChrome,
-    pub activity: CodeActivity,
+    /// The key of the activity.
+    pub activity: String,
 }
 
 impl CodePresentation {
@@ -96,7 +68,7 @@ impl CodePresentation {
                 visible: true,
                 ..workbench.sidebar
             },
-            activity: CodeActivity::Explorer,
+            activity: EXPLORER.to_owned(),
         }
     }
 
@@ -129,22 +101,22 @@ impl CodePresentation {
     /// "Ver arquivos": the Sidebar docks on the Explorer.
     pub fn open_explorer(&mut self) {
         self.sidebar.visible = true;
-        self.activity = CodeActivity::Explorer;
+        self.activity = EXPLORER.to_owned();
     }
 
     /// A rail activity was clicked.
-    pub fn select_activity(&mut self, next: CodeActivity) -> ActivityRequest {
+    pub fn select_activity(&mut self, next: &str) -> ActivityRequest {
         if next == self.activity {
             ActivityRequest::ToggleSidebar
         } else {
-            self.activity = next;
+            self.activity = next.to_owned();
             ActivityRequest::Reveal
         }
     }
 
     /// `aria-pressed` of a rail activity: the selected one while the Sidebar shows (docked or
     /// as a peek).
-    pub fn pressed(&self, activity: CodeActivity, presence: SidebarPresence) -> bool {
+    pub fn pressed(&self, activity: &str, presence: SidebarPresence) -> bool {
         activity == self.activity && presence != SidebarPresence::Collapsed
     }
 }
@@ -205,7 +177,7 @@ mod tests {
     fn the_sidebar_starts_docked_at_the_workbench_width_and_stays_in_the_session() {
         let saved = chrome((300.0, false), (167.0, true));
         let mut code = CodePresentation::new(&saved);
-        assert_eq!(code.activity, CodeActivity::Explorer);
+        assert_eq!(code.activity, EXPLORER);
         assert_eq!(code.sidebar.size, 300.0);
         assert!(code.sidebar.visible);
         assert_eq!(code.chrome(&saved), chrome((300.0, true), (167.0, true)));
@@ -224,42 +196,31 @@ mod tests {
             code.chrome_for_workbench(&hidden, &saved),
             Some(chrome((300.0, false), (167.0, false)))
         );
-        code.activity = CodeActivity::Git;
+        code.activity = "git".to_owned();
         code.open_explorer();
         assert!(code.sidebar.visible);
-        assert_eq!(code.activity, CodeActivity::Explorer);
+        assert_eq!(code.activity, EXPLORER);
     }
 
     #[test]
     fn the_active_activity_toggles_the_sidebar_and_another_reveals_it() {
         let mut code = CodePresentation::new(&chrome((283.0, true), (167.0, true)));
         assert_eq!(
-            code.select_activity(CodeActivity::Explorer),
+            code.select_activity(EXPLORER),
             ActivityRequest::ToggleSidebar
         );
-        assert_eq!(code.activity, CodeActivity::Explorer);
-        assert_eq!(
-            code.select_activity(CodeActivity::Search),
-            ActivityRequest::Reveal
-        );
-        assert_eq!(code.activity, CodeActivity::Search);
-        assert_eq!(
-            code.select_activity(CodeActivity::Git),
-            ActivityRequest::Reveal
-        );
-        let pt = |a: CodeActivity| geppio_i18n::text(geppio_i18n::Locale::PtBr, a.heading());
-        assert_eq!(
-            CodeActivity::ALL.map(pt),
-            ["Explorador", "Busca no projeto", "Alterações Git"]
-        );
+        assert_eq!(code.activity, EXPLORER);
+        assert_eq!(code.select_activity("search"), ActivityRequest::Reveal);
+        assert_eq!(code.activity, "search");
+        assert_eq!(code.select_activity("git"), ActivityRequest::Reveal);
         // Pressed: the selected activity while the Sidebar shows, docked or as a peek.
         for (presence, pressed) in [
             (SidebarPresence::Visible, true),
             (SidebarPresence::Peek, true),
             (SidebarPresence::Collapsed, false),
         ] {
-            assert_eq!(code.pressed(CodeActivity::Git, presence), pressed);
-            assert!(!code.pressed(CodeActivity::Explorer, presence));
+            assert_eq!(code.pressed("git", presence), pressed);
+            assert!(!code.pressed(EXPLORER, presence));
         }
         assert_eq!(SidebarPresence::of(true, true), SidebarPresence::Visible);
         assert_eq!(SidebarPresence::of(false, true).as_str(), "peek");

@@ -9,6 +9,7 @@
 use std::slice::from_ref;
 use std::time::Duration;
 
+use geppio_app_core::surfaces::{PROJECT_REPORTS, PROJECT_SEARCH};
 use geppio_core::document::DocumentError;
 use geppio_core::explorer::ExplorerError;
 use geppio_core::git::{GitError, GitFailure};
@@ -26,7 +27,6 @@ use super::tests_explorer::{TR, element, open_project, open_project_with};
 use super::tests_explorer_listing::{pause, resume};
 use super::tests_git::{Script, another_project, open_git_window, refresh, saved};
 use super::tests_git_running::{hold, release};
-use crate::floating::Kind;
 use crate::git_fs::Request;
 use crate::git_queue::DiskChange;
 use crate::i18n::{Msg, Text};
@@ -456,7 +456,7 @@ fn the_search_says_its_end_and_not_its_counts(cx: &mut TestAppContext) {
     let many = "alpha\n".repeat(SEARCH_LIMITS.batch + 1);
     std::fs::write(project.join("many.txt"), many).expect("a file of the test project");
     app.click("code-activity-search");
-    app.update(|wb, _, cx| wb.floating_open(Kind::Search, None, cx));
+    app.update(|wb, _, cx| wb.floating_open(&PROJECT_SEARCH, None, cx));
     let shown = |app: &mut ViewTest<Workbench>| {
         let line = says(app, "code-search-status").expect("the search's line");
         assert_eq!(says(app, "window-search-status"), Some(line.clone()));
@@ -637,7 +637,7 @@ fn a_terminal_that_does_not_start_says_so(cx: &mut TestAppContext) {
 fn the_reports_say_the_end_of_a_reading(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
     let (app, _) = opened.parts();
-    app.update(|wb, _, cx| wb.floating_open(Kind::Tools, None, cx));
+    app.update(|wb, _, cx| wb.floating_open(&PROJECT_REPORTS, None, cx));
     app.settle();
     for (reading, way) in [(true, Announce::Quiet), (false, Announce::Status)] {
         app.update(|wb, _, cx| {

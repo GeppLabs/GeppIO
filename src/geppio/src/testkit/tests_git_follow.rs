@@ -6,6 +6,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use geppio_app_core::surfaces::GIT_CHANGES;
 use geppio_core::apps::code::GitMode;
 use geppio_core::git::status::WORKING_BASIS;
 use geppio_core::git::{GitComparison, GitError, GitFailure, GitStatus};
@@ -281,7 +282,8 @@ fn what_is_heard_during_a_status_has_one_more_follow(cx: &mut TestAppContext) {
     assert!(app.exists(&badge(app, "README.md")));
 }
 
-/// The comparison that is open stays, and the status waits for its end.
+/// The comparison that is open stays, and the status waits for its end. The window of the panel
+/// knows that a dialog of the panel is open.
 #[gpui::test]
 fn an_open_comparison_stays(cx: &mut TestAppContext) {
     let mut opened = open_project(cx);
@@ -289,7 +291,13 @@ fn an_open_comparison_stays(cx: &mut TestAppContext) {
     let script = followed(app);
     script.then(Ok(comparison()));
     app.click(ROW[0]);
-    let compared = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.git.comparison.is_some());
+    let compared = |app: &ViewTest<Workbench>| {
+        app.read(|wb, _| {
+            let git = wb.surfaces.get(&GIT_CHANGES).expect("registered");
+            assert_eq!((git.dialog)(wb), wb.git.comparison.is_some());
+            wb.git.comparison.is_some()
+        })
+    };
     assert!(compared(app));
     let before = statuses(&script);
     edits(app);
@@ -299,8 +307,32 @@ fn an_open_comparison_stays(cx: &mut TestAppContext) {
     script.status(&AFTER);
     app.update(|wb, window, cx| wb.git_close_comparison(window, cx));
     app.settle();
+    assert!(!compared(app));
     assert_eq!(statuses(&script), before + 1);
     assert!(app.exists(&badge(app, "README.md")));
+}
+
+/// A comparison that closes when the line it was opened from is gone gives the focus to its window.
+#[gpui::test]
+fn a_comparison_whose_line_is_gone_gives_the_focus_to_the_window(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, _) = opened.parts();
+    let script = followed(app);
+    for (gone, control) in [(false, ROW[0]), (true, "git-window-close")] {
+        script.then(Ok(comparison()));
+        app.click(ROW[0]);
+        app.update(|wb, window, cx| {
+            assert!(wb.git.comparison.is_some());
+            if gone {
+                wb.git.mode = GitMode::History;
+            }
+            wb.git_close_comparison(window, cx);
+            wb.git.mode = GitMode::Changes;
+        });
+        app.settle();
+        let focused = app.focused_control().map(|id| id.to_string());
+        assert_eq!(focused.as_deref(), Some(control));
+    }
 }
 
 /// Who stands on a row of the panel or of the tree stays there when another row comes before it, and

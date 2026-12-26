@@ -1,17 +1,14 @@
 //! GeppIO Code's presentation:
-//! - the activity rail "Atividades do Editor" on the Workbench rail frame;
-//! - the Sidebar panels: the shared Explorer ([`crate::explorer_view`]), project search
-//!   and Git;
-//! - the editor card in Main (the live documents of
-//!   [`crate::document_view`]) and the terminal card in the Bottom tray
-//!   (the live session of [`crate::terminal_view`]).
+//! - the activity rail "Atividades do Editor" on the Workbench rail frame, with a button for each
+//!   surface that is an activity ([`crate::surfaces`]);
+//! - the Sidebar, with the panel of the selected activity;
+//! - the editor card in Main and the terminal card in the Bottom tray, each with the surface that
+//!   takes the whole region.
 //!
-//! Each panel sits exactly on the Workbench region port it replaces. The Search activity is
-//! the live "Busca no projeto" panel ([`crate::search_view`]), the Git activity the live
-//! "Alterações Git" panel ([`crate::git_view`]); the rail's Quick Open opens
-//! [`crate::quick_open_view`]; "Abrir relatórios do projeto" opens the reports window
-//! ([`crate::tools_view`]).
-use geppio_core::apps::code::CodeActivity;
+//! Each panel sits exactly on the Workbench region port it replaces. Two controls of the rail are
+//! no activity: Quick Open opens [`crate::quick_open_view`], and "Abrir relatórios do projeto" the
+//! reports window ([`crate::tools_view`]).
+use geppio_app_core::surfaces::{Activity, Presentation, Showing, Surface};
 use geppui::{Accessible, Metrics, Rect, Theme, icon_button};
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
@@ -32,6 +29,18 @@ fn card(m: Metrics, t: Theme) -> Div {
         .overflow_hidden()
 }
 
+/// What a [`card`] of this size, border included, shows as `at` says.
+fn in_card(at: Presentation, (width, height): (f32, f32), m: Metrics, t: Theme) -> Showing {
+    let (width, height) = (width - 2.0, height - 2.0);
+    Showing {
+        at,
+        width,
+        height,
+        m,
+        t,
+    }
+}
+
 /// GeppIO Code's panel state for this session (the search session is
 /// [`crate::search_view::SearchUi`]).
 pub struct CodeUi {
@@ -47,10 +56,9 @@ impl CodeUi {
 }
 
 impl Workbench {
-    /// The activity rail ("Atividades do Editor"): "Explorador" in
-    /// the header cell; quick open, project search, Git and reports in the tools column; only
-    /// "Alternar tema" in the footer. Activities are toggles without a selected look (the
-    /// only the current one is marked).
+    /// The activity rail ("Atividades do Editor"): the first activity in the header cell; Quick
+    /// Open, the other activities and the reports in the tools column; the account controls in the
+    /// footer. Activities are toggles without a selected look (only the current one is marked).
     pub(crate) fn code_rail(
         &mut self,
         m: Metrics,
@@ -60,27 +68,27 @@ impl Workbench {
     ) -> Div {
         let tr = crate::i18n::tr(cx);
         let presence = self.code_sidebar_presence();
-        let state = self.apps.code;
-        let activity = |a: CodeActivity, icon: &'static str, size: f32, glyph: f32| {
-            icon_button(
-                SharedString::from(format!("code-activity-{}", a.id())),
-                icon,
-            )
-            .label(tr.t(a.label()))
-            .size(size, glyph)
-            .color(t.text_muted)
-            .pressed(state.pressed(a, presence))
-            .on_click(cx.listener(move |this, _, _, cx| this.select_code_activity(a, cx)))
+        let state = &self.apps.code;
+        let button = |own: &Activity, size: f32, glyph: f32| {
+            let key = own.key.clone();
+            icon_button(format!("code-activity-{key}"), own.icon.clone())
+                .label(own.label())
+                .size(size, glyph)
+                .color(t.text_muted)
+                .pressed(state.pressed(&key, presence))
+                .on_click(cx.listener(move |this, _, _, cx| this.select_code_activity(&key, cx)))
         };
-        let header = div()
-            .id("code-rail-primary")
-            .absolute()
-            .left(m.px(7.0))
-            .top(m.px(HOME_TOP))
-            .child(activity(CodeActivity::Explorer, "folder", 34.0, 23.0))
-            .into_any_element();
-        let search = activity(CodeActivity::Search, "magnifying-glass", 32.0, 20.0);
-        let git = activity(CodeActivity::Git, "git", 32.0, 20.0);
+        // The first activity has the header to itself.
+        let mut activities = self.surfaces.iter().filter_map(Surface::activity);
+        let header = activities.next().map(|own| {
+            div()
+                .id("code-rail-primary")
+                .absolute()
+                .left(m.px(7.0))
+                .top(m.px(HOME_TOP))
+                .child(button(own, 34.0, 23.0))
+                .into_any_element()
+        });
         // Quick Open (`QuickOpenControl`), then the reports window.
         let quick_open = icon_button("code-quick-open", "document-magnifying-glass")
             .label(tr.t(geppio_core::search::quick_open::LABEL))
@@ -90,7 +98,9 @@ impl Workbench {
                 let opener = this.controls.handle("code-quick-open", cx);
                 this.quick_open_show(Some(opener), cx);
             }));
-        let tools = [quick_open, search, git, self.tools_rail_button(t, cx)];
+        let mut tools = vec![quick_open];
+        tools.extend(activities.map(|own| button(own, 32.0, 20.0)));
+        tools.push(self.tools_rail_button(t, cx));
         let column_h = 18.0 + tools.len() as f32 * BAR_PITCH - (BAR_PITCH - 32.0);
         let buttons = tools
             .into_iter()
@@ -111,7 +121,7 @@ impl Workbench {
             m,
             t,
             rail,
-            Some(header),
+            header,
             (buttons, column_h, &scroll),
             Vec::new(),
             footer,
@@ -119,8 +129,15 @@ impl Workbench {
         )
     }
 
-    /// The selected activity's panel on the Sidebar port; none
-    /// while the port has no area (`hidden`).
+    /// What heads the Sidebar: the name of the selected activity (`rail.heading`).
+    pub(crate) fn code_heading(&self) -> SharedString {
+        let shown = self.surfaces.of_activity(&self.apps.code.activity);
+        let shown = shown.and_then(Surface::activity);
+        shown.map(Activity::label).unwrap_or_default()
+    }
+
+    /// The selected activity's panel on the Sidebar port; none while the port has no area
+    /// (`hidden`) or no surface shows the activity.
     pub(crate) fn code_sidebar_panel(
         &mut self,
         width: f32,
@@ -133,17 +150,10 @@ impl Workbench {
         if width <= 0.0 || height <= 0.0 {
             return None;
         }
-        let content = match self.apps.code.activity {
-            CodeActivity::Explorer => {
-                self.explorer_panel(width - 2.0, height - 2.0, true, false, m, t, cx)
-            }
-            CodeActivity::Search => {
-                self.search_panel(crate::search_view::Surface::Panel, m, t, window, cx)
-            }
-            CodeActivity::Git => {
-                self.git_panel(crate::git_view::Surface::Activity, true, false, m, t, cx)
-            }
-        };
+        let shown = self.surfaces.of_activity(&self.apps.code.activity)?;
+        let shown = shown.id.clone();
+        let showing = in_card(Presentation::Activity, (width, height), m, t);
+        let content = self.surface_content(&shown, showing, window, cx);
         Some(
             card(m, t)
                 .w(m.px(width))
@@ -164,7 +174,8 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let content = self.document_card(rect.w - 2.0, false, m, t, window, cx);
+        let showing = in_card(Presentation::Main, (rect.w, rect.h), m, t);
+        let content = self.code_region(showing, window, cx);
         let name = crate::i18n::tr(cx).t(Msg::CodeEditorRegion);
         geppio_app_core::place::abs(m, rect)
             .child(
@@ -172,7 +183,7 @@ impl Workbench {
                     .id("code-editor")
                     .accessible(gpui::Role::Region, name)
                     .size_full()
-                    .child(content),
+                    .children(content),
             )
             .into_any_element()
     }
@@ -181,15 +192,31 @@ impl Workbench {
     /// card ([`crate::terminal_view`]).
     pub(crate) fn code_terminal(
         &mut self,
+        tray: geppio_core::Rect,
         m: Metrics,
         t: Theme,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let panel = self.terminal_panel(false, m, t, cx);
+        // The tray's border and its padding are around the card.
+        let size = (tray.w as f32 - 24.0, tray.h as f32 - 20.0);
+        let showing = in_card(Presentation::Bottom, size, m, t);
+        let panel = self.code_region(showing, window, cx);
         card(m, t)
             .id("code-terminal")
             .size_full()
-            .child(panel)
+            .children(panel)
             .into_any_element()
+    }
+
+    /// What fills a region of GeppIO Code: the surface that offers it, when there is one.
+    fn code_region(
+        &mut self,
+        showing: Showing,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let id = self.surfaces.first(showing.at)?.id.clone();
+        Some(self.surface_content(&id, showing, window, cx))
     }
 }

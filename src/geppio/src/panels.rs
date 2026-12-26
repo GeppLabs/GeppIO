@@ -10,6 +10,7 @@
 //!
 //! Only one of them is open at a time.
 use geppio_app_core::notifications::{Action, Notification, Notifications};
+use geppio_app_core::surfaces::{GIT_CHANGES, PROJECT_REPORTS, PROJECT_SEARCH, SurfaceId};
 use geppio_app_core::ui::{as_button, chip};
 use geppio_core::workbench::active_placements;
 use geppio_core::workbench::names::widget_count;
@@ -1031,12 +1032,9 @@ impl Workbench {
                 el.child(
                     menu_item("project-git-window", tr.t(geppio_core::git::OPEN_WINDOW))
                         .icon("git")
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.menu = None;
-                            // The window owns the focus; closing it returns to the chip.
-                            let opener = this.triggers.project.clone();
-                            this.floating_open(crate::floating::Kind::Git, Some(opener), cx);
-                        })),
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.window_from_chip(&GIT_CHANGES, cx)),
+                        ),
                 )
                 .child(
                     menu_item(
@@ -1044,11 +1042,9 @@ impl Workbench {
                         tr.t(geppio_core::search::texts::OPEN_WINDOW),
                     )
                     .icon("magnifying-glass")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.menu = None;
-                        let opener = this.triggers.project.clone();
-                        this.floating_open(crate::floating::Kind::Search, Some(opener), cx);
-                    })),
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.window_from_chip(&PROJECT_SEARCH, cx)),
+                    ),
                 )
                 .child(
                     menu_item(
@@ -1056,14 +1052,20 @@ impl Workbench {
                         tr.t(geppio_core::workspace_tools::texts::OPEN_WINDOW),
                     )
                     .icon("document-chart-bar")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.menu = None;
-                        let opener = this.triggers.project.clone();
-                        this.floating_open(crate::floating::Kind::Tools, Some(opener), cx);
-                    })),
+                    .on_click(
+                        cx.listener(|this, _, _, cx| this.window_from_chip(&PROJECT_REPORTS, cx)),
+                    ),
                 )
             })
             .into_any_element()
+    }
+
+    /// Opens a floating window from the project's menu. The window owns the focus; closing it
+    /// returns to the chip.
+    fn window_from_chip(&mut self, id: &SurfaceId, cx: &mut Context<Self>) {
+        self.menu = None;
+        let opener = self.triggers.project.clone();
+        self.floating_open(id, Some(opener), cx);
     }
 
     fn rename_dialog(

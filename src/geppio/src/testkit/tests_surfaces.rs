@@ -1,21 +1,23 @@
-//! The Workbench's places for its surfaces, whatever the surface is: which copy takes the input,
-//! what Edit locks, what a drag shows, a widget that nothing draws, and how often each is asked
-//! for. The registry's own rules are in `geppio_app_core::surfaces`.
+//! The window's places for its surfaces, whatever the surface is: which copy takes the input, what
+//! Edit locks, what a drag shows, a widget, an activity and a floating window that nothing draws,
+//! and how often each is asked for. The registry's own rules are in `geppio_app_core::surfaces`.
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use geppio_app_core::surfaces::{
-    FILE_EDITOR, FILE_EXPLORER, Factory, GIT_CHANGES, Offer, Presentation, Showing, Surface,
-    SurfaceId, Surfaces, TERMINAL,
+    Activity, Contributor, FILE_EDITOR, FILE_EXPLORER, Factory, Floating, GIT_CHANGES, Offer,
+    PROJECT_REPORTS, PROJECT_SEARCH, Presentation, Showing, Surface, SurfaceId, Surfaces, TERMINAL,
+    Widget,
 };
 use geppui::AutomationId;
 use geppui::testing::ViewTest;
-use gpui::{IntoElement, ParentElement, Styled, TestAppContext, div, point, px};
+use gpui::{Context, IntoElement, ParentElement, Styled, TestAppContext, Window, div, point, px};
 
 use super::Profile;
 use super::tests_layers::{drag_to, hold, release};
 use super::tests_rest::{MEMORY_TICK, assert_at_rest};
+use crate::app_host::SWITCH_DEFER_MS;
 use crate::i18n::{self, Msg};
 use crate::workbench::Workbench;
 
@@ -163,16 +165,7 @@ fn a_widget_without_a_surface_keeps_its_place_in_the_layout(cx: &mut TestAppCont
     let app = &mut app;
     let layout = app.read(|wb, _| wb.session.draft().clone());
     assert!(app.exists(EXPLORER) && app.exists(GIT));
-    app.update(|wb, _, cx| {
-        let mut surfaces = Surfaces::default();
-        for entry in crate::surfaces::entries() {
-            if entry.id != GIT_CHANGES {
-                surfaces.register(entry).expect("an id of its own");
-            }
-        }
-        wb.surfaces = surfaces;
-        cx.notify();
-    });
+    without(app, &GIT_CHANGES);
     assert!(app.exists(EXPLORER) && !app.exists(GIT));
     let frames = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.scene().1.len());
     assert_eq!(frames(app), 3, "nor an empty frame");
@@ -342,4 +335,273 @@ fn a_frame_asks_for_each_surface_once_and_a_window_at_rest_for_none(cx: &mut Tes
             assert!(std::ptr::eq(frame.surface.as_str(), entry.id.as_str()));
         }
     });
+}
+
+/// Goes to GeppIO Code.
+fn to_code(app: &mut ViewTest<Workbench>) {
+    app.click("app-geppio-code");
+    app.advance(Duration::from_millis(SWITCH_DEFER_MS));
+    assert!(app.read(|wb, _| wb.code_active()));
+}
+
+/// The window's registry without the entry `id`.
+fn without(app: &mut ViewTest<Workbench>, id: &SurfaceId) {
+    app.update(|wb, _, cx| {
+        let mut surfaces = Surfaces::default();
+        for entry in crate::surfaces::entries() {
+            if entry.id != *id {
+                surfaces.register(entry).expect("an id of its own");
+            }
+        }
+        wb.surfaces = surfaces;
+        cx.notify();
+    });
+}
+
+const NOTES: SurfaceId = SurfaceId::new_static("notes");
+
+/// A surface of the tests' own, in no place yet. What it draws has the place in its id and fills
+/// the room it was told of.
+fn notes() -> Surface<Workbench> {
+    let draw =
+        |_: &mut Workbench, showing: &Showing, _: &mut Window, _: &mut Context<Workbench>| {
+            let place = match showing.at {
+                Presentation::Activity => "notes-in-the-sidebar",
+                Presentation::Floating => "notes-floats",
+                _ => "notes-in-a-frame",
+            };
+            let place = div().automation_id(place);
+            let place = place.w(px(showing.width)).h(px(showing.height));
+            place.into_any_element()
+        };
+    Surface::new(NOTES, Contributor::BuiltIn, Msg::CommonNotes, draw)
+}
+
+#[gpui::test]
+fn a_new_activity_has_its_button_its_heading_and_its_panel(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    to_code(app);
+    let heading = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.code_heading());
+    for (button, own) in [
+        ("code-activity-search", "Busca no projeto"),
+        ("code-activity-git", "Alterações Git"),
+        ("code-activity-explorer", "Explorador"),
+    ] {
+        app.click(button);
+        assert_eq!(heading(app), own);
+    }
+    app.update(|wb, _, cx| {
+        let activity = Activity::new("notes", Msg::CommonNotes, "folder");
+        let entry = notes().with(Offer::Activity(activity));
+        assert_eq!(wb.surfaces.register(entry), Ok(()));
+        cx.notify();
+    });
+    app.click("code-activity-notes");
+    assert!(app.exists("notes-in-the-sidebar"));
+    assert_eq!(heading(app), i18n::t(Msg::CommonNotes));
+    // The rail, from the top: a new activity comes after GeppIO's own.
+    let rail = [
+        "code-activity-explorer",
+        "code-quick-open",
+        "code-activity-search",
+        "code-activity-git",
+        "code-activity-notes",
+        "code-tools-window",
+    ];
+    let tops = rail.map(|id| app.bounds(id).top());
+    assert!(tops.is_sorted_by(|one, next| one < next), "{tops:?}");
+}
+
+#[gpui::test]
+fn a_surface_registered_once_shows_as_widget_and_as_floating_window(cx: &mut TestAppContext) {
+    let profile = Profile::create();
+    let mut app = with_widgets(cx, &profile);
+    let app = &mut app;
+    app.update(|wb, _, cx| {
+        let mut surfaces = Surfaces::default();
+        let notes = notes()
+            .with(Offer::Widget(Widget {
+                type_id: geppio_core::git::WIDGET_TYPE.into(),
+                scrolls: false,
+            }))
+            .with(Offer::Floating(Floating {
+                key: "notes".into(),
+                size: (300.0, 200.0),
+                step: 0.0,
+            }));
+        assert_eq!(surfaces.register(notes), Ok(()));
+        wb.surfaces = surfaces;
+        cx.notify();
+    });
+    assert!(app.exists("notes-in-a-frame") && !app.exists("notes-floats"));
+    app.update(|wb, _, cx| wb.floating_open(&NOTES, None, cx));
+    assert!(app.exists("notes-in-a-frame") && app.exists("notes-window"));
+    // The room it was told of is the room that the window has.
+    let (room, own) = (app.bounds("notes-window"), app.bounds("notes-floats"));
+    assert_eq!(own.right(), room.right() - px(1.0));
+    assert_eq!(own.bottom(), room.bottom() - px(1.0));
+    app.click("notes-window-close");
+    assert!(!app.exists("notes-floats") && app.exists("notes-in-a-frame"));
+}
+
+#[gpui::test]
+fn a_window_without_a_surface_is_not_drawn(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    app.update(|wb, _, cx| {
+        wb.floating_open(&GIT_CHANGES, None, cx);
+        wb.floating_open(&PROJECT_SEARCH, None, cx);
+    });
+    assert!(app.exists("git-window") && app.exists("search-window"));
+    without(app, &GIT_CHANGES);
+    assert!(!app.exists("git-window") && app.exists("search-window"));
+    // One that cannot float opens none, and neither does one that nobody registered.
+    app.update(|wb, _, cx| {
+        for id in [&TERMINAL, &NOTES] {
+            wb.floating_open(id, None, cx);
+            assert!(!wb.floating.is_open(id), "{id:?}");
+        }
+    });
+    // Closing what is not drawn moves no focus.
+    app.update(|wb, window, cx| {
+        let focused = window.focused(cx);
+        wb.floating_close(&GIT_CHANGES, window, cx);
+        assert_eq!(window.focused(cx), focused);
+    });
+}
+
+/// A window that is not drawn is not the one on top: closing the last one that is gives the focus
+/// back, as closing one behind another does not.
+#[gpui::test]
+fn the_window_on_top_is_the_last_one_that_is_drawn(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    for (gone, back) in [(false, false), (true, true)] {
+        app.update(|wb, _, cx| {
+            wb.surfaces = crate::surfaces::built_in();
+            wb.floating_open(&PROJECT_SEARCH, None, cx);
+            // Beside the other one, which would cover it.
+            wb.floating.get_mut(&PROJECT_SEARCH).expect("open").position = Some((12.0, 200.0));
+            wb.floating_open(&GIT_CHANGES, None, cx);
+        });
+        assert!(app.exists("git-window-close"));
+        if gone {
+            without(app, &GIT_CHANGES);
+        }
+        app.click("search-window-close");
+        assert!(!app.exists("search-window"));
+        let chip = app.update(|wb, window, _| wb.triggers.project.is_focused(window));
+        assert_eq!(chip, back, "the one above is gone: {gone}");
+        app.update(|wb, window, cx| wb.floating_close(&GIT_CHANGES, window, cx));
+    }
+}
+
+#[gpui::test]
+fn each_region_of_geppio_code_shows_the_surface_that_offers_it(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    to_code(app);
+    let asked = noted(app);
+    for (button, id) in [
+        ("code-activity-search", PROJECT_SEARCH),
+        ("code-activity-git", GIT_CHANGES),
+        ("code-activity-explorer", FILE_EXPLORER),
+    ] {
+        app.click(button);
+        let mut frame = asked.in_a_frame(app);
+        frame.sort_by_key(|(_, at)| *at != Presentation::Activity);
+        let expected = [
+            (id, Presentation::Activity),
+            (FILE_EDITOR, Presentation::Main),
+            (TERMINAL, Presentation::Bottom),
+        ];
+        assert_eq!(frame, expected);
+    }
+}
+
+#[gpui::test]
+fn an_activity_without_a_surface_has_no_button_and_no_panel(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    to_code(app);
+    app.click("code-activity-git");
+    let panel = "code-git-window";
+    assert!(app.exists("code-activity-git") && app.exists(panel));
+    without(app, &GIT_CHANGES);
+    assert!(!app.exists("code-activity-git") && !app.exists(panel));
+    assert!(app.exists("code-activity-explorer") && app.exists("code-tools-window"));
+    // A region without its surface is empty, and the rest is as it was.
+    assert!(app.exists("terminal-host"));
+    without(app, &TERMINAL);
+    assert!(!app.exists("terminal-host"));
+    assert!(app.exists("code-activity-git") && app.exists(panel));
+}
+
+#[gpui::test]
+fn escape_leaves_a_window_open_while_its_surface_has_a_dialog(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    let open: fn(&Workbench) -> bool = |_| true;
+    let none: fn(&Workbench) -> bool = |_| false;
+    for (dialog, stays) in [(open, true), (none, false)] {
+        app.update(|wb, _, cx| {
+            let mut surfaces = Surfaces::default();
+            for entry in crate::surfaces::entries() {
+                surfaces
+                    .register(entry.with_dialog(dialog))
+                    .expect("an id of its own");
+            }
+            wb.surfaces = surfaces;
+            wb.floating_open(&PROJECT_REPORTS, None, cx);
+        });
+        app.press("escape");
+        assert_eq!(app.exists("tools-window"), stays);
+    }
+}
+
+#[gpui::test]
+fn a_window_closed_in_geppio_code_gives_the_focus_to_its_control_in_the_rail(
+    cx: &mut TestAppContext,
+) {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    to_code(app);
+    for (id, control) in [
+        (GIT_CHANGES, "code-activity-git"),
+        (PROJECT_SEARCH, "code-activity-search"),
+        (PROJECT_REPORTS, "code-tools-window"),
+    ] {
+        // No opener.
+        app.update(|wb, _, cx| wb.floating_open(&id, None, cx));
+        app.press("escape");
+        assert!(focused(app, control), "{control}");
+        // An opener that left the screen with its activity: the Explorer's is shown.
+        app.update(|wb, _, cx| {
+            let opener = wb.controls.handle("code-git-window", cx);
+            wb.floating_open(&id, Some(opener), cx);
+        });
+        app.press("escape");
+        assert!(
+            focused(app, control),
+            "{control} for an opener that is gone"
+        );
+    }
+    // One that is still there has it back.
+    for (activity, control) in [
+        ("code-activity-git", "code-git-window"),
+        ("code-activity-search", "code-search-window"),
+        ("code-activity-explorer", "code-tools-window"),
+    ] {
+        app.click(activity);
+        app.click(control);
+        assert!(!focused(app, control), "{control}: its window has it");
+        app.press("escape");
+        assert!(focused(app, control), "{control}");
+    }
+}
+
+/// Whether the control `id` has the focus.
+fn focused(app: &mut ViewTest<Workbench>, id: &'static str) -> bool {
+    app.update(|wb, window, cx| wb.controls.handle(id, cx).is_focused(window))
 }

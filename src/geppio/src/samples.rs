@@ -109,7 +109,7 @@ impl Workbench {
         let bottom = match showing.at {
             Presentation::Widget { region, .. } => region == Region::Bottom,
             Presentation::Picture { compact } => compact,
-            Presentation::Maximized => false,
+            _ => false,
         };
         let fit = Fit::new(bottom, showing.width.into());
         let props = self.samples.properties.clone();

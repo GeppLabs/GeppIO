@@ -25,6 +25,18 @@ fn widget(type_id: &'static str) -> Offer {
     })
 }
 
+fn activity(key: &'static str) -> Offer {
+    Offer::Activity(Activity::new(key, Msg::CommonNotes, "folder"))
+}
+
+fn floating(key: &'static str) -> Offer {
+    Offer::Floating(Floating {
+        key: key.into(),
+        size: (300.0, 200.0),
+        step: 1.0,
+    })
+}
+
 /// A surface that draws an element with its id and the kind of its place.
 fn surface(id: SurfaceId, offers: Vec<Offer>) -> Surface<Places> {
     let name = id.clone();
@@ -35,6 +47,7 @@ fn surface(id: SurfaceId, offers: Vec<Offer>) -> Surface<Places> {
                 Presentation::Widget { .. } => "widget",
                 Presentation::Picture { .. } => "picture",
                 Presentation::Maximized => "maximized",
+                _ => "elsewhere",
             };
             div()
                 .automation_id(format!("{}-{place}", name.as_str()))
@@ -146,7 +159,7 @@ fn a_taken_id_is_refused() {
     );
     assert_eq!(
         taken.to_string(),
-        "the surface `notes` or its widget type is registered"
+        "the surface `notes`, its widget type or a key of it is registered"
     );
 }
 
@@ -168,6 +181,40 @@ fn a_taken_widget_type_is_refused() {
     let (one, two) = (SurfaceId::new_static("one"), SurfaceId::new_static("two"));
     assert_eq!(surfaces.register(surface(one, Vec::new())), Ok(()));
     assert_eq!(surfaces.register(surface(two, Vec::new())), Ok(()));
+}
+
+#[test]
+fn a_taken_key_and_one_that_makes_no_element_id_are_refused() {
+    for offer in [activity, floating] {
+        let mut surfaces = Surfaces::default();
+        assert_eq!(
+            surfaces.register(surface(NOTES, vec![offer("own")])),
+            Ok(())
+        );
+        let taken = Refused::Taken {
+            id: LIST,
+            by: Contributor::BuiltIn,
+        };
+        assert_eq!(
+            surfaces.register(surface(LIST, vec![offer("own")])),
+            Err(taken)
+        );
+        for key in ["", "Own", "own key", "própria", "-", "own-", "own--key"] {
+            let refused = Refused::Key { id: LIST };
+            let entry = surface(LIST, vec![offer(key)]);
+            assert_eq!(surfaces.register(entry), Err(refused), "{key:?}");
+        }
+        let other = surface(LIST, vec![offer("another-2")]);
+        assert_eq!(surfaces.register(other), Ok(()));
+    }
+    // An activity and a window of one key are two elements.
+    let mut surfaces = Surfaces::default();
+    let both = surface(NOTES, vec![activity("own")]);
+    assert_eq!(surfaces.register(both), Ok(()));
+    let window = surface(LIST, vec![floating("own")]);
+    assert_eq!(surfaces.register(window), Ok(()));
+    let said = "a key of the surface `list` is no part of an element's id";
+    assert_eq!(Refused::Key { id: LIST }.to_string(), said);
 }
 
 #[test]
@@ -219,4 +266,24 @@ fn a_picture_and_a_copy_in_edit_take_no_input() {
         (false, true)
     );
     assert_eq!(taken(Presentation::Maximized), (true, false));
+}
+
+#[test]
+fn the_places_of_geppio_code_and_the_windows_find_their_surface() {
+    let mut surfaces = Surfaces::default();
+    for entry in [
+        surface(NOTES, vec![activity("write"), Offer::Main]),
+        surface(LIST, vec![Offer::Main, activity("read"), floating("list")]),
+    ] {
+        assert_eq!(surfaces.register(entry), Ok(()));
+    }
+    let id = |entry: Option<&Surface<Places>>| entry.map(|entry| entry.id.clone());
+    assert_eq!(id(surfaces.of_activity("read")), Some(LIST));
+    assert_eq!(id(surfaces.of_activity("nothing")), None);
+    assert_eq!(id(surfaces.first(Presentation::Main)), Some(NOTES));
+    assert_eq!(id(surfaces.first(Presentation::Floating)), Some(LIST));
+    assert_eq!(id(surfaces.first(Presentation::Bottom)), None);
+    assert_eq!(surfaces.iter().count(), 2);
+    let notes = surfaces.get(&NOTES).expect("registered");
+    assert!(notes.offers(Presentation::Activity) && notes.floating().is_none());
 }

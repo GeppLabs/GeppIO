@@ -94,7 +94,7 @@ impl Workbench {
         );
         // The App Host: the experience and GeppIO Code's session state (never a path).
         state["experience"] = serde_json::json!(self.apps.experience.id());
-        state["codeActivity"] = serde_json::json!(self.apps.code.activity.id());
+        state["codeActivity"] = serde_json::json!(self.apps.code.activity);
         state["codeSidebar"] = serde_json::json!(self.code_sidebar_presence().as_str());
         // The open folder's name and the visible tree (names only, never a path); in the
         // automation builds and the tests, where the tree is in its range and the listing in
