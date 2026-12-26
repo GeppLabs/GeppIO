@@ -30,16 +30,15 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub use geppio_app_core::project::DiskChange;
 use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::follow::Millis;
 use geppio_core::explorer::{ExplorerSession, Mutation, NodeId};
-use geppio_core::git::left_out::rules;
 use geppio_core::git::owed::Owed;
 use geppio_core::git::{GitError, GitFailure, GitSnapshot};
 use gpui::Context;
 
 use crate::disk_follow::disk_now;
-use crate::document_fs::{self, Evidence};
 use crate::git_fs::{GitStore, Request};
 use crate::git_view::GitUi;
 use crate::i18n::{Msg, Text};
@@ -47,40 +46,6 @@ use crate::workbench::Workbench;
 
 pub(crate) mod following;
 pub(crate) use following::Following;
-
-/// What changed on disk through the application.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DiskChange {
-    /// These files, by their names from the project's folder joined by `/`; `written`: by the
-    /// Explorer, whose writes renew the history too.
-    Paths { names: Vec<String>, written: bool },
-    /// Anything may have: an Explorer refresh.
-    Everything,
-}
-
-impl DiskChange {
-    /// What an operation of the Explorer changed: the files it `written`, or whatever it
-    /// found when it `refreshed`. A new folder names no file: Git shows none in it.
-    pub(crate) fn by_explorer(written: Option<Vec<String>>, refreshed: bool) -> Option<Self> {
-        let names = written.filter(|names| !names.is_empty());
-        match names {
-            Some(names) => Some(Self::Paths {
-                names,
-                written: true,
-            }),
-            None => refreshed.then_some(Self::Everything),
-        }
-    }
-
-    /// Whether a project that did not fit may fit after it: somebody asked for all of it again,
-    /// or the application wrote rules of what Git leaves out.
-    fn can_fit(&self) -> bool {
-        match self {
-            Self::Paths { names, .. } => names.iter().any(|name| rules(name)),
-            Self::Everything => true,
-        }
-    }
-}
 
 /// The status that runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -303,6 +268,8 @@ pub(crate) fn written_names(
 impl Workbench {
     /// The Explorer's root changed, or the disk changed through the application.
     pub(crate) fn git_sync(&mut self, disk: Option<DiskChange>, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        crate::testkit::heard::note("git");
         let root = self.explorer.session().root().map(|root| root.id);
         let git = &mut self.git;
         let another = root != git.root;
@@ -386,30 +353,6 @@ impl Workbench {
         cx.notify();
     }
 
-    /// A confirmed write left the file `now` on the disk, in the place of the one whose
-    /// identity chain was `before` (`None`: there was none, or none the write knew): the
-    /// Explorer's grant hears of it, and Git is asked about it.
-    pub(crate) fn file_written(
-        &mut self,
-        before: Option<&str>,
-        now: &Evidence,
-        cx: &mut Context<Self>,
-    ) {
-        self.explorer_file_replaced(before, now);
-        self.git_sync(self.git_changed_file(&now.path), cx);
-    }
-
-    /// What the file at the disk path `path`, just written, changes for Git: nothing outside
-    /// the open project.
-    pub(crate) fn git_changed_file(&self, path: &str) -> Option<DiskChange> {
-        let (_, folder) = self.explorer.project_place()?;
-        let names = document_fs::names_below(&folder, path)?;
-        Some(DiskChange::Paths {
-            names: vec![names.join("/")],
-            written: false,
-        })
-    }
-
     /// Whether a deferred question could start at `now` (checked every frame).
     pub(crate) fn git_wants_drain(&self, now: Millis) -> bool {
         let git = &self.git;
@@ -427,7 +370,8 @@ impl Workbench {
             && !self.documents.busy
             && !self.editing()
             && !self.window_closing()
-            && self.explorer.root_descriptor().is_some()
+            && !self.project.is_lent()
+            && self.project.folder().is_some()
     }
 
     /// `drain`: the next deferred history page, else the files owed, else the whole project, else

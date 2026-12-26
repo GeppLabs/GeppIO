@@ -9,6 +9,7 @@
 //! in English asks for it in its options. The kit's `read` and `update` reach the
 //! `Workbench` entity. The test application context takes no asset source, so the
 //! application's icons and images are laid out but not drawn.
+pub(crate) mod heard;
 #[cfg(windows)]
 pub(crate) mod in_place;
 #[cfg(test)]

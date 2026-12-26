@@ -69,6 +69,7 @@ mod plugins_told;
 mod plugins_ui;
 mod prefs;
 mod presentations_view;
+mod project_told;
 mod projects_fs;
 mod quick_open_view;
 mod rail_frame;

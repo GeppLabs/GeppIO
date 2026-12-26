@@ -119,7 +119,7 @@ impl Workbench {
             self.quick_open.pending = true;
             return None;
         }
-        let Some(Some((root, store))) = self.explorer.terminal_grant() else {
+        let Some(Some((root, store))) = self.project.grant() else {
             // The Explorer holds the grant for a moment: try again.
             self.quick_open_schedule(POLL_MS, cx);
             return None;

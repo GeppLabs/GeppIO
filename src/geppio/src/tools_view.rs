@@ -92,6 +92,8 @@ impl Workbench {
     /// The Explorer's root changed, or its grant came back (`connect`'s sync): a new root
     /// clears the snapshot and reads once; a read that waited for the grant goes ahead.
     pub(crate) fn tools_sync(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        crate::testkit::heard::note("reports");
         let root = self.explorer.session().root().map(|r| r.id.0);
         if self.tools.session.sync(root) {
             self.tools.waiting = false;
@@ -114,7 +116,7 @@ impl Workbench {
     /// Starts the begun read once the grant is at hand.
     fn tools_launch(&mut self, cx: &mut Context<Self>) {
         let generation = self.tools.session.generation;
-        let Some(grant) = self.explorer.terminal_grant() else {
+        let Some(grant) = self.project.grant() else {
             self.tools.waiting = true;
             return;
         };

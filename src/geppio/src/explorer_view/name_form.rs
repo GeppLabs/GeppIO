@@ -142,7 +142,7 @@ impl Workbench {
         }
         // Without the grant at hand (the startup read) nothing starts: never leave the form
         // stuck in its running state.
-        if self.explorer_disabled() || self.explorer.held.is_none() {
+        if self.explorer_disabled() || self.project.is_lent() {
             return;
         }
         let name = self.explorer.form_field.read(cx).text().to_owned();

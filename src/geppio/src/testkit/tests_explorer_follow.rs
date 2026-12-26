@@ -56,11 +56,11 @@ pub(super) fn rows(app: &ViewTest<Workbench>) -> Vec<String> {
     app.read(|wb, _| {
         let (state, session) = (wb.explorer.tree.state(), wb.explorer.session());
         // The disk is compared with what the grant holds, so that is what shows.
-        if let Some(held) = wb.explorer.held()
+        if let Some(held) = wb.project.store()
             && let Some(root) = session.root()
         {
             for (folder, shown) in session.listings() {
-                let held = held.store.listing(root.id, folder).expect("held");
+                let held = held.listing(root.id, folder).expect("held");
                 assert!(std::ptr::eq(shown, &**held), "one listing for the two");
             }
         }

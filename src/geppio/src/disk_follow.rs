@@ -103,9 +103,8 @@ impl Workbench {
     /// what was held back. The end of a frame asks for it.
     fn disk_follow(&mut self, cx: &mut Context<Self>) {
         let project = self.explorer.session().root().map(|root| root.id);
-        let place = self.explorer.project_place();
         // The project is known before its folder is: the next frame asks again.
-        if project.is_some() && place.is_none() {
+        if project.is_some() && self.project.folder().is_none() {
             return;
         }
         let now = disk_now(cx);
@@ -114,8 +113,8 @@ impl Workbench {
         // The folders that show are unknown to a watch that starts now.
         let renewed = derives && self.project_watch().is_none();
         if derives {
-            let folder = place.as_ref().map(|(_, folder)| folder.as_str());
-            self.disk_derive(&from.0, folder, now, cx);
+            let folder = self.project.folder().map(|open| open.path.to_owned());
+            self.disk_derive(&from.0, folder.as_deref(), now, cx);
             self.disk.from = from;
             self.disk.again = false;
         }
@@ -125,10 +124,10 @@ impl Workbench {
 
     /// The open project's folder, to watch with everything in it.
     fn project_folder(&self) -> Option<Folder> {
-        let (_, path, chain) = self.explorer.project_known()?;
+        let open = self.project.folder()?;
         Some(Folder {
-            path,
-            identity: frozen_identity(&chain)?,
+            path: open.path.to_owned(),
+            identity: frozen_identity(open.chain)?,
             reach: Reach::Subtree,
         })
     }

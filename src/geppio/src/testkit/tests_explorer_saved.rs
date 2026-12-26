@@ -268,7 +268,7 @@ fn saves_during_an_explorer_operation_reach_the_tree_after_it(cx: &mut TestAppCo
     app.click(&row);
     pause(app);
     app.click(&row_of(app, "src"));
-    assert!(app.read(|wb, _| wb.explorer.held().is_none()));
+    assert!(app.read(|wb, _| wb.project.is_lent()));
     change_and_save(app, &path);
     change_and_save(app, &path);
     resume(app);
@@ -288,7 +288,7 @@ fn a_refresh_that_saw_the_saved_file_keeps_what_it_found(cx: &mut TestAppContext
     app.click(&row_of(app, "notes.txt"));
     pause(app);
     app.click("explorer-refresh");
-    assert!(app.read(|wb, _| wb.explorer.held().is_none()));
+    assert!(app.read(|wb, _| wb.project.is_lent()));
     change_and_save(app, &project.join("notes.txt"));
     resume(app);
     assert_ne!(
@@ -310,7 +310,7 @@ fn a_document_saved_into_the_project_during_a_listing_belongs_to_it(cx: &mut Tes
     app.click(&row_of(app, "notes.txt"));
     pause(app);
     app.click(&row_of(app, "src"));
-    assert!(app.read(|wb, _| wb.explorer.held().is_none()));
+    assert!(app.read(|wb, _| wb.project.is_lent()));
     let elsewhere = Profile::create();
     save_as(app, &elsewhere.0.join("away.txt"));
     assert_eq!(shown(app), opened_as("away.txt"));

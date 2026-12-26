@@ -503,7 +503,7 @@ impl Workbench {
     /// The root an operation works on: the Explorer's root path and frozen chain.
     fn git_root(&self) -> Option<Root> {
         let id = self.git.root?;
-        let (path, chain) = self.explorer.root_descriptor()?;
+        let (path, chain) = self.project.descriptor()?;
         (self.explorer.session().root()?.id == id).then_some(Root { id, path, chain })
     }
 

@@ -61,7 +61,7 @@ impl Workbench {
     /// ("Abrir projeto", "Trocar projeto"), a new root closes the popover and shows the
     /// Explorer in GeppIO Code (`WorkspaceControls.open` → `done`). Cancel keeps the folder.
     pub(crate) fn select_project_folder(&mut self, from_popover: bool, cx: &mut Context<Self>) {
-        if self.explorer_disabled() || self.explorer.held.is_none() {
+        if self.explorer_disabled() || self.project.is_lent() {
             return;
         }
         self.explorer.busy = true;
@@ -92,11 +92,10 @@ impl Workbench {
                 }
                 None => {
                     this.explorer.busy = false;
-                    if let Some(mut held) = this.explorer.held.take() {
+                    if let Some(store) = this.project.store_mut() {
                         // A canceled picker only clears the message.
-                        let bridge = &mut MemoryBridge(&mut held.store);
-                        this.explorer.update(None, |s| s.select(bridge));
-                        this.explorer.held = Some(held);
+                        this.explorer
+                            .update(None, |s| s.select(&mut MemoryBridge(store)));
                     }
                     this.explorer_resume_close(cx);
                     cx.notify();
@@ -120,6 +119,7 @@ impl Workbench {
             }
             return;
         };
+        let root = self.project.folder().map(|folder| folder.root.id);
         let registering = self.explorer.project.opens(opened, now_ms());
         #[cfg(test)]
         let gate = staged::gate();
@@ -133,7 +133,12 @@ impl Workbench {
         });
         cx.spawn(async move |this, cx| {
             let registering = registered.await;
-            let _ = this.update(cx, |this, cx| this.tell_project_problems(cx));
+            let _ = this.update(cx, |this, cx| {
+                if let Some(root) = root {
+                    this.project.registered(root, this.explorer.project.id());
+                }
+                this.tell_project_problems(cx);
+            });
             // Until here the application is busy with it.
             drop(registering);
         })
@@ -209,4 +214,4 @@ mod staged {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

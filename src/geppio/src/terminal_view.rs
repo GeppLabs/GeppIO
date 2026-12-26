@@ -1829,7 +1829,7 @@ impl Workbench {
     ) -> Option<Witness> {
         let deadline = Instant::now() + GRANT_WAIT;
         loop {
-            match this.update(cx, |this, _| this.explorer.terminal_grant()) {
+            match this.update(cx, |this, _| this.project.grant()) {
                 Ok(Some(witness)) => return Some(witness),
                 Ok(None) if Instant::now() < deadline => {
                     cx.background_executor().timer(GRANT_POLL).await

@@ -618,11 +618,10 @@ impl Workbench {
     /// project, if it is inside it.
     fn document_place(&self, path: &str) -> (String, String, Option<Location>) {
         let (name, label) = document_fs::name_and_label(path);
-        let location = self.explorer.project_place().and_then(|(root, folder)| {
-            document_fs::names_below(&folder, path).map(|names| Location {
-                root: root.0,
-                names,
-            })
+        let location = self.project.inside(path);
+        let location = location.map(|(root, names)| Location {
+            root: root.0,
+            names,
         });
         (name, label, location)
     }
@@ -631,6 +630,8 @@ impl Workbench {
     /// mode, the language and the highlighting belong to the shared document; the colours to
     /// each view.
     pub(crate) fn document_sync_editing(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        crate::testkit::heard::note("documents");
         let locked = self.documents_disabled();
         let theme = geppui::theme(cx).brightness;
         let colors = EditorColors::standard(theme);
@@ -1616,11 +1617,8 @@ impl Workbench {
 
     fn document_save_job(&self, id: DocumentId) -> Option<SaveJob> {
         let document = self.documents.registry.get(id)?;
-        let folder = self
-            .explorer
-            .root_folder()
-            .map(PathBuf::from)
-            .unwrap_or_default();
+        let folder = self.project.descriptor();
+        let folder = folder.map(|(path, _)| path.into()).unwrap_or_default();
         Some(SaveJob {
             untitled: document.untitled,
             uncertain: self.documents.registry.may_save(id).is_err(),

@@ -103,7 +103,7 @@ impl Workbench {
     /// Whether the tree may change by itself now, and the grant be asked: nothing the person
     /// started runs, Edit is off and the window is not closing.
     fn tree_free(&self) -> bool {
-        self.explorer.held().is_some() && !self.explorer_disabled()
+        !self.project.is_lent() && !self.explorer_disabled()
     }
 
     /// The open root, and how often the tree changed: the folders that show are others only when
@@ -188,13 +188,13 @@ impl Workbench {
     /// Asks the disk about the folders in `begun`, each with what was heard of it.
     fn tree_look(&mut self, begun: Vec<(NodeId, Names)>, now: Millis, cx: &mut Context<Self>) {
         let root = self.explorer.session().root().map(|root| root.id);
-        let grant = root.zip(self.explorer.held());
+        let grant = root.zip(self.project.store());
         let follow = &mut self.disk.tree;
         let mut asks = Vec::with_capacity(begun.len());
         self.explorer.tree.took().time(Part::Found, || {
             for (id, names) in begun {
                 let passed = follow.pace.passed(id);
-                match grant.and_then(|(root, held)| held.store.look(root, id)) {
+                match grant.and_then(|(root, store)| store.look(root, id)) {
                     Some(look) => asks.push(Ask {
                         look,
                         names,
@@ -246,7 +246,7 @@ impl Workbench {
     fn tree_take(&mut self, now: Millis, cx: &mut Context<Self>) {
         let follow = &mut self.disk.tree;
         let mut all = Findings::default();
-        for (adopted, took) in self.explorer.adopt(&mut follow.found) {
+        for (adopted, took) in self.explorer.adopt(&mut self.project, &mut follow.found) {
             match adopted {
                 Adopted::Same(id) => {
                     follow.pace.looked(id, took, None, now);

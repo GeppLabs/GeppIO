@@ -301,7 +301,7 @@ impl Workbench {
         let Some(job) = q.scanner.current() else {
             return;
         };
-        let Some(Some((root, store))) = self.explorer.terminal_grant() else {
+        let Some(Some((root, store))) = self.project.grant() else {
             return;
         };
         // The person has the answer: what is said from here on is what became of the file.
@@ -404,6 +404,8 @@ impl Workbench {
 
     /// The root or the tree changed: the dialog closes and its inventory goes.
     pub(crate) fn quick_open_sync(&mut self, mutated: bool, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        crate::testkit::heard::note("quick open");
         let root = self.explorer.session().root().map(|r| r.id);
         let q = &mut self.quick_open;
         if root == q.root && !mutated {

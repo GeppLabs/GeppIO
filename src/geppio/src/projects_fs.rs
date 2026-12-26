@@ -196,6 +196,11 @@ impl<D: Disk> Window<D> {
         }
     }
 
+    /// The project of the folder that the window opened last, once it is registered.
+    pub fn id(&self) -> Option<ProjectId> {
+        lock(&self.projects.list).open_in(self.seat)
+    }
+
     /// The window has no folder any more.
     pub fn closes(&self) {
         lock(&self.projects.list).turn(self.seat);

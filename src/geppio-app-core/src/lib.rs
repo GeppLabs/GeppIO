@@ -15,6 +15,8 @@ pub mod notifications;
 pub mod place;
 /// The plugins' thread, and how the interface talks to it.
 pub mod plugins;
+/// The window's project, and the one grant on its open folder.
+pub mod project;
 /// Questions in the system's own windows: a message box, and the dialog that picks a folder.
 pub mod questions;
 /// A wake-up for a task, from any thread.

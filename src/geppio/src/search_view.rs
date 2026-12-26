@@ -498,7 +498,7 @@ impl Workbench {
             self.search.waiting = true;
             return;
         }
-        let Some(grant) = self.explorer.terminal_grant() else {
+        let Some(grant) = self.project.grant() else {
             self.search.waiting = true;
             return;
         };
@@ -629,6 +629,8 @@ impl Workbench {
     /// session; an Explorer write revokes the results with a notice. A start
     /// that waited for the grant goes ahead.
     pub(crate) fn search_sync(&mut self, mutated: bool, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        crate::testkit::heard::note("search");
         let root = self.explorer.session().root().map(|r| r.id);
         if root == self.search.root && !mutated {
             if self.search.waiting {
@@ -678,7 +680,7 @@ impl Workbench {
         let Some((found, target)) = job.target(id) else {
             return;
         };
-        let Some(Some((root, store))) = self.explorer.terminal_grant() else {
+        let Some(Some((root, store))) = self.project.grant() else {
             return;
         };
         // The grant must still be the root the session and the job belong to.
@@ -810,7 +812,7 @@ impl Workbench {
     /// The Explorer's grant while no operation holds it, for the root the session, the job
     /// and (when given) the plan belong to.
     fn replace_grant(&self, plan_root: Option<NodeId>) -> Result<(NodeId, RootGrant), bool> {
-        let Some(grant) = self.explorer.terminal_grant() else {
+        let Some(grant) = self.project.grant() else {
             // An operation holds it: wait.
             return Err(true);
         };
@@ -1109,7 +1111,7 @@ impl Workbench {
         let started = std::time::Instant::now();
         let write = loop {
             let ready = this
-                .update(cx, |this, cx| this.replace_file_ready(generation, file, cx))
+                .update(cx, |this, _| this.replace_file_ready(generation, file))
                 .ok();
             match ready {
                 Some(Ok(Some(write))) => break Ok(write),
@@ -1212,12 +1214,7 @@ impl Workbench {
     /// interruption requested meanwhile stop the file before its write; `Ok(None)` while an
     /// Explorer operation holds the grant (the file waits); otherwise the preview, the search,
     /// the root and the tab binding are checked again and the write is ready.
-    fn replace_file_ready(
-        &mut self,
-        generation: u64,
-        file: u64,
-        _: &mut Context<Self>,
-    ) -> Result<Option<Write>, Step> {
+    fn replace_file_ready(&mut self, generation: u64, file: u64) -> Result<Option<Write>, Step> {
         // "Interromper após este arquivo" is checked before a file begins: a file already in flight
         // finishes. Edit mode and the window close stop it.
         if generation != self.search.generation || self.window_closing() || self.editing() {
@@ -1280,7 +1277,7 @@ impl Workbench {
             self.quick_open_revoke(cx);
             match &result {
                 Ok(applied) => self.file_written(Some(chain), &applied.evidence, cx),
-                Err(_) => self.git_sync(self.git_changed_file(path), cx),
+                Err(_) => self.project_told(self.project.disk_changed(path), cx),
             }
         }
         let outcome = match result {

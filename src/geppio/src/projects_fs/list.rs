@@ -368,6 +368,11 @@ impl List {
         }
     }
 
+    /// The project open in `window`.
+    pub fn open_in(&self, window: u64) -> Option<ProjectId> {
+        self.windows.get(&window)?.1.clone()
+    }
+
     /// The projects open in windows.
     pub fn open(&self) -> Vec<ProjectId> {
         let projects = self.windows.values();

@@ -160,18 +160,17 @@ impl Workbench {
         {
             return;
         }
-        let Some(held) = self.explorer.held() else {
+        let Some(store) = self.project.store() else {
             return;
         };
-        let Some(descriptor) = held
-            .store
+        let Some(descriptor) = store
             .descriptor()
             .map(|(path, chain)| (path.to_owned(), chain.to_owned()))
         else {
             return;
         };
-        let generation = held.store.generation();
-        let memory = held.memory.clone();
+        let generation = store.generation();
+        let memory = self.explorer.memory.clone();
         // An Explorer operation that starts after this capture (the window close's save
         // among them) makes the write stale.
         let epoch = self.explorer.epoch.clone();

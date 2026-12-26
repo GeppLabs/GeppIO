@@ -36,6 +36,7 @@ use geppio_core::host::Expect;
 use geppio_fs::limits::DOCUMENT as DOCUMENT_LIMIT;
 use geppio_fs::name as names;
 use geppio_fs::path::native as paths;
+pub use geppio_fs::path::native::names_below;
 use geppio_platform::{CreateOutcome, RenameOutcome, Stamp};
 
 use crate::host_fs::{HostFs, file_id, frozen_identity, identity_text, verbatim};
@@ -120,19 +121,6 @@ pub fn name_and_label(path: &str) -> (String, String) {
         session::document_name(name).to_owned(),
         session::document_label(parent, name),
     )
-}
-
-/// The names from `root` to `path` (case-insensitive containment), or `None` outside it.
-pub fn names_below(root: &str, path: &str) -> Option<Vec<String>> {
-    let root = root.trim_end_matches('\\');
-    // Compared on the same byte span (never sliced off a character boundary).
-    let head = path.get(..root.len())?;
-    if head.to_lowercase() != root.to_lowercase() {
-        return None;
-    }
-    let rest = path.get(root.len()..)?.strip_prefix('\\')?;
-    let names: Vec<String> = rest.split('\\').map(str::to_owned).collect();
-    (!names.is_empty() && names.iter().all(|n| !n.is_empty())).then_some(names)
 }
 
 /// Reads the file at `path` (see the module documentation).
@@ -725,15 +713,6 @@ mod tests {
             name_and_label(r"C:\a.txt"),
             ("a.txt".to_owned(), "a.txt".to_owned())
         );
-        assert_eq!(
-            names_below(r"C:\Proj", r"c:\proj\src\a.ts"),
-            Some(vec!["src".to_owned(), "a.ts".to_owned()])
-        );
-        assert_eq!(names_below(r"C:\Proj", r"C:\Project\a.ts"), None);
-        // Case variants of different UTF-8 lengths never slice off a character boundary.
-        assert_eq!(names_below("C:\\K", "C:\\\u{212A}\\a.txt"), None);
-        assert_eq!(names_below("C:\\\u{212A}", "C:\\k\\a.txt"), None);
-        assert_eq!(names_below(r"C:\Proj", r"C:\Proj"), None);
         let (a, b) = (temporary_name(), temporary_name());
         assert_ne!(a, b);
         assert!(a.starts_with(".geppio-") && a.ends_with(".tmp") && a.len() == 48);

@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.112
+
+- Nothing visible changes, and every stored file is read and written as before.
+- The open folder and the permission to use it have one place in the code now. The Explorer takes the permission from there for each of its operations and brings it back at the end, and until then no other part of GeppIO gets a copy.
+- When such an operation ends, one place tells the open files, Git, the search, Quick Open and the project reports, in the same order as before. It does so also when you cancel the restoration of the last project at the question about a changed file, and when another operation takes the place of one. Nothing that shows changes with it.
+
 ## 0.2.0-beta.111
 
 - Inside GeppIO, the Explorer, the editor, the terminal and "Git changes" are now registered in one list, each with the places it can be in, and the Workbench asks that list for what a frame, the floating Sidebar and a maximized widget show. This is the place where a plugin's own areas will enter; none can yet. What you see stays the same, but for the next point, and every stored file is read and written as before.

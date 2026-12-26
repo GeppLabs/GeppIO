@@ -111,9 +111,35 @@ pub fn inside(root: &str, path: &str) -> bool {
             .is_some_and(|rest| root.ends_with(SEPARATOR) || rest.starts_with(SEPARATOR))
 }
 
+/// The names from `root` to `path` (case-insensitive containment), or `None` outside it.
+pub fn names_below(root: &str, path: &str) -> Option<Vec<String>> {
+    let root = root.trim_end_matches('\\');
+    // Compared on the same byte span (never sliced off a character boundary).
+    let head = path.get(..root.len())?;
+    if head.to_lowercase() != root.to_lowercase() {
+        return None;
+    }
+    let rest = path.get(root.len()..)?.strip_prefix('\\')?;
+    let names: Vec<String> = rest.split('\\').map(str::to_owned).collect();
+    (!names.is_empty() && names.iter().all(|n| !n.is_empty())).then_some(names)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_names_below_a_folder() {
+        assert_eq!(
+            names_below(r"C:\Proj", r"c:\proj\src\a.ts"),
+            Some(vec!["src".to_owned(), "a.ts".to_owned()])
+        );
+        assert_eq!(names_below(r"C:\Proj", r"C:\Project\a.ts"), None);
+        // Case variants of different UTF-8 lengths never slice off a character boundary.
+        assert_eq!(names_below("C:\\K", "C:\\\u{212A}\\a.txt"), None);
+        assert_eq!(names_below("C:\\\u{212A}", "C:\\k\\a.txt"), None);
+        assert_eq!(names_below(r"C:\Proj", r"C:\Proj"), None);
+    }
 
     #[test]
     fn walk_and_join() {

@@ -73,6 +73,8 @@ pub struct Workbench {
     pub(crate) compositions: crate::compositions_view::CompositionsUi,
     /// The selected experience and GeppIO Code's presentation state.
     pub(crate) apps: crate::app_host::AppHost,
+    /// The window's project and the grant on its folder.
+    pub(crate) project: geppio_app_core::project::Project,
     /// The Explorer shared by GeppIO Code and the widget.
     pub(crate) explorer: crate::explorer_view::ExplorerUi,
     /// The documents shared by GeppIO Code's editor and the file editor widget.
@@ -223,12 +225,9 @@ impl Workbench {
                 .unwrap_or(true)
         });
         let splitter_focus = [cx.focus_handle(), cx.focus_handle()];
-        for (i, handle) in splitter_focus.iter().enumerate() {
-            let axis = if i == 0 { Axis::X } else { Axis::Y };
-            cx.on_blur(handle, window, move |this, _, cx| {
-                this.splitter_blur(axis, cx)
-            })
-            .detach();
+        for (handle, axis) in splitter_focus.iter().zip([Axis::X, Axis::Y]) {
+            let blur = cx.on_blur(handle, window, move |w, _, cx| w.splitter_blur(axis, cx));
+            blur.detach();
         }
         let search = cx.new(|cx| {
             TextField::new("catalog-search", cx)
@@ -276,6 +275,7 @@ impl Workbench {
             bars: BarsUi::new(cx),
             compositions: crate::compositions_view::CompositionsUi::new(cx),
             apps: crate::app_host::AppHost::new(&chrome, cx),
+            project: Default::default(),
             explorer: crate::explorer_view::ExplorerUi::new(private.clone(), options.folder(), cx),
             documents: crate::document_view::DocumentUi::new(private, options.folder(), cx),
             disk: Default::default(),

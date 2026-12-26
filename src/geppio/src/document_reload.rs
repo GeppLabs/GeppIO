@@ -117,7 +117,7 @@ impl Workbench {
     /// while an operation of the Explorer holds the project's grant.
     fn document_inside(&self, id: DocumentId) -> Option<Inside> {
         let place = self.documents.registry.get(id)?.location.as_ref()?;
-        let (root, grant) = self.explorer.terminal_grant()??;
+        let (root, grant) = self.project.grant()??;
         (place.root == root.0).then(|| Inside {
             grant,
             root,

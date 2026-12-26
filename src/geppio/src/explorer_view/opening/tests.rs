@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use geppio_app_core::notifications::Notification;
 use geppio_app_core::questions::test_dialogs;
+use geppio_core::explorer::NodeId;
 use geppio_core::projects::{Index, Inspected, Project, Trust};
 use geppio_core::workspace::{FILES, Missing, RememberedFile, Selection};
 use geppui::testing::ViewTest;
@@ -22,19 +23,22 @@ const MOMENT: u64 = 1_766_275_200_000;
 const STAGING: &str = geppio_fs::ProfileFile::WorkspaceSessionStaging.name();
 
 /// A folder with a file and a folder in it.
-fn folder() -> Profile {
+pub(in crate::explorer_view) fn folder() -> Profile {
     let folder = Profile::create();
     std::fs::create_dir(folder.0.join("src")).expect("a folder of the test project");
     write(&folder, "notes.txt", "alpha\n");
     folder
 }
 
-fn write(folder: &Profile, name: &str, text: &str) {
+pub(in crate::explorer_view) fn write(folder: &Profile, name: &str, text: &str) {
     std::fs::write(folder.0.join(name), text).expect("a file of the test");
 }
 
 /// A window of GeppIO Code with the data folder `profile`.
-fn window(cx: &mut TestAppContext, profile: &Profile) -> ViewTest<Workbench> {
+pub(in crate::explorer_view) fn window(
+    cx: &mut TestAppContext,
+    profile: &Profile,
+) -> ViewTest<Workbench> {
     let options = Options {
         profile: Some(testkit::real_profile(&profile.0)),
         ..testkit::options()
@@ -46,14 +50,14 @@ fn window(cx: &mut TestAppContext, profile: &Profile) -> ViewTest<Workbench> {
 }
 
 /// The person picks the folder at `path`.
-fn choose(app: &mut ViewTest<Workbench>, path: &Path) {
+pub(in crate::explorer_view) fn choose(app: &mut ViewTest<Workbench>, path: &Path) {
     app.update(|wb, _, cx| {
         wb.automation.hooks.project = Some(path.to_owned());
         wb.open_project_folder(cx);
     });
 }
 
-fn open(app: &mut ViewTest<Workbench>, path: &Path) {
+pub(in crate::explorer_view) fn open(app: &mut ViewTest<Workbench>, path: &Path) {
     choose(app, path);
     assert!(is_open(app), "the folder opens");
 }
@@ -62,7 +66,7 @@ fn is_open(app: &ViewTest<Workbench>) -> bool {
     app.read(|wb, _| wb.explorer.session.root().is_some())
 }
 
-fn close(app: &mut ViewTest<Workbench>) {
+pub(in crate::explorer_view) fn close(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, cx| wb.release_project(cx));
     assert!(!is_open(app));
 }
@@ -149,7 +153,14 @@ fn trust(profile: &Profile) {
 fn the_project_is_open_until_its_folder_closes(cx: &mut TestAppContext) {
     let (profile, project) = (Profile::create(), folder());
     let mut app = window(cx, &profile);
-    let held = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.explorer.projects().open());
+    // As the list says it, and as the window's project does.
+    let held = |app: &ViewTest<Workbench>| {
+        app.read(|wb, _| {
+            let open = wb.explorer.projects().open();
+            assert_eq!(wb.project.id(), open.first());
+            open
+        })
+    };
     open(&mut app, &project.0);
     let id = saved(&app, &profile).projects()[0].id().clone();
     assert_eq!(held(&app), from_ref(&id));
@@ -190,11 +201,10 @@ fn the_data_folder_is_refused(cx: &mut TestAppContext) {
 }
 
 /// The restoration goes on from the consent, which is a window of the system.
-fn restore(app: &mut ViewTest<Workbench>) {
+pub(in crate::explorer_view) fn restore(app: &mut ViewTest<Workbench>) {
     app.update(|wb, _, cx| {
-        let held = wb.explorer.held.as_ref().expect("no operation runs");
         let project = {
-            let memory = crate::explorer_fs::lock(&held.memory);
+            let memory = crate::explorer_fs::lock(&wb.explorer.memory);
             memory.state.record.project.clone()
         };
         (wb.explorer.restoring, wb.explorer.busy) = (true, true);
@@ -222,24 +232,38 @@ fn a_restored_project_finds_its_entry(cx: &mut TestAppContext, later: &mut TestA
     assert_eq!(restored.projects()[0].opened_ms(), Some(MOMENT + 1));
 }
 
-/// A file changed meanwhile, and the person cancels at the question about it.
-#[gpui::test]
-fn a_canceled_restoration_registers_nothing(cx: &mut TestAppContext, later: &mut TestAppContext) {
+/// The file `name` of the open folder.
+pub(in crate::explorer_view) fn file_of(app: &ViewTest<Workbench>, name: &str) -> NodeId {
+    app.read(|wb, _| {
+        let mut nodes = wb.explorer.session.listings().flat_map(|(_, nodes)| nodes);
+        let node = nodes.find(|node| node.name == name);
+        node.map(|node| node.id).expect("the file is listed")
+    })
+}
+
+/// A data folder that remembers a project with an open file, which changed since; and the
+/// project's folder.
+pub(in crate::explorer_view) fn remembers_a_changed_file(
+    cx: &mut TestAppContext,
+) -> (Profile, Profile) {
     let (profile, project) = (Profile::create(), folder());
     let mut app = window(cx, &profile);
     open(&mut app, &project.0);
-    let notes = app.read(|wb, _| {
-        let mut nodes = wb.explorer.session.listings().flat_map(|(_, nodes)| nodes);
-        nodes.find(|node| node.name == "notes.txt").map(|n| n.id)
-    });
-    let notes = notes.expect("the file is listed");
+    let notes = file_of(&app, "notes.txt");
     app.update(|wb, _, cx| wb.explorer_open_file(notes, cx));
     // The periodic check, and what it waits for.
     for _ in 0..2 {
         app.advance(Duration::from_secs(2));
     }
-    let bytes = std::fs::read(file(&profile)).expect("the list's file");
     write(&project, "notes.txt", "another text\n");
+    (profile, project)
+}
+
+/// A file changed meanwhile, and the person cancels at the question about it.
+#[gpui::test]
+fn a_canceled_restoration_registers_nothing(cx: &mut TestAppContext, later: &mut TestAppContext) {
+    let (profile, _project) = remembers_a_changed_file(cx);
+    let bytes = std::fs::read(file(&profile)).expect("the list's file");
     let mut next = window(later, &profile);
     test_dialogs::asked();
     test_dialogs::answer_with(None);
@@ -272,6 +296,7 @@ fn opening_does_not_wait_for_the_list(cx: &mut TestAppContext) {
     app.settle();
     assert_eq!(paths(&saved(&app, &profile)), from_ref(&project.0));
     assert!(!app.read(|wb, _| wb.writing()));
+    assert!(app.read(|wb, _| wb.project.id().is_none()));
 }
 
 /// An operation that another one took the place of leaves no folder open.
@@ -387,8 +412,7 @@ fn a_preference_turned_off_elsewhere_holds_when_nothing_is_remembered(
     other.update(|wb, _, cx| wb.workspace_configure(false, cx));
     let bytes = std::fs::read(file(&profile)).expect("the list's file");
     app.update(|wb, _, _| {
-        let held = wb.explorer.held.as_ref().expect("no operation runs");
-        let mut memory = crate::explorer_fs::lock(&held.memory);
+        let mut memory = crate::explorer_fs::lock(&wb.explorer.memory);
         let mut source = memory.state.record.clone();
         let missing = |number: usize| RememberedFile {
             names: vec![format!("{number}.txt")],

@@ -614,7 +614,7 @@ fn the_local_copies_say_what_is_wrong_with_them(cx: &mut TestAppContext) {
     assert_eq!(said.map(|(how, _)| how), Some(Announce::Status));
 }
 
-/// The terminal waits for the Explorer, which holds the project, and another one opens meanwhile:
+/// The terminal waits for the Explorer, which has the project's grant and opens the folder again:
 /// no shell starts.
 #[gpui::test]
 fn a_terminal_that_does_not_start_says_so(cx: &mut TestAppContext) {
@@ -622,12 +622,10 @@ fn a_terminal_that_does_not_start_says_so(cx: &mut TestAppContext) {
     let (app, _) = opened.parts();
     let mut voice = Voice::of(app);
     pause(app);
-    app.update(|wb, window, cx| {
-        wb.explorer_refresh(cx);
-        wb.terminal_start(window, cx);
-    });
+    app.update(|wb, _, cx| wb.open_project_folder(cx));
+    assert!(app.read(|wb, _| wb.project.is_lent()));
+    app.update(|wb, window, cx| wb.terminal_start(window, cx));
     resume(app);
-    another_project(app);
     app.advance(Duration::from_millis(100));
     let said = says(app, "terminal-feedback");
     assert_eq!(said, Some(so(Announce::Quiet, START_FAILED)));

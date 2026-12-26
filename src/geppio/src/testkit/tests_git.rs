@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use geppio_app_core::project::Told;
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git::history::Page;
 use geppio_core::git::{GitChange, GitError, GitFailure, GitSnapshot, GitStatus};
@@ -487,30 +488,28 @@ fn a_save_outside_the_project_runs_no_status(cx: &mut TestAppContext) {
     script.status(&[]);
     refresh(app);
     let folder = app
-        .read(|wb, _| wb.explorer.root_folder())
+        .read(|wb, _| wb.project.descriptor().map(|(path, _)| path))
         .expect("a project");
     let changed =
-        |app: &ViewTest<Workbench>, path: String| app.read(|wb, _| wb.git_changed_file(&path));
+        |app: &ViewTest<Workbench>, path: String| app.read(|wb, _| wb.project.disk_changed(&path));
     for outside in [format!("{folder}-2\\notes.txt"), "C:\\notes.txt".to_owned()] {
         let change = changed(app, outside);
-        assert_eq!(change, None);
-        app.update(|wb, _, cx| wb.git_sync(change, cx));
+        assert_eq!(change, Told::DiskChanged(None));
+        app.update(|wb, _, cx| wb.project_told(change, cx));
         app.settle();
     }
     assert_eq!(script.asked(), [Request::Status]);
     let inside = format!("{folder}\\src\\lib.rs");
-    assert_eq!(changed(app, inside.clone()), saved("src/lib.rs"));
+    let written = Told::DiskChanged(saved("src/lib.rs"));
+    assert_eq!(changed(app, inside.clone()), written);
     // The same while an operation holds the project's folder.
     script.status(&[]);
     let change = app.update(|wb, _, cx| {
         wb.explorer_refresh(cx);
-        assert!(
-            wb.explorer.root_descriptor().is_none(),
-            "the folder is held"
-        );
-        wb.git_changed_file(&inside)
+        assert!(wb.project.is_lent(), "an operation has the grant");
+        wb.project.disk_changed(&inside)
     });
-    assert_eq!(change, saved("src/lib.rs"));
+    assert_eq!(change, written);
 }
 
 /// The history shown, which a write of the Explorer renews.

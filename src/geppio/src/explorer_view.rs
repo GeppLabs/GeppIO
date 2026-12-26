@@ -23,7 +23,7 @@ use std::path::PathBuf;
 
 use geppio_app_core::questions::{self, DialogOwner};
 use geppio_core::explorer::write::{self, Mutation};
-use geppio_core::explorer::{DirectoryStore, ExplorerSession, NodeId, NodeKind};
+use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
 use geppio_core::workspace::{self, Project, WorkspaceStatus};
 use geppui::{
@@ -35,9 +35,8 @@ use gpui::{
     ParentElement, ScrollHandle, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome};
+use crate::explorer_fs::{self, Held, MemoryBridge, Offer, Op, Outcome, SharedMemory};
 use crate::explorer_tree::ExplorerTree;
-use crate::git_queue::DiskChange;
 use crate::{i18n::Msg, panels::Menu, workbench::Workbench, workspace_fs::Memory};
 
 pub(crate) mod disk;
@@ -95,12 +94,8 @@ pub struct ExplorerUi {
     /// changes through [`ExplorerUi::update`] and [`ExplorerUi::follow_disk`] alone, so the tree
     /// always follows it.
     session: ExplorerSession,
-    /// The navigation grant and the remembered project; away while an operation holds them.
-    held: Option<Held>,
-    /// The selected root's folder and its identity chain, as the last operation took the grant.
-    away: Option<(String, String)>,
-    /// The files the application replaced while an operation held the grant, in order.
-    replaced: Vec<grant::Replaced>,
+    /// The remembered project, which each operation takes with the grant.
+    pub(crate) memory: SharedMemory,
     /// The window's place in the list of projects.
     project: crate::projects_fs::Window,
     /// An operation (or the folder picker, or the restore consent) is running.
@@ -165,12 +160,7 @@ impl ExplorerUi {
         let project = opening::window_of((profile.clone(), writer.clone()), cx);
         Self {
             session: ExplorerSession::new(),
-            held: Some(Held {
-                store: DirectoryStore::new(),
-                memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(profile, writer))),
-            }),
-            away: None,
-            replaced: Vec::new(),
+            memory: std::sync::Arc::new(std::sync::Mutex::new(Memory::new(profile, writer))),
             project,
             busy: false,
             ticket: 0,
@@ -259,7 +249,7 @@ impl Workbench {
 
     /// Hands the grant, the memory and a copy of the session to a background operation.
     fn explorer_start(&mut self, op: Op, after: After, cx: &mut Context<Self>) {
-        let Some(held) = self.explorer.take_held() else {
+        let Some(held) = self.explorer.take(&mut self.project) else {
             // Only a running operation holds the grant; never stay busy without one.
             self.explorer.busy = false;
             cx.notify();
@@ -331,7 +321,7 @@ impl Workbench {
     ) {
         let Outcome {
             session: next,
-            mut held,
+            held,
             status,
             persisted,
             restoring,
@@ -359,10 +349,11 @@ impl Workbench {
             // A superseded operation: its grant comes back revoked with an empty session, so
             // the Explorer is never left busy without a grant nor shows a root it lost. What it
             // held and listed is freed off the interface's thread.
-            if self.explorer.held.is_none() {
-                (self.explorer.tree).drop_later((held.store.revoke_releasing(), next));
+            let was_lent = self.project.is_lent();
+            let (released, told) = self.project.give_up(held.store);
+            self.explorer.tree.drop_later((released, next));
+            if was_lent {
                 self.workspace_status(status, cx);
-                self.explorer.held = Some(held);
                 self.explorer
                     .update(None, |s| s.replace_with(ExplorerSession::new()));
                 self.explorer.has_git = None;
@@ -376,11 +367,7 @@ impl Workbench {
             ) {
                 self.workspace_restore_ended(cx);
             }
-            self.git_sync(None, cx);
-            self.search_sync(false, cx);
-            self.quick_open_sync(false, cx);
-            self.tools_sync(cx);
-            cx.notify();
+            self.project_told(told, cx);
             return;
         }
         // The restoration read the remembered files: the Explorer stays busy and does not
@@ -394,12 +381,10 @@ impl Workbench {
         }
         let root = next.root().map(|root| root.id);
         let changed = root.is_some() && root != before;
-        // A write that was not refused changed the tree (`mutationVersion`).
-        let mutated = written.is_some();
         // The tree follows; a new root starts a new tree, scrolled to the top.
         self.explorer.update(None, |s| s.replace_with(next));
         self.workspace_status(status, cx);
-        self.explorer.held = Some(held);
+        let told = self.project.give_back(held.store, written, refresh);
         self.explorer.busy = false;
         self.explorer_project(registers, cx);
         if root.is_none() {
@@ -462,16 +447,7 @@ impl Workbench {
             After::Nothing | After::Unasked | After::Done => {}
         }
         self.explorer_resume_close(cx);
-        // A finished write unlocks the editors.
-        self.document_sync_editing(cx);
-        // A new root, a refresh or a write: the Git status follows.
-        self.git_sync(DiskChange::by_explorer(written, refresh), cx);
-        // A new root or a write revokes the search results and closes Quick Open.
-        self.search_sync(mutated, cx);
-        self.quick_open_sync(mutated, cx);
-        // A new or restored root reads its reports once; a read that waited goes ahead.
-        self.tools_sync(cx);
-        cx.notify();
+        self.project_told(told, cx);
     }
 
     /// A folder row's toggle (`session.toggle`): collapsing and expanding a listed folder
@@ -480,20 +456,19 @@ impl Workbench {
     pub(crate) fn explorer_toggle(&mut self, id: NodeId, kind: NodeKind, cx: &mut Context<Self>) {
         let session = &self.explorer.session;
         let memory = session.is_expanded(id) || !session.needs_listing(id);
-        let held = self.explorer.held.take();
-        match held {
-            Some(mut held) if !self.explorer_disabled() && memory => {
-                let (ui, bridge) = (&mut self.explorer, &mut MemoryBridge(&mut held.store));
-                ui.update(Some(id), |s| s.toggle(id, kind, bridge));
-                ui.held = Some(held);
+        let free = !self.explorer_disabled();
+        if free
+            && memory
+            && let Some(store) = self.project.store_mut()
+        {
+            let bridge = &mut MemoryBridge(store);
+            self.explorer
+                .update(Some(id), |s| s.toggle(id, kind, bridge));
+        } else {
+            if free && kind == NodeKind::Directory {
+                self.explorer_start(Op::Toggle(id, kind), After::Nothing, cx);
             }
-            held => {
-                self.explorer.held = held;
-                if !self.explorer_disabled() && kind == NodeKind::Directory {
-                    self.explorer_start(Op::Toggle(id, kind), After::Nothing, cx);
-                }
-                self.explorer.update(Some(id), |_| ());
-            }
+            self.explorer.update(Some(id), |_| ());
         }
         cx.notify();
     }
@@ -648,10 +623,11 @@ impl Workbench {
             }
             _ => {
                 self.workspace_restore_canceled(&mut held, (session, kept));
-                self.explorer.held = Some(held);
+                let told = self.project.give_back(held.store, None, false);
                 self.explorer.busy = false;
                 self.workspace_restore_ended(cx);
                 self.explorer_resume_close(cx);
+                self.project_told(told, cx);
             }
         }
         cx.notify();
@@ -659,7 +635,7 @@ impl Workbench {
 
     /// Opens the file `id` in the editor through the grant (`session.open`).
     pub(crate) fn explorer_open_file(&mut self, id: NodeId, cx: &mut Context<Self>) {
-        if self.explorer.held.is_none() {
+        if self.project.is_lent() {
             // No grant to read through: the document side stops waiting.
             self.documents.busy = false;
             self.document_sync_editing(cx);
@@ -716,7 +692,7 @@ impl Workbench {
             return false;
         }
         // The operation in flight holds the grant: ask again when it ends.
-        if self.explorer.held.is_none() || self.explorer.busy {
+        if self.project.is_lent() || self.explorer.busy {
             self.explorer.closing = Closing::Waiting;
             self.explorer_close_deadline(cx);
             return false;
@@ -818,7 +794,7 @@ impl Workbench {
     pub(crate) fn explorer_resume_close(&mut self, cx: &mut Context<Self>) {
         if self.explorer.closing == Closing::Waiting
             && !self.explorer.busy
-            && self.explorer.held.is_some()
+            && !self.project.is_lent()
             && self.explorer_close_flow(cx)
         {
             self.explorer_close_window(cx);
@@ -1179,6 +1155,13 @@ fn git_inline_probe(
     .left_0()
     .size_full()
 }
+
+#[cfg(test)]
+mod tests_lock;
+#[cfg(test)]
+mod tests_told;
+#[cfg(test)]
+mod tests_wait;
 
 #[cfg(test)]
 mod tests {
