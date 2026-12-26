@@ -47,9 +47,13 @@ use crate::git_text;
 use crate::git_trace::{Moment, Runs};
 use crate::i18n::{Msg, Text};
 use crate::workbench::Workbench;
+use line_text::line_text;
+use reach::Reach;
 
 mod changes;
 mod file_label;
+mod line_text;
+mod reach;
 
 /// Where a Git panel is shown; each keeps its own list scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,33 +85,20 @@ pub struct Shown {
     pub diff: Rc<SideBySide>,
     /// The same comparison as one inline editor (under the width breakpoint).
     pub inline: Rc<Vec<diff::InlineLine>>,
-    /// The widest line, in columns after tab expansion (the horizontal scroll's extent).
-    pub widest: usize,
+    pub(crate) reach: Reach,
 }
 
 impl Shown {
     pub fn new(comparison: GitComparison, diff: SideBySide) -> Self {
-        let columns = |line: &DiffLine| expand_tabs(&line.text, 0).1;
-        let widest = diff
-            .rows
-            .iter()
-            .flat_map(|row| row.left.iter().chain(row.right.iter()))
-            .map(columns)
-            .max()
-            .unwrap_or(0);
         Self {
+            reach: Reach::of(&diff),
             inline: Rc::new(diff::inline(&diff)),
             diff: Rc::new(diff),
             comparison,
-            widest,
         }
     }
 }
 
-/// Consolas' advance at the comparison's 14px (1126/2048 em), CSS px.
-const DIFF_ADVANCE: f32 = 14.0 * 1126.0 / 2048.0;
-/// Columns of scroll allowed beyond the last column.
-const DIFF_BEYOND: usize = 4;
 /// The horizontal scrollbar's height.
 const DIFF_HSCROLL: f32 = 12.0;
 
@@ -361,24 +352,6 @@ impl DiffColors {
             },
         }
     }
-}
-
-/// Expands tabs to 4-column stops from `column`; returns the text and the column
-/// after it.
-fn expand_tabs(text: &str, column: usize) -> (String, usize) {
-    let mut out = String::with_capacity(text.len());
-    let mut col = column;
-    for c in text.chars() {
-        if c == '\t' {
-            let next = (col / 4 + 1) * 4;
-            out.extend(std::iter::repeat_n(' ', next - col));
-            col = next;
-        } else {
-            out.push(c);
-            col += 1;
-        }
-    }
-    (out, col)
 }
 
 /// A focusable plain button (`.ui-button`) with custom content: a button role, the
@@ -1132,17 +1105,17 @@ impl Workbench {
                         run(entry.hash.len(), "Consolas"),
                         run(text.len() - entry.hash.len(), &geppui::fonts(cx).ui.name),
                     ];
-                    div().child(gpui::StyledText::new(text).with_runs(runs))
+                    div().child(geppui::wrapped_text(text).runs(runs))
                 })
                 .child(
                     div()
                         .text_size(m.px(10.0))
                         .line_height(m.px(13.0))
                         .opacity(0.8)
-                        .child(geppui::own_order(format!(
+                        .child(geppui::wrapped_text(geppui::own_order(format!(
                             "{} · {}",
                             entry.author, entry.date
-                        ))),
+                        )))),
                 );
             let mut item = div()
                 .flex()
@@ -1166,7 +1139,11 @@ impl Workbench {
                     .px(m.px(6.0))
                     .border_l(m.px(2.0))
                     .border_color(t.accent)
-                    .child(div().whitespace_normal().child(message))
+                    .child(
+                        div()
+                            .whitespace_normal()
+                            .child(geppui::wrapped_text(message)),
+                    )
                     .child(div().child(tr.t(detail.basis())));
                 if let Some(parents) = detail.parents_line() {
                     section = section.child(div().child(tr.text(&parents)));
@@ -1264,7 +1241,7 @@ impl Workbench {
                 (left_w + 61.0, right_w - 1.0 - 61.0),
             ]
         };
-        let extent = (shown.widest + DIFF_BEYOND) as f32 * DIFF_ADVANCE;
+        let (reach, extent) = (shown.reach.clone(), shown.reach.extent());
         let max_left = areas
             .iter()
             .map(|(_, width)| (extent - width).max(0.0))
@@ -1289,7 +1266,8 @@ impl Workbench {
                 range
                     .map(|i| {
                         if inline {
-                            inline_row(&inline_rows[i], i, inner, offsets[0], &colors, m)
+                            let line = &inline_rows[i];
+                            inline_row(line, i, inner, offsets[0], &colors, m, &reach)
                                 .into_any_element()
                         } else {
                             diff_row(
@@ -1299,6 +1277,7 @@ impl Workbench {
                                 (offsets[0], offsets[1]),
                                 &colors,
                                 m,
+                                &reach,
                             )
                             .into_any_element()
                         }
@@ -1571,6 +1550,7 @@ fn diff_row(
     (left_offset, right_offset): (f32, f32),
     colors: &DiffColors,
     m: Metrics,
+    reach: &Reach,
 ) -> Div {
     // Gutter widths of the original and modified editors.
     let side =
@@ -1630,56 +1610,15 @@ fn diff_row(
                             .child(sign),
                     )
                 });
-            let mut text = div()
-                .flex()
-                .flex_none()
-                .h_full()
-                .whitespace_nowrap()
-                .ml(m.px(-offset));
-            let mut at = 0;
-            let mut column = 0;
-            let mut spans: Vec<(String, bool)> = Vec::new();
-            for range in &line.highlights {
-                if range.start > at {
-                    spans.push((line.text[at..range.start].to_owned(), false));
-                }
-                spans.push((line.text[range.clone()].to_owned(), true));
-                at = range.end;
-            }
-            if at < line.text.len() {
-                spans.push((line.text[at..].to_owned(), false));
-            }
-            for (part, highlighted) in spans {
-                // Bidi controls, zero-width, format and C1 characters are never painted raw:
-                // each is a boxed `U+XXXX` (the text itself is unchanged).
-                for piece in diff::pieces(&part) {
-                    let el = match piece {
-                        diff::Piece::Text(run) => {
-                            let (shown, next) = expand_tabs(run, column);
-                            column = next;
-                            div().child(SharedString::from(shown))
-                        }
-                        diff::Piece::Escape(c) => {
-                            column += 1;
-                            div().flex().items_center().h_full().child(
-                                div()
-                                    .px(m.px(2.0))
-                                    .rounded(m.px(2.0))
-                                    .border(m.border(1.0))
-                                    .border_color(colors.escape)
-                                    .text_size(m.px(10.0))
-                                    .line_height(m.px(13.0))
-                                    .child(SharedString::from(diff::Piece::label(c))),
-                            )
-                        }
-                    };
-                    text = text.child(
-                        el.flex_none()
-                            .whitespace_nowrap()
-                            .when(highlighted, |el| el.bg(text_bg)),
-                    );
-                }
-            }
+            let text = line_text(
+                &line.text,
+                &line.highlights,
+                offset,
+                text_bg,
+                colors.escape,
+                m,
+                reach,
+            );
             cell.child(gutter_el).child(
                 div()
                     .flex()
@@ -1730,6 +1669,7 @@ fn inline_row(
     offset: f32,
     colors: &DiffColors,
     m: Metrics,
+    reach: &Reach,
 ) -> Div {
     let (text_line, original, modified, kind) = match line {
         diff::InlineLine::Same {
@@ -1775,59 +1715,13 @@ fn inline_row(
                     .child(if removed { "−" } else { "+" }),
             )
         });
-    let mut text = div()
-        .flex()
-        .flex_none()
-        .h_full()
-        .whitespace_nowrap()
-        .ml(m.px(-offset));
-    let mut at = 0;
-    let mut column = 0;
-    let mut spans: Vec<(String, bool)> = Vec::new();
-    let highlights: &[std::ops::Range<usize>] = if kind.is_some() {
+    let changed: &[std::ops::Range<usize>] = if kind.is_some() {
         &text_line.highlights
     } else {
         &[]
     };
-    for range in highlights {
-        if range.start > at {
-            spans.push((text_line.text[at..range.start].to_owned(), false));
-        }
-        spans.push((text_line.text[range.clone()].to_owned(), true));
-        at = range.end;
-    }
-    if at < text_line.text.len() {
-        spans.push((text_line.text[at..].to_owned(), false));
-    }
-    for (part, highlighted) in spans {
-        for piece in diff::pieces(&part) {
-            let el = match piece {
-                diff::Piece::Text(run) => {
-                    let (shown, next) = expand_tabs(run, column);
-                    column = next;
-                    div().child(SharedString::from(shown))
-                }
-                diff::Piece::Escape(c) => {
-                    column += 1;
-                    div().flex().items_center().h_full().child(
-                        div()
-                            .px(m.px(2.0))
-                            .rounded(m.px(2.0))
-                            .border(m.border(1.0))
-                            .border_color(colors.escape)
-                            .text_size(m.px(10.0))
-                            .line_height(m.px(13.0))
-                            .child(SharedString::from(diff::Piece::label(c))),
-                    )
-                }
-            };
-            text = text.child(
-                el.flex_none()
-                    .whitespace_nowrap()
-                    .when(highlighted, |el| el.bg(text_bg)),
-            );
-        }
-    }
+    let (line, border) = (&text_line.text, colors.escape);
+    let text = line_text(line, changed, offset, text_bg, border, m, reach);
     div()
         .relative()
         .flex()
@@ -1862,13 +1756,6 @@ fn inline_row(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn tabs_expand_to_four_column_stops() {
-        assert_eq!(expand_tabs("\tx", 0), ("    x".to_owned(), 5));
-        assert_eq!(expand_tabs("ab\tc", 0), ("ab  c".to_owned(), 5));
-        assert_eq!(expand_tabs("\t", 6), ("  ".to_owned(), 8));
-    }
 
     #[test]
     fn pages_append_and_refuse_inconsistent_ones() {

@@ -1,10 +1,12 @@
 //! The rows of a project search's results: the checkbox that includes a match in the
 //! replacement (while the replace section is open) and the result button with the file,
-//! its line and column and the highlighted snippet.
+//! its line and column and the highlighted snippet. And the header of a replacement's preview.
 use geppio_core::search::scan::SearchMatch;
 use geppio_core::search::text::char_to_byte;
 use geppio_core::search::{self, replace};
-use geppui::{Accessible, AutomationId, Metrics, Theme, checkbox, own_order};
+use geppui::{
+    Accessible, AutomationId, Metrics, Theme, WrappedText, checkbox, own_order, wrapped_text,
+};
 use gpui::{
     AnyElement, Context, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
     SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
@@ -82,7 +84,7 @@ fn result_button(
     let key = SharedString::from(format!("{}-result-{index}", surface.key()));
     let focus: FocusHandle = controls.handle(&key, cx);
     let label = crate::i18n::text(&search::result_label(&found.file, found.line, found.column));
-    // The marks take as many bytes as what they stand for, so what was found keeps its place.
+    // A mark is one character as what it stands for is, so what was found keeps its place.
     let snippet = own_order(found.snippet.clone());
     let start = char_to_byte(&snippet, found.highlight_start);
     let end = char_to_byte(&snippet, found.highlight_end).max(start);
@@ -139,7 +141,12 @@ fn result_button(
                 .flex_wrap()
                 .items_baseline()
                 .gap(m.px(3.0))
-                .child(own_order(found.file.clone()))
+                // A long path goes to a second line, it is not cut.
+                .child(
+                    div()
+                        .min_w_0()
+                        .child(wrapped_text(own_order(found.file.clone()))),
+                )
                 .child(
                     div()
                         .flex_none()
@@ -156,7 +163,77 @@ fn result_button(
             div()
                 .text_size(m.px(11.0))
                 .line_height(m.px(13.0))
-                .child(gpui::StyledText::new(snippet).with_runs(runs)),
+                .child(wrapped_text(snippet).runs(runs)),
         )
         .into_any_element()
+}
+
+/// The header of a replacement's preview, from its pieces and whether each is code. The names of
+/// the fonts are that of the code and `font`.
+pub(crate) fn header(pieces: &[(String, bool)], font: SharedString, color: Hsla) -> WrappedText {
+    let (text, lengths) = one_line(pieces);
+    let runs = lengths
+        .into_iter()
+        .zip(pieces)
+        .filter(|&(len, _)| len > 0)
+        .map(|(len, &(_, code))| gpui::TextRun {
+            len,
+            font: gpui::font(if code {
+                "Consolas".into()
+            } else {
+                font.clone()
+            }),
+            color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        })
+        .collect();
+    wrapped_text(text).runs(runs)
+}
+
+/// The pieces as the one line that they are, in its own order, and how many bytes of it each has.
+/// They are looked at together: a letter of one can move what is beside it in another.
+fn one_line(pieces: &[(String, bool)]) -> (SharedString, Vec<usize>) {
+    let whole: String = pieces.iter().map(|(text, _)| text.as_str()).collect();
+    let line = own_order(whole);
+    // A mark is one character as what it stands for is.
+    let mut shown = line.chars();
+    let mut length = |text: &str| {
+        let shown = shown.by_ref().take(text.chars().count());
+        shown.map(char::len_utf8).sum()
+    };
+    let lengths = pieces.iter().map(|(text, _)| length(text)).collect();
+    (line, lengths)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pieces_of_a_header_are_one_line() {
+        let line = |query: &str, replacement: &str| {
+            let pieces = replace::header_pieces("{0} to {1}.", query, replacement, "nothing");
+            let (line, lengths) = one_line(&pieces);
+            let mut rest = line.as_str();
+            let parts = lengths.into_iter().map(|len| {
+                let (part, after) = rest.split_at(len);
+                rest = after;
+                part.to_owned()
+            });
+            let parts: Vec<String> = parts.filter(|part| !part.is_empty()).collect();
+            assert!(rest.is_empty(), "{rest:?}");
+            parts
+        };
+        assert_eq!(line("a", "b"), ["a", " to ", "b", "."]);
+        assert_eq!(
+            line("a\u{61c}b\n", ""),
+            ["a\u{fffd}b\u{fffd}", " to ", "nothing", "."]
+        );
+        // A blank letter is one that moves something only beside a right-to-left one.
+        assert_eq!(line("a\u{3164}", "b"), ["a\u{3164}", " to ", "b", "."]);
+        let mixed = ["a\u{fffd}", " to ", "\u{5d0}", "."];
+        assert_eq!(line("a\u{3164}", "\u{5d0}"), mixed);
+    }
 }

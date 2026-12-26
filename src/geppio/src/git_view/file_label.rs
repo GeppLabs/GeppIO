@@ -3,6 +3,7 @@
 //! text in one element, since the lists draw every row they have.
 use std::ops::Range;
 
+use geppui::own_order;
 use gpui::{
     Div, HighlightStyle, InteractiveElement, ParentElement, SharedString, Styled, StyledText, div,
 };
@@ -10,17 +11,19 @@ use gpui::{
 /// What stands between the name and the folder.
 const GAP: &str = "  ";
 
-/// The text of the file at `path`, which is written with `/`, and where the folder is in it. A
-/// folder's own path ends with a slash, which stays with its name.
-fn label_text(path: &str) -> (String, Range<usize>) {
-    let end = path.strip_suffix('/').unwrap_or(path);
+/// The text of the file at `path`, which is written with `/`, as it is shown ([`own_order`]), and
+/// where the folder is in it. A folder's own path ends with a slash, which stays with its name.
+fn label_text(path: &str) -> (SharedString, Range<usize>) {
+    let path = own_order(path.to_owned());
+    let end = path.strip_suffix('/').unwrap_or(&path);
     let Some(slash) = end.rfind('/') else {
-        return (path.to_owned(), path.len()..path.len());
+        let none = path.len()..path.len();
+        return (path, none);
     };
     let (folder, name) = (&path[..slash], &path[slash + 1..]);
     let text = format!("{name}{GAP}{folder}");
     let start = text.len() - folder.len();
-    (text, start..start + folder.len())
+    (text.into(), start..start + folder.len())
 }
 
 /// The label of the file at `path`, for the start of the row `id`: it takes the room that the
@@ -39,7 +42,7 @@ pub(super) fn file_label(id: &SharedString, path: &str) -> Div {
         .overflow_hidden()
         .whitespace_nowrap()
         .text_ellipsis()
-        .child(StyledText::new(geppui::own_order(text)).with_highlights(folder))
+        .child(StyledText::new(text).with_highlights(folder))
 }
 
 #[cfg(test)]
@@ -55,6 +58,9 @@ mod tests {
             // A folder that Git does not follow yet.
             ("new/", "new/", ""),
             ("a/new/", "new/  ", "a"),
+            // The mark takes a byte more than what it stands for.
+            ("a\u{61c}b/c.txt", "c.txt  ", "a\u{fffd}b"),
+            ("a\u{61c}b", "a\u{fffd}b", ""),
         ] {
             let (text, place) = label_text(path);
             assert_eq!(

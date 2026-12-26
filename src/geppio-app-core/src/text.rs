@@ -4,7 +4,8 @@
 //!   anything else English.
 //! - User content (bar and layout names) is never translated.
 pub use geppio_i18n::{Locale, Msg, Text, TextArg};
-use geppui::own_order;
+use geppui::editor::words::{blank, unseen};
+use geppui::{own_lines, own_order};
 use gpui::{App, Global, SharedString};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,10 +67,24 @@ impl Tr {
         SharedString::new_static(geppio_i18n::text(self.0, msg))
     }
     /// The message with `{0}`, `{1}`… replaced by `params` in one pass, so a parameter that
-    /// contains `{1}` stays literal. One can come from outside, such as a file's name: what would
-    /// turn the order of the text is a mark ([`own_order`]), here and in the two below.
+    /// contains `{1}` stays literal. One can come from outside, such as a file's name: what could
+    /// move, cover or hide the text around it is a mark ([`own_order`]), here and in the two below.
+    /// Only the message's own words begin a new line.
     pub fn f(self, msg: Msg, params: &[&str]) -> SharedString {
-        own_order(geppio_i18n::format(self.0, msg, params))
+        if !params
+            .iter()
+            .any(|p| p.contains(|c: char| unseen(c) || blank(c)))
+        {
+            return geppio_i18n::format(self.0, msg, params).into();
+        }
+        let params = params.iter().map(|param| own_order(param.to_string()));
+        self.filled(msg, params.collect())
+    }
+    /// A letter that nobody sees and that is harmless in its argument can move something beside
+    /// the letters of another one, so the whole is looked at too.
+    fn filled(self, msg: Msg, args: Vec<SharedString>) -> SharedString {
+        let args: Vec<&str> = args.iter().map(AsRef::as_ref).collect();
+        own_lines(geppio_i18n::format(self.0, msg, &args))
     }
     /// A message with its arguments (from the model) in the current language; a text
     /// without arguments is the static text itself, never a copy.
@@ -77,7 +92,8 @@ impl Tr {
         if text.args().is_empty() {
             self.t(text.msg())
         } else {
-            own_order(text.render(self.0))
+            let args = text.args().iter().map(|arg| self.arg(arg));
+            self.filled(text.msg(), args.collect())
         }
     }
     /// A message or a plain value (a widget title that is either a catalog message or a
@@ -250,6 +266,34 @@ mod tests {
         assert_eq!(en.text(&text), expected);
         assert_eq!(en.arg(&TextArg::Text(text)), expected);
         assert_eq!(en.arg(&TextArg::Plain(name.into())), shown);
+        // A name has one line, whatever is in it; the message's own line breaks stay.
+        let path = "a\nb\u{85}c";
+        let text = Text::new(Msg::DocumentsUnsavedDetailFile).arg(path);
+        for detail in [
+            en.f(Msg::DocumentsUnsavedDetailFile, &[path]),
+            en.text(&text),
+        ] {
+            let first = detail.split("\n\n").next();
+            assert_eq!(first, Some("File: a\u{fffd}b\u{fffd}c"), "{detail:?}");
+        }
+        // A blank letter is one beside a right-to-left letter, also of another argument.
+        let msg = Msg::CompositionsDependencyReason;
+        let filled = |args: [&str; 2]| (en.f(msg, &args), en.text(&Text::with(msg, args)));
+        let (one, other) = filled(["\u{5d0}", "\u{3164}1 - 2"]);
+        assert!(one.contains("\u{fffd}1 - 2") && one == other, "{one:?}");
+        let (one, other) = filled(["a", "\u{3164}1 - 2"]);
+        assert!(one.contains("\u{3164}1 - 2") && one == other, "{one:?}");
+    }
+
+    /// The contract of the plugins calls more characters invisible, and marks them in a plugin's
+    /// text: they are blank, join letters or have no meaning of their own. They neither cover
+    /// nor break what is beside them, nor move it, but for the controls of Egyptian hieroglyphs,
+    /// which are rare. So a name from outside keeps them.
+    #[test]
+    fn what_is_a_mark_in_a_name_is_one_in_a_plugin_s_text() {
+        for c in ('\0'..=char::MAX).filter(|c| unseen(*c)) {
+            assert!(geppio_plugin_api::text::invisible(c), "{c:?}");
+        }
     }
 
     #[test]

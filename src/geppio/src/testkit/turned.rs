@@ -1,5 +1,5 @@
-//! The texts that a view test's application lays out with a character that turns the direction of
-//! the text after it, or with the mark that stands for one ([`Turned`]). Every text that is drawn
+//! The texts that a view test's application lays out with a character that changes their order
+//! without being seen, or with the mark that stands for one ([`Turned`]). Every text that is drawn
 //! is laid out by the platform's text system, whatever element holds it, so none is missed.
 use std::{
     borrow::Cow,
@@ -7,12 +7,18 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use geppui::editor::words::reorders;
+use geppui::editor::words::{blank, unseen};
 use gpui::{
     Bounds, DevicePixels, Font, FontId, FontMetrics, FontRun, GlyphId, Hsla, LineLayout,
     MissingGlyphSink, NoopTextSystem, Pixels, PlatformTextSystem, RenderGlyphParams, Result, Size,
     TestAppContext, TextRenderingMode,
 };
+
+/// Whether `c` is to be shown as a mark in a text from outside. A tab and a line break stay where
+/// the text may have them. The blank letters of the tests are beside right-to-left ones.
+pub(super) fn raw(c: char) -> bool {
+    (unseen(c) || blank(c)) && !matches!(c, '\t' | '\n')
+}
 
 /// The texts laid out so far that hold such a character or its mark.
 #[derive(Clone, Default)]
@@ -48,7 +54,7 @@ struct Listening {
 
 impl PlatformTextSystem for Listening {
     fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        if text.contains(|c| reorders(c) || c == char::REPLACEMENT_CHARACTER) {
+        if text.contains(|c| raw(c) || c == char::REPLACEMENT_CHARACTER) {
             let mut turned = self.turned.0.lock().expect("the texts");
             turned.insert(text.to_owned());
         }

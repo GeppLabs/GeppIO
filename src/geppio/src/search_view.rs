@@ -1395,37 +1395,25 @@ impl Workbench {
         });
         let region = review.preview.as_ref().map(|preview| {
             // The header with the query and the replacement as code.
-            let parts = replace::header_pieces(
-                &tr.t(replace::texts::HEADER),
-                &s.submitted,
-                &review.replacement,
-                &tr.t(replace::texts::EMPTY_TEXT),
+            let header = crate::search_results::header(
+                &replace::header_pieces(
+                    &tr.t(replace::texts::HEADER),
+                    &s.submitted,
+                    &review.replacement,
+                    &tr.t(replace::texts::EMPTY_TEXT),
+                ),
+                geppui::fonts(cx).ui.name.clone(),
+                t.text_muted,
             );
-            let text: String = parts.iter().map(|(p, _)| p.as_str()).collect();
-            let runs: Vec<gpui::TextRun> = parts
-                .iter()
-                .filter(|(p, _)| !p.is_empty())
-                .map(|(p, mono)| gpui::TextRun {
-                    len: p.len(),
-                    font: if *mono {
-                        gpui::font("Consolas")
-                    } else {
-                        gpui::font(geppui::fonts(cx).ui.name.clone())
-                    },
-                    color: t.text_muted,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                })
-                .collect();
             let rows: Vec<AnyElement> = preview
                 .files
                 .iter()
                 .map(|file| {
+                    let text = replace::row_text(file, review.outcomes.get(&file.id));
                     div()
                         .id(SharedString::from(format!("{key}-replace-row-{}", file.id)))
                         .accessible_role(gpui::Role::ListItem)
-                        .child(tr.text(&replace::row_text(file, review.outcomes.get(&file.id))))
+                        .child(geppui::wrapped_text(tr.text(&text)))
                         .into_any_element()
                 })
                 .collect();
@@ -1465,7 +1453,7 @@ impl Workbench {
                         .flex()
                         .flex_col()
                         .gap(m.px(8.0))
-                        .child(gpui::StyledText::new(geppui::own_order(text)).with_runs(runs))
+                        .child(header)
                         .when(preview.partial, |el| {
                             el.child(tr.t(replace::texts::PARTIAL))
                         })

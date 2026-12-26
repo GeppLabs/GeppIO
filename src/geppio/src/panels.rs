@@ -16,7 +16,7 @@ use geppio_core::workbench::names::widget_count;
 use geppui::{
     Accessible, AnchorHandle, AutomationId, Brightness, DialogButtonKind, TextField, checkbox,
     css_weight, dialog, dialog_button, icon, menu_item, own_order, popover, popover_heading,
-    select, switch, text_action,
+    select, switch, text_action, wrapped_text,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
@@ -759,7 +759,7 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .font_weight(css_weight(600.0))
-                                .child(title.clone()),
+                                .child(wrapped_text(title.clone())),
                         )
                         .child(
                             div()
@@ -768,14 +768,14 @@ impl Workbench {
                                 .text_size(m.px(12.0))
                                 .line_height(m.px(18.0))
                                 .text_color(t.text_muted)
-                                .child(tr.arg(&item.message)),
+                                .child(wrapped_text(tr.arg(&item.message))),
                         )
                         .when_some(item.detail.clone(), |el, d| {
                             el.child(
                                 div()
                                     .text_size(m.px(12.0))
                                     .text_color(t.text_muted)
-                                    .child(own_order(d)),
+                                    .child(wrapped_text(geppui::own_lines(d))),
                             )
                         })
                         .child(
@@ -1212,7 +1212,7 @@ impl Workbench {
                                     .text_color(t.text_muted)
                                     .child(k),
                             )
-                            .child(div().flex_1().min_w_0().child(v))
+                            .child(div().flex_1().min_w_0().child(wrapped_text(v)))
                     })),
             )
             .into_any_element()

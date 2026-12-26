@@ -4,7 +4,7 @@
 
 use geppio_core::git::GitStatus;
 use geppio_core::git::labels::{Branch, Group, StatusLabel};
-use geppui::own_order;
+use geppui::{own_lines, own_order};
 use gpui::SharedString;
 
 use crate::i18n::{Locale, Msg, TextArg, Tr};
@@ -60,7 +60,7 @@ pub fn message(tr: Tr, message: &str) -> SharedString {
     if message.is_empty() {
         tr.t(Msg::GitNoMessage)
     } else {
-        own_order(message.trim_end_matches('\n').to_owned())
+        own_lines(message.trim_end_matches('\n').to_owned())
     }
 }
 

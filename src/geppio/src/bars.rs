@@ -2232,7 +2232,7 @@ impl Workbench {
                                     div()
                                         .text_size(m.px(12.0))
                                         .text_color(t.accent)
-                                        .child(message),
+                                        .child(geppui::wrapped_text(message)),
                                 )
                             })
                             .child(

@@ -87,7 +87,7 @@ impl Workbench {
             let line = Text::new(Msg::CompositionsDependencyReason)
                 .arg(d.label.clone())
                 .arg(reason);
-            div().child(tr.text(&line))
+            div().child(geppui::wrapped_text(tr.text(&line)).id(SharedString::from(d.key.clone())))
         });
         let cancel = geppui::button("composition-import-cancel")
             .label(tr.t(Msg::CommonCancel))
@@ -248,7 +248,9 @@ impl Workbench {
             })
             // The children sit directly in the dialog: a margin-less paragraph, one
             // field per widget, the status and the actions.
-            .child(div().child(tr.f(Msg::CompositionsMappingHint, &[&mapping.item.name])))
+            .child(div().child(geppui::wrapped_text(
+                tr.f(Msg::CompositionsMappingHint, &[&mapping.item.name]),
+            )))
             .children(ambiguous.iter().map(|d| {
                 let key = d.key.clone();
                 let label = tr.arg(&d.label);
@@ -270,7 +272,7 @@ impl Workbench {
                     .flex_col()
                     .gap(m.px(9.0))
                     .font_weight(css_weight(500.0))
-                    .child(label.clone())
+                    .child(geppui::wrapped_text(label.clone()).id(SharedString::from(key.clone())))
                     .child(
                         geppui::select(
                             SharedString::from(format!("composition-map-{}", kebab(&key))),

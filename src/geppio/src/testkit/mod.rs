@@ -82,6 +82,8 @@ mod tests_said;
 #[cfg(test)]
 mod tests_toast;
 #[cfg(test)]
+mod tests_whole_lines;
+#[cfg(test)]
 mod turned;
 
 use std::{

@@ -1549,7 +1549,7 @@ impl Workbench {
                                 .pb(m.px(29.0))
                                 .text_size(m.px(11.0))
                                 .text_color(t.text_muted)
-                                .child(tr.text(&reason)),
+                                .child(geppui::wrapped_text(tr.text(&reason))),
                         )
                     })
                     // Default pin and favorite star; hidden controls keep their place and an
@@ -2090,7 +2090,7 @@ impl Workbench {
                             .mt(m.px(9.0))
                             .text_color(t.text_muted)
                             .line_height(m.px(13.0 * 1.6))
-                            .child(confirm.text.clone()),
+                            .child(geppui::wrapped_text(confirm.text.clone())),
                     )
                     .child(
                         div()
@@ -2438,14 +2438,14 @@ impl Workbench {
                 .mt(m.px(9.0))
                 .text_color(t.text_muted)
                 .line_height(m.px(13.0 * 1.6))
-                .child(tr.f(
+                .child(geppui::wrapped_text(tr.f(
                     if make_default {
                         Msg::CompositionsFavoritesFullDefaultMessage
                     } else {
                         Msg::CompositionsFavoritesFullMessage
                     },
                     &[&name],
-                )),
+                ))),
         )
         .child(
             div()

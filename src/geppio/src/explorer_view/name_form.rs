@@ -229,7 +229,11 @@ impl Workbench {
             .text_size(m.px(13.0))
             .line_height(m.px(18.0))
             .font_weight(css_weight(400.0))
-            .child(div().whitespace_normal().child(location))
+            .child(
+                div()
+                    .whitespace_normal()
+                    .child(geppui::wrapped_text(location)),
+            )
             .child(
                 div()
                     .flex()

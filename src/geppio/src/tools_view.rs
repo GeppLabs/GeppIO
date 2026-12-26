@@ -15,7 +15,10 @@
 use std::collections::HashMap;
 
 use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
-use geppui::{Accessible, Announce, AutomationId, Metrics, Theme, button, own_order, select};
+use geppui::{
+    Accessible, Announce, AutomationId, Metrics, Theme, button, own_lines, own_order, select,
+    wrapped_text,
+};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, ScrollHandle,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -246,7 +249,7 @@ impl Workbench {
                         .id("tools-title")
                         .accessible_role(gpui::Role::Heading)
                         .aria_level(3)
-                        .child(own_order(report.title.clone())),
+                        .child(wrapped_text(own_order(report.title.clone()))),
                 )
                 .children(blocks)
         });
@@ -284,7 +287,7 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match block {
-            Block::Text(text) => div().child(own_order(text.clone())).into_any_element(),
+            Block::Text(text) => div().child(own_words(text)).into_any_element(),
             Block::List(items) => div()
                 .id(SharedString::from(format!("tools-list-{index}")))
                 .accessible_role(gpui::Role::List)
@@ -302,7 +305,7 @@ impl Workbench {
                                 .justify_center()
                                 .child("•"),
                         )
-                        .child(div().flex_1().min_w_0().child(own_order(item.clone())))
+                        .child(div().flex_1().min_w_0().child(own_words(item)))
                 }))
                 .into_any_element(),
             Block::Table { columns, rows } => {
@@ -338,7 +341,7 @@ impl Workbench {
                                 .truncate()
                                 .into_any_element()
                         } else {
-                            own_order(text.to_owned()).into_any_element()
+                            own_words(text).into_any_element()
                         })
                 };
                 let row = |cells: &[String], head: bool| {
@@ -394,6 +397,13 @@ impl Workbench {
             "window": self.floating.is_open(Kind::Tools),
         })
     }
+}
+
+/// A text of a report. There are many in one place of the program, and what is kept of one is
+/// found by what it says.
+fn own_words(text: &str) -> geppui::WrappedText {
+    let text = own_lines(text.to_owned());
+    wrapped_text(text.clone()).id(text)
 }
 
 #[cfg(test)]

@@ -89,24 +89,29 @@ fn whole(text: &str) -> Vec<Range<usize>> {
 }
 
 /// Characters the comparison never paints raw ("Trojan Source"):
-/// the bidirectional controls, zero-width and format characters, and the C1 controls.
+/// the bidirectional controls and letters, zero-width and format characters, every control
+/// character but the tab, and the separators of lines and paragraphs.
 pub fn invisible(c: char) -> bool {
     matches!(
         c,
-        '\u{202A}'..='\u{202E}'
-            | '\u{2066}'..='\u{2069}'
+        '\0'..='\u{0008}'
+            | '\u{000A}'..='\u{001F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2066}'..='\u{206F}'
+            | '\u{FFF9}'..='\u{FFFB}'
             | '\u{200E}'
             | '\u{200F}'
             | '\u{061C}'
+            | '\u{070F}'
             | '\u{200B}'..='\u{200D}'
             | '\u{FEFF}'
             | '\u{00AD}'
-            | '\u{0080}'..='\u{009F}'
+            | '\u{007F}'..='\u{009F}'
     )
 }
 
-/// A piece of a displayed line: text painted as it is, or one [`invisible`] character the
-/// view shows as a highlighted escape. The text itself is never changed.
+/// A piece of a displayed line: text painted as it is, or one character that the view shows as
+/// a highlighted escape. The text itself is never changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Piece<'a> {
     Text(&'a str),
@@ -120,12 +125,13 @@ impl Piece<'_> {
     }
 }
 
-/// Splits `text` into plain runs and escaped [`invisible`] characters.
-pub fn pieces(text: &str) -> Vec<Piece<'_>> {
+/// Splits `text` into plain runs and escaped characters: those that are [`invisible`], and those
+/// that are `hidden` in this line.
+pub fn pieces(text: &str, hidden: impl Fn(char) -> bool) -> Vec<Piece<'_>> {
     let mut out = Vec::new();
     let mut start = 0;
     for (at, c) in text.char_indices() {
-        if invisible(c) {
+        if invisible(c) || hidden(c) {
             if at > start {
                 out.push(Piece::Text(&text[start..at]));
             }
@@ -459,7 +465,7 @@ mod tests {
     fn invisible_characters_are_escaped() {
         let line = "if (a\u{202E} b\u{2066}) {\u{200B}x\u{00AD}\u{0085}é😀";
         assert_eq!(
-            pieces(line),
+            pieces(line, |_| false),
             [
                 Piece::Text("if (a"),
                 Piece::Escape('\u{202E}'),
@@ -475,8 +481,9 @@ mod tests {
         );
         for c in [
             '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{2067}', '\u{2068}', '\u{2069}',
-            '\u{200E}', '\u{200F}', '\u{061C}', '\u{200C}', '\u{200D}', '\u{FEFF}', '\u{0080}',
-            '\u{009F}',
+            '\u{206A}', '\u{206F}', '\u{200E}', '\u{200F}', '\u{061C}', '\u{070F}', '\u{200C}',
+            '\u{200D}', '\u{FEFF}', '\u{0080}', '\0', '\u{8}', '\u{B}', '\u{C}', '\u{1F}',
+            '\u{7F}', '\u{2028}', '\u{2029}', '\u{009F}', '\u{FFF9}', '\u{FFFB}',
         ] {
             assert!(invisible(c), "{:04X}", c as u32);
         }
@@ -484,7 +491,13 @@ mod tests {
             assert!(!invisible(c), "{:04X}", c as u32);
         }
         assert_eq!(Piece::label('\u{202E}'), "U+202E");
-        assert_eq!(pieces("plain"), [Piece::Text("plain")]);
-        assert_eq!(pieces(""), []);
+        assert_eq!(pieces("plain", |_| false), [Piece::Text("plain")]);
+        assert_eq!(pieces("", |_| true), []);
+        let hidden = [
+            Piece::Text("a"),
+            Piece::Escape('\u{3164}'),
+            Piece::Text("b"),
+        ];
+        assert_eq!(pieces("a\u{3164}b", |c| c == '\u{3164}'), hidden);
     }
 }

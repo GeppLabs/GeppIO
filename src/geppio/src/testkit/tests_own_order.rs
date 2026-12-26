@@ -1,8 +1,9 @@
 //! A text from outside keeps its own order wherever it is shown. A name, a line of a file or a
-//! commit can hold a character that turns the direction of the text after it and is not seen
-//! itself. In a project full of them each screen shows the mark in its place: nothing that is
-//! laid out has one ([`Turned`]), and no name or description that assistive technology reads.
+//! commit can hold a character that changes the order of the text and is not seen itself. In a
+//! project full of them each screen shows the mark in its place: nothing that is laid out has one
+//! ([`Turned`]), and no name, description or value that assistive technology reads.
 //! What the application opens, searches and writes has the true name.
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -14,14 +15,16 @@ use geppio_core::git::history::{Detail, File, Page, Summary};
 use geppio_core::git::status::WORKING_BASIS;
 use geppio_core::layout::Region;
 use geppio_core::workbench::model::{Composition, CompositionMode, UserBar};
-use geppui::editor::words::reorders;
 use geppui::testing::ViewTest;
-use gpui::TestAppContext;
+use gpui::{
+    Bounds, Context, IntoElement, ParentElement, Render, ScrollDelta, ScrollEvent, Styled,
+    TestAppContext, Window, point, px, size,
+};
 
 use super::Profile;
 use super::tests_explorer::{element, options, row_of};
 use super::tests_git::{Script, alone, open_git_window, refresh, snapshot};
-use super::turned::Turned;
+use super::turned::{Turned, raw};
 use crate::floating::Kind;
 use crate::git_fs::{Reply, Request};
 use crate::i18n::{Msg, Text};
@@ -31,17 +34,46 @@ use crate::workbench::Workbench;
 /// Would be read as `phototxt.jpg`.
 const PHOTO: &str = "photo\u{202e}gpj.txt";
 const SHOWN: &str = "photo\u{fffd}gpj.txt";
-/// Each of the others that begin another order, and what ends it.
-const FOLDER: &str = "\u{202a}a\u{202b}b\u{202c}c\u{202d}d\u{2066}e\u{2067}f\u{2068}g\u{2069}";
-const MARKED: &str = "\u{fffd}a\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}e\u{fffd}f\u{fffd}g\u{fffd}";
+/// Each of the others that begin another order, what ends it, the letters that are not seen,
+/// three that break a line or hide, one that nothing is to use any more, one that sets a note
+/// between the lines, and a blank letter, which is one of them beside a right-to-left letter.
+const FOLDER: &str = concat!(
+    "\u{202a}a\u{202b}b\u{202c}c\u{202d}d\u{2066}e\u{2067}f\u{2068}g\u{2069}",
+    "h\u{200e}i\u{200f}j\u{61c}k\u{70f}l\u{85}m\u{2028}n\u{9f}o\u{206e}p\u{3164}q\u{fffa}r"
+);
+const MARKED: &str = concat!(
+    "\u{fffd}a\u{fffd}b\u{fffd}c\u{fffd}d\u{fffd}e\u{fffd}f\u{fffd}g\u{fffd}",
+    "h\u{fffd}i\u{fffd}j\u{fffd}k\u{fffd}l\u{fffd}m\u{fffd}n\u{fffd}o\u{fffd}p\u{fffd}q\u{fffd}r"
+);
 
 /// The project's folder.
 const PROJECT: &str = "pro\u{202e}ject";
 const PROJECT_SHOWN: &str = "pro\u{fffd}ject";
 
-/// A file of Git's lists, which show its name before its folder's.
-const INSIDE: &str = "a\u{202e}b/c.txt";
+/// A file of Git's lists, which show its name before its folder's. The mark of this one takes a
+/// byte more than it does.
+const INSIDE: &str = "a\u{61c}b/c.txt";
 const INSIDE_SHOWN: &str = "a\u{fffd}b/c.txt";
+
+/// A sentence of so many words, with a letter that is not seen at each end, and what is shown of
+/// it. One of 60 takes more than one line in every place.
+fn sentence(words: usize) -> [String; 2] {
+    let words = "\u{5dc}\u{5d0} ".repeat(words);
+    ["\u{200f}", "\u{fffd}"].map(|end| format!("{end}{words}{end}"))
+}
+
+/// The words in the name of a file: in the search and in Quick Open it takes more than one line.
+const LONG: usize = 40;
+
+/// `text` was cut before it was laid out: a line has its beginning and another one its end.
+#[track_caller]
+fn goes_on(drawn: &BTreeSet<String>, text: &str, place: &str) {
+    let part = |line: &&String| (5..text.len()).contains(&line.len());
+    let lines: Vec<&String> = drawn.iter().filter(part).collect();
+    let first = lines.iter().any(|line| text.starts_with(*line));
+    let last = lines.iter().any(|line| text.ends_with(*line));
+    assert!(first && last, "{place}: {lines:?}");
+}
 
 /// The application, and what it lays out.
 struct Walk {
@@ -71,9 +103,11 @@ impl Walk {
         for folder in [FOLDER, ".geppio"] {
             std::fs::create_dir_all(project.join(folder)).expect("a folder of the test project");
         }
-        write(PHOTO, "a needle \u{202e}here\n");
-        write(&format!("{FOLDER}/inner.txt"), "another needle\n");
-        write(".geppio/tools.json", REPORT);
+        write(PHOTO, "a needle\u{61c} \u{202e}here 1\u{200f} - \u{85}2\n");
+        let inner = format!("another needle\u{61c}{}\n", sentence(60)[0]);
+        write(&format!("{FOLDER}/inner.txt"), &inner);
+        write(&format!("{}.txt", sentence(LONG)[0]), "a needle\u{61c}\n");
+        write(".geppio/tools.json", &REPORT.replace('@', &sentence(60)[0]));
         let mut walk = Self::with(cx, turned, folders, Some(project));
         walk.app.click("app-geppio-code");
         walk.app.click("explorer-pick");
@@ -101,22 +135,20 @@ impl Walk {
         }
     }
 
-    /// Nothing that `place` shows turns its text, neither drawn nor read.
+    /// Nothing that `place` shows turns its text, neither drawn nor read. Gives what was drawn.
     #[track_caller]
-    fn keeps_its_order(&mut self, place: &str) {
+    fn keeps_its_order(&mut self, place: &str) -> BTreeSet<String> {
         self.app.settle();
-        let mut drawn = self.turned.take();
-        drawn.retain(|text| text.contains(reorders));
-        assert!(drawn.is_empty(), "{place} draws {drawn:?}");
+        let drawn = self.turned.take();
+        let unmarked: Vec<_> = drawn.iter().filter(|text| text.contains(raw)).collect();
+        assert!(unmarked.is_empty(), "{place} draws {unmarked:?}");
         for shown in self.app.elements() {
-            for read in [&shown.name, &shown.description].into_iter().flatten() {
-                assert!(
-                    !read.contains(reorders),
-                    "{place}: {} is {read:?}",
-                    shown.id
-                );
+            let read = [&shown.name, &shown.description, &shown.value];
+            for read in read.into_iter().flatten() {
+                assert!(!read.contains(raw), "{place}: {} is {read:?}", shown.id);
             }
         }
+        drawn
     }
 
     /// The tooltip of `id` is `text`, which nothing else on the screen is.
@@ -128,8 +160,29 @@ impl Walk {
         self.app.advance(Duration::from_millis(600));
         let drawn = self.turned.take();
         assert!(drawn.contains(text), "the tooltip of {id}: {drawn:?}");
-        let raw = drawn.iter().any(|text| text.contains(reorders));
+        let raw = drawn.iter().any(|text| text.contains(raw));
         assert!(!raw, "the tooltip of {id}: {drawn:?}");
+    }
+
+    /// Turns the wheel over `area` until all of `id` is in view there, as a person does before a
+    /// press.
+    #[track_caller]
+    fn scroll_to(&mut self, area: &str, id: &str) {
+        let view = self.app.bounds(area);
+        let seen = |at: Bounds<_>| at.top() >= view.top() && at.bottom() <= view.bottom();
+        for _ in 0..40 {
+            if seen(self.app.bounds(id)) {
+                return;
+            }
+            self.app.cx().simulate_event(ScrollEvent {
+                position: point(view.left() + px(4.0), view.center().y),
+                delta: ScrollDelta::Pixels(point(px(0.0), px(-40.0))),
+                ..Default::default()
+            });
+            self.app.settle();
+        }
+        let at = self.app.bounds(id);
+        assert!(seen(at), "{id} is at {at:?}, out of {view:?}");
     }
 
     /// The name of `id`.
@@ -144,9 +197,10 @@ impl Walk {
 /// A report that a project brings, with such a character in each of its texts.
 const REPORT: &str = r#"{ "kind": "geppio-project-reports", "version": 1, "reports": [{
     "id": "quality", "title": "Qua\u202elity", "blocks": [
-        { "type": "text", "text": "Of the \u202elast run." },
-        { "type": "list", "items": ["Bu\u202eild"] },
-        { "type": "table", "columns": ["Ch\u202eeck"], "rows": [["Te\u202ests"]] }
+        { "type": "text", "text": "Of the \u202elast\u000b run." },
+        { "type": "text", "text": "@" },
+        { "type": "list", "items": ["Bu\u202eild", "- @"] },
+        { "type": "table", "columns": ["Ch\u202eeck"], "rows": [["Te\u202ests"], ["= @"]] }
     ] }] }"#;
 
 #[gpui::test]
@@ -162,6 +216,45 @@ fn what_is_laid_out_is_listened_to(cx: &mut TestAppContext) {
         ["a\u{202e}b", "a\u{fffd}b"]
     );
     assert!(turned.take().is_empty());
+}
+
+/// The words of a title that takes the three lines that it may.
+const TITLE: usize = 25;
+
+/// So many words as they are shown, with the number of their place at each end.
+fn message(place: usize, words: usize) -> String {
+    format!("{place}{}{place}", sentence(words)[1])
+}
+
+/// The components that show a message, or a question, of more than one line.
+struct Messages;
+
+impl Render for Messages {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let text = |place| message(place, 60);
+        gpui::div()
+            .size_full()
+            .child(geppui::message_bar("bar", text(1)))
+            .child(geppui::toast("toast", text(2), 20.0))
+            .child(geppui::dialog("dialog", message(3, TITLE)))
+            .child(geppui::pressable::tooltip_view(text(4), cx))
+    }
+}
+
+#[gpui::test]
+fn a_message_goes_on_in_its_own_order(cx: &mut TestAppContext) {
+    let (mut cx, turned) = Turned::listen(cx);
+    let mut view = ViewTest::open(&mut cx, (600.0, 800.0), |_, _| Messages);
+    view.settle();
+    let drawn = turned.take();
+    for (at, words, place) in [
+        (1, 60, "bar"),
+        (2, 60, "toast"),
+        (3, TITLE, "dialog"),
+        (4, 60, "tooltip"),
+    ] {
+        goes_on(&drawn, &message(at, words), place);
+    }
 }
 
 #[gpui::test]
@@ -219,7 +312,7 @@ fn the_questions_of_the_system(_cx: &mut TestAppContext) {
     for question in [unsaved(PHOTO, Some(&path)), overwrite(&path)] {
         let [message, detail] = said(&question, crate::i18n::current());
         assert!(detail.contains(SHOWN) && detail.contains(PROJECT_SHOWN));
-        assert!(!message.contains(reorders) && !detail.contains(reorders));
+        assert!(!message.contains(raw) && !detail.contains(raw));
     }
 }
 
@@ -232,31 +325,43 @@ fn quick_open_and_the_search(cx: &mut TestAppContext) {
     assert_eq!(walk.name("quick-open-row-0"), SHOWN);
     walk.keeps_its_order("Quick Open");
     walk.app.press("escape");
+    walk.app.click("code-quick-open");
+    walk.app.type_text("\u{5dc}\u{5d0}");
+    walk.app.advance(Duration::from_secs(1));
+    let drawn = walk.keeps_its_order("a long path in Quick Open");
+    goes_on(&drawn, &format!("{}.txt", sentence(LONG)[1]), "a path");
+    walk.app.press("escape");
     walk.app.click("code-activity-search");
     walk.app.click("code-search-query");
-    walk.app.type_text("needle");
+    walk.app.type_text("needle\u{61c}");
     walk.app.press("enter");
     walk.app.advance(Duration::from_secs(1));
-    let found: Vec<String> = (0..2)
+    let found: Vec<String> = (0..3)
         .map(|i| walk.name(&format!("code-search-result-{i}")))
         .collect();
     assert!(found.iter().any(|name| name.contains(SHOWN)), "{found:?}");
     assert!(found.iter().any(|name| name.contains(MARKED)), "{found:?}");
-    walk.keeps_its_order("the search's results");
+    let drawn = walk.keeps_its_order("the search's results");
+    let line = format!("another needle\u{fffd}{}", sentence(60)[1]);
+    goes_on(&drawn, &line, "what was found");
+    goes_on(&drawn, &format!("{}.txt", sentence(LONG)[1]), "a file");
     walk.app.click("code-search-replace");
     walk.app.click("code-search-replacement");
-    walk.app.type_text("pin\u{202e}s");
+    walk.app.type_text("pin\u{61c}s");
     walk.app.click("code-search-replace-all");
     walk.app.click("code-search-replace-preview");
     walk.app.advance(Duration::from_secs(1));
     assert!(walk.app.exists("code-search-replace-confirm"));
     walk.keeps_its_order("the replacement's preview");
     // What is written is the text that was typed.
+    walk.scroll_to("code-search-scroll", "code-search-replace-confirm");
     walk.app.click("code-search-replace-confirm");
     walk.app.advance(Duration::from_secs(1));
     walk.keeps_its_order("the replacement's outcome");
     let text = std::fs::read_to_string(walk.project.join(PHOTO)).expect("the file");
-    assert_eq!(text, "a pin\u{202e}s \u{202e}here\n");
+    let rest = "\u{202e}here 1\u{200f} - \u{85}2\n";
+    let told = walk.app.read(|wb, _| wb.trace_search().to_string());
+    assert_eq!(text, format!("a pin\u{61c}s {rest}"), "{told}");
 }
 
 #[gpui::test]
@@ -286,12 +391,19 @@ fn git(cx: &mut TestAppContext) {
     walk.app.click("git-window-action-working-1");
     assert!(git.asked().contains(&Request::Stage(1)));
     walk.has_the_tooltip("git-window-file-index-2", INSIDE_SHOWN);
+    let [long, long_shown] = sentence(60);
     let commit = |id| Summary {
         id,
         hash: "0123456789ab".into(),
-        author: "An \u{202e}author".into(),
+        author: match id {
+            1 => "An \u{202e}author".into(),
+            _ => format!("by {long}"),
+        },
         date: "2026-12-25T00:00:00.000Z".into(),
-        subject: "A \u{202e}subject".into(),
+        subject: match id {
+            1 => "A \u{202e}subject".into(),
+            _ => long.clone(),
+        },
     };
     // The script answers for the changes alone: what Git says of the history is put in its place.
     walk.app.click("git-window-history");
@@ -311,7 +423,10 @@ fn git(cx: &mut TestAppContext) {
         walk.name("git-window-commit-1"),
         "0123456789ab A \u{fffd}subject"
     );
-    walk.keeps_its_order("Git's history");
+    let drawn = walk.keeps_its_order("Git's history");
+    goes_on(&drawn, &format!("0123456789ab {long_shown}"), "a subject");
+    let author = format!("by {long_shown} \u{b7} 2026-12-25T00:00:00.000Z");
+    goes_on(&drawn, &author, "an author");
     let Summary {
         hash,
         author,
@@ -325,7 +440,7 @@ fn git(cx: &mut TestAppContext) {
         author,
         date,
         subject,
-        message: "A \u{202e}subject\n\nAnd its \u{2067}text\n".into(),
+        message: format!("A \u{202e}subject\n\nAnd its \u{2067}text\u{c}!\n- {long}\n"),
         parents: Vec::new(),
         files: vec![File {
             id: 7,
@@ -338,7 +453,8 @@ fn git(cx: &mut TestAppContext) {
         cx.notify();
     });
     assert_eq!(walk.name("git-window-history-file-7"), INSIDE_SHOWN);
-    walk.keeps_its_order("a commit");
+    let drawn = walk.keeps_its_order("a commit");
+    goes_on(&drawn, &format!("- {long_shown}"), "a commit's message");
     walk.has_the_tooltip("git-window-history-file-7", INSIDE_SHOWN);
     walk.app.click("git-window-changes");
     git.then(Ok(Reply::Comparison(GitComparison {
@@ -350,6 +466,40 @@ fn git(cx: &mut TestAppContext) {
     walk.app.click("git-window-file-working-1");
     assert!(walk.app.read(|wb, _| wb.git.comparison.is_some()));
     walk.keeps_its_order("a comparison");
+    a_long_path_is_told(&mut walk);
+}
+
+/// The dialog of a comparison, when its file has a path of some 400 characters: in the lowest
+/// window that the application has, all of it is there but the end of its title, which has a sign,
+/// and the tooltip and assistive technology have the whole of it.
+fn a_long_path_is_told(walk: &mut Walk) {
+    let window = size(px(1000.0), px(720.0));
+    walk.app.cx().simulate_resize(window);
+    let (letters, words) = (
+        "a\u{202e}folder/".repeat(45),
+        "a \u{202e}folder/".repeat(40),
+    );
+    for path in [letters, words, sentence(8)[0].repeat(20)] {
+        let title = walk.app.update(|wb, _, cx| {
+            let shown = wb.git.comparison.as_mut().expect("a comparison");
+            shown.comparison.name = path.clone();
+            cx.notify();
+            crate::i18n::tr(cx).f(Msg::GitComparisonTitle, &[&path])
+        });
+        let drawn = walk.keeps_its_order("a long path");
+        let mut cut = drawn
+            .iter()
+            .filter_map(|line| line.strip_suffix('\u{2026}'));
+        assert!(cut.any(|start| title.contains(start)), "{drawn:?}");
+        for id in ["git-comparison", "git-comparison-close", "git-diff"] {
+            let place = walk.app.bounds(id);
+            let inside = place.is_contained_within(&Bounds::new(point(px(0.0), px(0.0)), window));
+            assert!(inside, "{id}: {place:?}");
+        }
+        assert_eq!(walk.name("git-comparison"), title);
+        walk.has_the_tooltip("git-comparison-title", &title);
+        walk.app.hover("git-diff");
+    }
 }
 
 #[gpui::test]
@@ -359,7 +509,11 @@ fn a_report(cx: &mut TestAppContext) {
         .update(|wb, _, cx| wb.floating_open(Kind::Tools, None, cx));
     walk.app.advance(Duration::from_secs(1));
     assert_eq!(walk.name("tools-article"), "Qua\u{fffd}lity");
-    walk.keeps_its_order("a report");
+    let drawn = walk.keeps_its_order("a report");
+    for start in ["", "- ", "= "] {
+        let text = format!("{start}{}", sentence(60)[1]);
+        goes_on(&drawn, &text, "a report");
+    }
 }
 
 #[gpui::test]
@@ -375,6 +529,9 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
         let (name, words) = ("Ag\u{202e}enda", "Can\u{202e}not");
         let theirs = Notification::of_plugin("p", name, "test", Level::Info, words, 0.0);
         list.post(theirs);
+        let [name, words, more] = ["1 ", "2 ", "3 "].map(|at| format!("{at}{}", sentence(60)[0]));
+        let long = Notification::of_plugin("q", &name, "test", Level::Info, words, 0.0);
+        list.post(long.detailed(more));
         cx.notify();
     });
     let name = walk.name("project-chip");
@@ -390,6 +547,15 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
     assert!(walk.app.exists("rename-name"));
     walk.keeps_its_order("the project's name in its field");
     walk.app.press("escape");
+    walk.app.update(|wb, _, cx| {
+        wb.prefs.project_name = sentence(60)[0].clone();
+        cx.notify();
+    });
+    walk.app.click("project-chip");
+    walk.app.click("project-info");
+    let drawn = walk.keeps_its_order("a long name of the project");
+    goes_on(&drawn, &sentence(60)[1], "what the project is");
+    walk.app.press("escape");
     walk.app.click("bell");
     walk.app.settle();
     let drawn = walk.turned.take();
@@ -397,7 +563,11 @@ fn the_project_s_name_and_a_notification(cx: &mut TestAppContext) {
     for text in ["What \u{fffd}failed", plugin, "Can\u{fffd}not"] {
         assert!(drawn.contains(text), "{text:?}: {drawn:?}");
     }
-    assert!(!drawn.iter().any(|text| text.contains(reorders)));
+    assert!(!drawn.iter().any(|text| text.contains(raw)));
+    for start in ["1 ", "2 ", "3 "] {
+        let text = format!("{start}{}", sentence(60)[1]);
+        goes_on(&drawn, &text, "a notification");
+    }
     walk.keeps_its_order("the notifications");
     for id in ["notification-2", "notification-dismiss-2"] {
         let name = walk.name(id);

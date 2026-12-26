@@ -587,7 +587,7 @@ impl Workbench {
                     .rounded(m.px(7.0))
                     .text_size(m.px(13.0))
                     .line_height(m.px(20.0))
-                    .child(div().min_w_0().child(file))
+                    .child(div().min_w_0().child(geppui::wrapped_text(file)))
                     .into_any_element()
             })
             .collect();

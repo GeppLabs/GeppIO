@@ -80,7 +80,7 @@ fn note_text(text: SharedString, m: Metrics) -> impl IntoElement {
         .text_size(m.px(12.0))
         .line_height(m.px(12.0 * 1.45))
         .whitespace_normal()
-        .child(text)
+        .child(geppui::wrapped_text(text))
 }
 
 impl Workbench {
