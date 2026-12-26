@@ -10,26 +10,62 @@
 use std::mem::discriminant;
 use std::rc::Rc;
 
-use geppio_core::layout::Region;
+use geppio_core::layout::{Region, Size};
+use geppio_core::workbench::registry::{
+    LEAST_SIZE, PLUGIN_TYPE, Registry, WidgetType, plugin_may_declare,
+};
 use geppio_i18n::TextArg;
+use geppio_plugin_api::SurfaceName;
 use geppui::automation::well_formed;
 use geppui::{Metrics, Theme};
 use gpui::{AnyElement, Context, SharedString, Window};
 
+use crate::contributor::{Contributor, Owner};
+
 #[cfg(test)]
 mod tests;
 
-/// What a surface is called, whoever shows it and wherever it is.
+/// What a surface is called, whoever shows it and wherever it is: whose it is, and the name that
+/// its contributor gives it. The two stay side by side: one text of both could be taken for a
+/// surface of somebody else.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SurfaceId(SharedString);
+pub struct SurfaceId {
+    contributor: Contributor,
+    name: SharedString,
+}
 
 impl SurfaceId {
-    pub const fn new_static(id: &'static str) -> Self {
-        Self(SharedString::new_static(id))
+    /// One of GeppIO's own.
+    pub const fn new_static(name: &'static str) -> Self {
+        Self {
+            contributor: Contributor::BuiltIn,
+            name: SharedString::new_static(name),
+        }
     }
 
+    /// One of GeppIO's own, with a name made while it runs.
+    pub fn new(name: impl Into<SharedString>) -> Self {
+        Self {
+            contributor: Contributor::BuiltIn,
+            name: name.into(),
+        }
+    }
+
+    /// The one that a plugin calls `name`.
+    pub fn of_plugin(owner: Owner, name: &SurfaceName) -> Self {
+        Self {
+            contributor: Contributor::Plugin(owner),
+            name: name.as_str().to_owned().into(),
+        }
+    }
+
+    pub fn contributor(&self) -> Contributor {
+        self.contributor
+    }
+
+    /// Its name, which another contributor can give too.
     pub fn as_str(&self) -> &str {
-        &self.0
+        &self.name
     }
 }
 
@@ -46,19 +82,12 @@ pub const PROJECT_SEARCH: SurfaceId = SurfaceId::new_static("project-search");
 /// "Relatórios do projeto".
 pub const PROJECT_REPORTS: SurfaceId = SurfaceId::new_static("project-reports");
 
-/// Who registered a surface.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Contributor {
-    /// GeppIO itself.
-    BuiltIn,
-}
-
 /// A kind of place that a surface can be in, with what the host of that place asks of it. An
 /// entry has each kind once at most.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Offer {
     /// A frame of the Workbench.
-    Widget(Widget),
+    Widget(Box<Widget>),
     /// A picture of its own while the widget is dragged or flies to its place. Without it the
     /// picture is an empty frame.
     Picture,
@@ -77,10 +106,44 @@ pub enum Offer {
 /// What the Workbench asks of a surface that it shows as a widget.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Widget {
-    /// The type that the layout stores (`host:terminal`).
-    pub type_id: SharedString,
+    /// Its type, as the layout's model has it: [`Surfaces::widget_types`] gives it these.
+    pub declared: WidgetType,
     /// It scrolls by itself, so its frame has no scroll area.
     pub scrolls: bool,
+}
+
+impl Widget {
+    /// The widget that a plugin calls `name`. Whatever id `declared` has, the layout stores the
+    /// one that its owner gives it. A plugin may ask for less than a widget needs to be seen and
+    /// reached, and gets [`LEAST_SIZE`]. Its area scrolls by itself.
+    pub fn of_plugin(owner: Owner, name: &SurfaceName, declared: WidgetType) -> Self {
+        let id = owner.widget_type(name.as_str());
+        let mut declared = WidgetType { id, ..declared };
+        let c = &mut declared.constraint;
+        let in_a_region = Region::ALL.map(|region| *c.region_min.get(region));
+        for (region, least) in Region::ALL.into_iter().zip(in_a_region) {
+            *c.region_min.get_mut(region) = least.map(at_least);
+        }
+        c.min = at_least(c.min);
+        c.default = at_least(c.default);
+        Self {
+            declared,
+            scrolls: true,
+        }
+    }
+
+    /// The type that the layout stores (`host:terminal`).
+    pub fn type_id(&self) -> &str {
+        &self.declared.id
+    }
+}
+
+/// `size`, or [`LEAST_SIZE`] where that is more.
+fn at_least(size: Size) -> Size {
+    Size::new(
+        size.width.max(LEAST_SIZE.width),
+        size.height.max(LEAST_SIZE.height),
+    )
 }
 
 /// What GeppIO Code asks of a surface that is an activity of its rail.
@@ -193,7 +256,6 @@ pub struct Declaration {
 /// One entry of the registry.
 pub struct Surface<W> {
     pub id: SurfaceId,
-    pub contributor: Contributor,
     pub declaration: Declaration,
     pub factory: Factory<W>,
     /// Whether a dialog of its own is open: the window that shows it then leaves Escape and the
@@ -201,23 +263,49 @@ pub struct Surface<W> {
     pub dialog: Rc<dyn Fn(&W) -> bool>,
 }
 
+impl<W> Clone for Surface<W> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            declaration: self.declaration.clone(),
+            factory: self.factory.clone(),
+            dialog: self.dialog.clone(),
+        }
+    }
+}
+
 impl<W> Surface<W> {
     /// A surface that has no place yet ([`Surface::with`]).
     pub fn new(
         id: SurfaceId,
-        contributor: Contributor,
         title: impl Into<TextArg>,
         factory: impl Fn(&mut W, &Showing, &mut Window, &mut Context<W>) -> AnyElement + 'static,
     ) -> Self {
         Self {
             id,
-            contributor,
             declaration: Declaration {
                 title: title.into(),
                 offers: Vec::new(),
             },
             factory: Rc::new(factory),
             dialog: Rc::new(|_| false),
+        }
+    }
+
+    /// A widget of the Workbench as its type declares it: with the type's title, and over all of
+    /// Main when the type can be maximized.
+    pub fn of_widget(
+        id: SurfaceId,
+        widget: Widget,
+        factory: impl Fn(&mut W, &Showing, &mut Window, &mut Context<W>) -> AnyElement + 'static,
+    ) -> Self {
+        let maximize = widget.declared.maximize;
+        let title = widget.declared.title.clone();
+        let surface = Self::new(id, title, factory).with(Offer::Widget(Box::new(widget)));
+        if maximize {
+            surface.with(Offer::Maximized)
+        } else {
+            surface
         }
     }
 
@@ -242,7 +330,7 @@ impl<W> Surface<W> {
     pub fn widget(&self) -> Option<&Widget> {
         let mut offers = self.declaration.offers.iter();
         offers.find_map(|offer| match offer {
-            Offer::Widget(widget) => Some(widget),
+            Offer::Widget(widget) => Some(widget.as_ref()),
             _ => None,
         })
     }
@@ -282,6 +370,11 @@ impl<W> Surface<W> {
     }
 }
 
+/// The widget type of a surface that is one.
+fn type_of<W>(surface: &Surface<W>) -> Option<&str> {
+    surface.widget().map(Widget::type_id)
+}
+
 /// Whether both say something, and the same.
 fn agree<T: PartialEq>(one: Option<T>, other: Option<T>) -> bool {
     one.is_some() && one == other
@@ -300,6 +393,11 @@ pub enum Refused {
     Twice { id: SurfaceId },
     /// The key of its activity or of its window is no part of an element's id.
     Key { id: SurfaceId },
+    /// The type of its widget is not the one that its contributor has for it.
+    Type { id: SurfaceId },
+    /// Its widget declares what a layout could not be read with while its plugin is away
+    /// ([`plugin_may_declare`]).
+    Wide { id: SurfaceId },
 }
 
 impl std::fmt::Display for Refused {
@@ -323,13 +421,48 @@ impl std::fmt::Display for Refused {
                     "a key of the surface `{id}` is no part of an element's id"
                 )
             }
+            Self::Type { id } => {
+                let id = id.as_str();
+                write!(f, "the widget type of the surface `{id}` is not its own")
+            }
+            Self::Wide { id } => {
+                let id = id.as_str();
+                write!(
+                    f,
+                    "the widget of the surface `{id}` declares more than a plugin's can"
+                )
+            }
         }
     }
 }
 
 impl std::error::Error for Refused {}
 
-/// The surfaces of a window, in the order that they were registered.
+/// Refuses the widget of `surface` when its type is not the one that its contributor has for it,
+/// or a plugin declares what a layout cannot be read without it.
+fn check_widget<W>(surface: &Surface<W>) -> Result<(), Refused> {
+    let Some(widget) = surface.widget() else {
+        return Ok(());
+    };
+    let id = || surface.id.clone();
+    match surface.id.contributor {
+        Contributor::BuiltIn if widget.type_id().starts_with(PLUGIN_TYPE) => {
+            Err(Refused::Type { id: id() })
+        }
+        Contributor::BuiltIn => Ok(()),
+        Contributor::Plugin(owner)
+            if widget.type_id() != owner.widget_type(surface.id.as_str()) =>
+        {
+            Err(Refused::Type { id: id() })
+        }
+        Contributor::Plugin(_) if !plugin_may_declare(&widget.declared) => {
+            Err(Refused::Wide { id: id() })
+        }
+        Contributor::Plugin(_) => Ok(()),
+    }
+}
+
+/// The surfaces of a window: GeppIO's in the order that they were registered, then the plugins'.
 pub struct Surfaces<W> {
     entries: Vec<Surface<W>>,
 }
@@ -355,30 +488,64 @@ impl<W> Surfaces<W> {
         if twice {
             return Err(Refused::Twice { id: surface.id });
         }
-        let keys = [
-            surface.activity().map(|own| &own.key),
-            surface.floating().map(|own| &own.key),
-        ];
-        if !keys.into_iter().flatten().all(|key| well_formed(key)) {
+        let activity = surface.activity().map(|own| &own.key);
+        let window = surface.floating().map(|own| &own.key);
+        if ![activity, window]
+            .into_iter()
+            .flatten()
+            .all(|key| well_formed(key))
+        {
             return Err(Refused::Key { id: surface.id });
         }
+        check_widget(&surface)?;
         let same = self.entries.iter().find(|entry| {
-            let types = |s: &Surface<W>| s.widget().map(|own| own.type_id.clone());
-            let activities = |s: &Surface<W>| s.activity().map(|own| own.key.clone());
-            let windows = |s: &Surface<W>| s.floating().map(|own| own.key.clone());
             entry.id == surface.id
-                || agree(types(entry), types(&surface))
-                || agree(activities(entry), activities(&surface))
-                || agree(windows(entry), windows(&surface))
+                || agree(type_of(entry), type_of(&surface))
+                || agree(entry.activity().map(|own| &own.key), activity)
+                || agree(entry.floating().map(|own| &own.key), window)
         });
         if let Some(same) = same {
             return Err(Refused::Taken {
-                by: same.contributor,
+                by: same.id.contributor,
                 id: surface.id,
             });
         }
         self.entries.push(surface);
         Ok(())
+    }
+
+    /// GeppIO's surfaces of this list with `surfaces` in the place of all that the plugins have
+    /// here, in the order given: that of the installed plugins, so that one which was updated keeps
+    /// its place. With them, why each of the others was refused. This list stays as it is, so that
+    /// a window can first ask its layout to take the types of the new one.
+    pub fn with_plugins(
+        &self,
+        surfaces: impl IntoIterator<Item = Surface<W>>,
+    ) -> (Self, Vec<Refused>) {
+        let own = self.entries.iter();
+        let own = own.filter(|entry| entry.id.contributor == Contributor::BuiltIn);
+        let mut next = Self {
+            entries: own.cloned().collect(),
+        };
+        let added = surfaces.into_iter().map(|surface| next.register(surface));
+        let refused = added.filter_map(Result::err).collect();
+        (next, refused)
+    }
+
+    /// The widget types that these surfaces show, in their order: what the layout's model is
+    /// given.
+    pub fn widget_types(&self) -> Registry {
+        let (own, plugins): (Vec<_>, Vec<_>) = self
+            .entries
+            .iter()
+            .partition(|entry| entry.id.contributor == Contributor::BuiltIn);
+        let types = |entries: Vec<&Surface<W>>| {
+            let widgets = entries.into_iter().filter_map(Surface::widget);
+            widgets
+                .map(|widget| widget.declared.clone())
+                .collect::<Vec<_>>()
+        };
+        Registry::with_plugins(types(own), types(plugins))
     }
 
     pub fn get(&self, id: &SurfaceId) -> Option<&Surface<W>> {
@@ -387,10 +554,9 @@ impl<W> Surfaces<W> {
 
     /// The surface that shows the widget type `type_id` of the layout.
     pub fn of_type(&self, type_id: &str) -> Option<&Surface<W>> {
-        self.entries.iter().find(|entry| {
-            let widget = entry.widget();
-            widget.is_some_and(|widget| widget.type_id == type_id)
-        })
+        self.entries
+            .iter()
+            .find(|entry| type_of(entry) == Some(type_id))
     }
 
     /// The surface of the activity `key` of GeppIO Code's rail.

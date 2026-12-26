@@ -178,8 +178,9 @@ impl Workbench {
         // The workbench document lives in the profile; region chrome is part of it
         // (`organization.chrome`).
         let store = FileStore::new(options.profile.clone(), options.writer());
-        let widgets = options.widgets();
-        let surfaces = crate::surfaces::built_in();
+        // The surfaces come first: a stored widget is judged by the type that its surface has.
+        let surfaces = crate::surfaces::built_in(options.samples);
+        let widgets = options.widgets(surfaces.widget_types());
         // An unreadable file is kept and opens in recovery; only a missing one starts fresh.
         let session = match store.get() {
             Ok(stored) => EditSession::open(widgets, stored.as_deref()),
@@ -488,7 +489,7 @@ impl Workbench {
     }
 
     /// The window lost focus: drags end without recording and keyboard adjustments revert.
-    fn window_blur(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn window_blur(&mut self, cx: &mut Context<Self>) {
         if self.regions.cancel_drag() {
             self.splitter = None;
         }

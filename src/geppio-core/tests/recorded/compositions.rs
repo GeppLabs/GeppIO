@@ -16,10 +16,9 @@ use geppio_core::workbench::portable_compositions::{
     export_portable_composition, import_portable_composition, portable_dependencies,
     resolve_portable_widgets,
 };
-use geppio_core::workbench::session::project_view;
 use geppio_core::workbench::{
     ChromePatch, Composition, CompositionMode, MemoryStore, Registry, SessionDraft, SessionSlot,
-    WorkbenchSnapshot, initial_workbench, parse_workbench, samples, snapshot_json,
+    WorkbenchSnapshot, initial_workbench, parse_workbench, project_view, samples, snapshot_json,
 };
 use geppio_i18n::Locale;
 

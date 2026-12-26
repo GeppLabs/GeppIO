@@ -31,7 +31,7 @@ ASCII, compared byte for byte: nothing is case-folded, trimmed, normalised or de
 | API level | `<major>.<minor>`, each `0` or up to three digits without a leading zero | |
 | Entry path | 1 to 4 segments joined by `/`, each `[a-z0-9][a-z0-9_.-]*` without `..` and not ending in `.`, no device name before the first dot, the last ending in `.js`, at most 128 bytes | |
 | Data path | the entry path's grammar, the last segment ending in `.json`; lowercase only, so letter case makes no difference between two paths | starts with `geppio` or `gepplabs` |
-| Name of a contribution | one segment; it is the plugin's own: a host is to hold it beside the plugin's identity and never join the two into one text | starts with `geppio` or `gepplabs` |
+| Name of a contribution | one segment; it is the plugin's own: a host is to hold it beside the plugin's identity and never join the two into one text, except in the `type` of a view or bar member that the layout stores ([data](data.md#widgets-of-somebody-who-is-away)) | starts with `geppio` or `gepplabs` |
 | Key of a node, an option or a row | the storage key's grammar: data of the plugin, never shown in a log | |
 | Text key | parts of `[a-z0-9_]+` joined by `.`, a letter first, at most 64 bytes | first part `geppio` |
 | Binding | `<source>.<field>`, split at the last dot: the source as an endpoint name, the field one segment | a source's first segment `geppio` |

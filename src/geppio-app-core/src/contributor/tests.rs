@@ -1,0 +1,64 @@
+use geppio_plugin_api::{PluginId, PluginRef, Publisher};
+use geppio_plugin_host::InstallationId;
+
+use super::*;
+
+const LOCAL: &str = "local";
+
+/// The owner for the installation `number` of the plugin `id` of `publisher`.
+fn owner(publisher: &str, id: &str, number: u8) -> Owner {
+    let plugin = PluginRef {
+        publisher: Publisher::parse(publisher).expect("a publisher"),
+        id: PluginId::parse(id).expect("a plugin id"),
+    };
+    let installation = InstallationId::from_bytes([number; 16]);
+    Owner::of(&Installation::new(plugin, installation))
+}
+
+/// The hash is SHA-256 of `geppio-plugin-widget`, the publisher, the plugin id and the 32 digits
+/// of the installation id, each ended by a zero byte.
+#[test]
+fn the_name_in_the_layout_is_made_of_the_whole_identity() {
+    let own = owner(LOCAL, "acme.notes", 1).widget_type("board");
+    let whole = [
+        "geppio-plugin-widget",
+        LOCAL,
+        "acme.notes",
+        &"01".repeat(16),
+        "",
+    ];
+    let hash = geppio_core::digest::sha256_hex(whole.join("\0").as_bytes());
+    assert_eq!(own, format!("plugin:{}:board", &hash[..32]));
+    // The same identity has the same name each time that GeppIO starts.
+    assert_eq!(own, owner(LOCAL, "acme.notes", 1).widget_type("board"));
+}
+
+#[test]
+fn two_identities_never_share_a_name() {
+    let key = format!("key:{}", "ab".repeat(32));
+    let owners = [
+        owner(LOCAL, "acme.notes", 1),
+        owner(LOCAL, "acme.notes", 2),
+        owner(LOCAL, "acme.tasks", 1),
+        // Another publisher's plugin with the ids of the first one.
+        owner(&key, "acme.notes", 1),
+    ];
+    for (at, one) in owners.iter().enumerate() {
+        for other in &owners[at + 1..] {
+            assert_ne!(one, other);
+            assert_ne!(one.widget_type("board"), other.widget_type("board"));
+        }
+        assert_ne!(one.widget_type("board"), one.widget_type("boards"));
+    }
+}
+
+/// The longest name leaves room in an id of 160 bytes for the views of the type.
+#[test]
+fn a_name_is_an_id_of_the_layout_and_tells_nothing_of_the_plugin() {
+    let longest = "n".repeat(32);
+    let name = owner(LOCAL, "acme.notes", 7).widget_type(&longest);
+    assert_eq!(name.len(), 72);
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == ':' || c == '-';
+    assert!(name.starts_with(PLUGIN_TYPE) && name.chars().all(allowed));
+    assert!(!name.contains("acme") && !name.contains(&"07".repeat(16)));
+}

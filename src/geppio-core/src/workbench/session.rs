@@ -8,9 +8,12 @@
 //! - **Undo/redo** move between whole intentions; a pointer gesture is one intention.
 //! - **Gestures**: pickup → preview frames (each solved from the gesture's starting scene,
 //!   so reversal restores it exactly) → commit, drop into another region, or cancel.
+use std::borrow::Cow;
+
 use geppio_i18n::{Msg, Text};
 
-use super::codec::{parse_workbench, serialize_workbench};
+use super::bars::configure_bar;
+use super::codec::{parse_workbench, read_workbench, serialize_workbench};
 use super::commands::{
     ResizePair, add_widget as add_command, move_view, reconcile_bar_heights, remove_presence,
     resize_pair, swap_views,
@@ -19,39 +22,22 @@ use super::compositions::{SlotIntention, apply_to_draft, composition_scene, fill
 use super::groups::group_transfer_plan;
 use super::history::{EditHistory, FormatSignature, format_signature};
 use super::model::{
-    ApplyMode, Composition, FormatSource, LocalState, Registry, SessionDraft, SessionSlot, UserBar,
-    WidgetSet, WorkbenchSnapshot, active_placements, initial_workbench, limits, reset_workbench,
+    ApplyMode, Composition, FormatSource, LocalState, SessionDraft, SessionSlot, UserBar,
+    WorkbenchSnapshot, active_placements, initial_workbench, limits, reset_workbench,
     sidebar_insertion, snapshot_constraints,
 };
 use super::presentations::{
     Presentation, PresentationPatch, change_presentation, panel_ids, presentation_for,
     return_to_normal, validate_presentation_edges,
 };
+use super::registry::Registry;
+use super::scene::{SessionSurfaces, drop_lost, project_view, settle_snapshot};
+use super::widgets::{Held, WidgetSet, derive};
 use crate::freeform::{CodecError, constraints_for, project_region, region_target};
 use crate::layout::{
     AlignmentGuide, AlignmentLocks, BlockReason, Constraints, Gesture, PerRegion, Placement,
-    Pointer, Region, Size, Status, Surface, settle_placements, solve_frame,
+    Pointer, Region, Size, Status, solve_frame,
 };
-
-/// Measured inner sizes of the three regions plus Main's expansion option.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SessionSurfaces {
-    /// Inner size per region.
-    pub sizes: PerRegion<Size>,
-    /// Whether Main is horizontally expanded.
-    pub expanded: bool,
-}
-
-impl SessionSurfaces {
-    /// The solver surface of a region.
-    pub fn surface(&self, region: Region) -> Surface {
-        Surface::of(
-            region,
-            *self.sizes.get(region),
-            self.expanded && region == Region::Main,
-        )
-    }
-}
 
 /// Kind of a pointer gesture (a move or one of the eight resize handles).
 pub type GestureKind = Gesture;
@@ -133,73 +119,6 @@ struct ActiveGesture {
     constraints: Constraints,
 }
 
-/// The settled snapshot.
-pub fn settle_snapshot(snapshot: &WorkbenchSnapshot) -> WorkbenchSnapshot {
-    let mut next = snapshot.clone();
-    settle_placements(&mut next.placements);
-    next
-}
-
-/// The visible scene the host renders: the active Sidebar stack and every region projected
-/// into its measured size; references follow feasible measurements.
-pub fn project_view(
-    snapshot: &WorkbenchSnapshot,
-    registry: &Registry,
-    surfaces: &SessionSurfaces,
-) -> (WorkbenchSnapshot, PerRegion<bool>) {
-    let constraints = snapshot_constraints(snapshot, registry);
-    let panels = panel_ids(snapshot);
-    let visible: Vec<Placement> = active_placements(snapshot, true)
-        .into_iter()
-        .filter(|p| constraints.get(&p.id).is_some() && !panels.contains(&p.id))
-        .collect();
-    let project = |region: Region| {
-        project_region(
-            &visible,
-            &snapshot.reference,
-            region,
-            *surfaces.sizes.get(region),
-            surfaces.expanded && region == Region::Main,
-            &constraints,
-        )
-    };
-    let projected = PerRegion {
-        main: project(Region::Main),
-        sidebar: project(Region::Sidebar),
-        bottom: project(Region::Bottom),
-    };
-    let feasible = PerRegion {
-        main: projected.main.feasible,
-        sidebar: projected.sidebar.feasible,
-        bottom: projected.bottom.feasible,
-    };
-    let mut view = snapshot.clone();
-    for p in &mut view.placements {
-        if let Some(q) = projected
-            .get(p.region)
-            .placements
-            .iter()
-            .find(|q| q.id == p.id)
-        {
-            *p = q.clone();
-        }
-    }
-    for region in Region::ALL {
-        let m = *surfaces.sizes.get(region);
-        if *feasible.get(region) && m.width > 0.0 && m.height > 0.0 {
-            *view.reference.get_mut(region) = Size::new(
-                m.width,
-                if region == Region::Sidebar {
-                    m.height.max(projected.sidebar.world.height)
-                } else {
-                    m.height
-                },
-            );
-        }
-    }
-    (view, feasible)
-}
-
 /// The edit transaction: committed document, draft, Cancel checkpoint, history and the
 /// active pointer gesture. Every method keeps the draft unchanged when it fails.
 #[derive(Clone, Debug)]
@@ -229,24 +148,28 @@ pub struct EditSession {
 
 impl EditSession {
     /// Opens the stored bytes over the widgets the caller offers: no bytes start the widget
-    /// set's scene; invalid bytes start empty regions in recovery and are kept.
+    /// set's scene; invalid bytes start empty regions in recovery and are kept. A widget whose
+    /// type nobody contributes keeps its place.
     pub fn open(widgets: WidgetSet, stored: Option<&str>) -> Self {
         let WidgetSet {
             registry,
             start,
             presets,
         } = widgets;
-        let (snapshot, recovery, message) = match stored {
-            None => (start, false, Msg::EditUseModeProtected),
-            Some(raw) => match parse_workbench(raw, &registry) {
-                Ok(snapshot) => (snapshot, false, Msg::EditCompositionProtected),
-                Err(_) => (
-                    initial_workbench(),
-                    true,
-                    Msg::RecoveryCompositionUnavailable,
-                ),
-            },
+        let read = stored.map(|raw| read_workbench(raw, &registry, Held::default()));
+        let (mut snapshot, registry, recovery, message) = match read {
+            None => (start, registry, false, Msg::EditUseModeProtected),
+            Some(Ok((snapshot, registry))) => {
+                (snapshot, registry, false, Msg::EditCompositionProtected)
+            }
+            Some(Err(_)) => (
+                initial_workbench(),
+                registry,
+                true,
+                Msg::RecoveryCompositionUnavailable,
+            ),
         };
+        drop_lost(&mut snapshot, &registry, None);
         let normalization_pending = snapshot
             .placements
             .iter()
@@ -285,15 +208,26 @@ impl EditSession {
         session
     }
 
-    /// The widget registry.
+    /// The widget registry: what is contributed, and what is held for the session's documents.
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
-    /// Replaces the registry after the plugin inventory changed (the registry is
-    /// recomputed from the inventory). The caller keeps every type the documents still
-    /// reference registered, as a recovery declaration when its plugin is gone.
-    pub fn set_registry(&mut self, registry: Registry) {
-        self.registry = registry;
+    /// Takes what the contributors declare now, after one came, left or changed. Every widget
+    /// that the session has or could bring back keeps its place. Refused while an act is open (a
+    /// gesture, a catalog drag, a pair drag), whose steps were made with the declarations before.
+    pub fn set_registry(&mut self, contributed: &Registry) -> Result<(), SessionError> {
+        if self.history.active() || self.pair_mode.is_some() {
+            return Err(SessionError::GestureActive);
+        }
+        self.registry = derive(contributed, &self.held());
+        Ok(())
+    }
+    /// The widgets of every document that the session can show or save again. What Cancel goes
+    /// back to is the committed document.
+    fn held(&self) -> Held {
+        let documents = [Some(&self.committed), self.preview.as_ref()];
+        let drafts = self.history.held().chain([&self.draft]);
+        Held::of(documents.into_iter().flatten(), drafts)
     }
     /// The draft the user sees (equal to the committed document outside Edit).
     pub fn draft(&self) -> &WorkbenchSnapshot {
@@ -348,21 +282,22 @@ impl EditSession {
         self.preview.as_ref().unwrap_or(&self.draft.snapshot)
     }
 
-    fn put(&mut self, next: WorkbenchSnapshot) -> Result<(), SessionError> {
+    fn put(&mut self, mut next: WorkbenchSnapshot) -> Result<(), SessionError> {
         if validate_presentation_edges(&next).is_err() {
             self.message = Msg::PresentationsEdgeBusyRestore.into();
             return Err(SessionError::PresentationEdge);
         }
+        drop_lost(&mut next, &self.registry, self.draft.format_source.as_ref());
         self.draft.snapshot = next;
         Ok(())
     }
 
     fn apply(&mut self, draft: SessionDraft) {
+        self.draft.format_source = draft.format_source;
         let _ = self.put(draft.snapshot);
         self.draft.slots = draft.slots;
         self.draft.format_id = draft.format_id;
         self.draft.format_mode = draft.format_mode;
-        self.draft.format_source = draft.format_source;
         if draft.local.is_some() {
             self.draft.local = draft.local;
         }
@@ -496,6 +431,13 @@ impl EditSession {
             return Err(SessionError::Infeasible);
         }
         self.history.begin(&self.draft);
+        let type_id = self.draft.snapshot.type_of(id).unwrap_or_default();
+        let registry = match kind {
+            Gesture::Resize(_) => self
+                .registry
+                .resizing(type_id, original.region, original.size()),
+            _ => Cow::Borrowed(&self.registry),
+        };
         let mut gesture = ActiveGesture {
             id: id.to_owned(),
             kind,
@@ -504,7 +446,7 @@ impl EditSession {
             source: self.draft.snapshot.clone(),
             locks: None,
             drop_zones: Vec::new(),
-            constraints: snapshot_constraints(&self.draft.snapshot, &self.registry),
+            constraints: snapshot_constraints(&self.draft.snapshot, &registry),
             original,
         };
         if kind == Gesture::Move {
@@ -1170,6 +1112,10 @@ impl EditSession {
         if !panel_ids(&self.draft.snapshot).is_empty() && region == Region::Main {
             return Err(SessionError::Rejected);
         }
+        if self.registry.contributed(type_id).is_none() {
+            self.message = Msg::EditWidgetNoSpaceArea.into();
+            return Err(SessionError::Rejected);
+        }
         let (view, _) = self.view(surfaces);
         match add_command(
             &view,
@@ -1220,10 +1166,11 @@ impl EditSession {
             self.message = Msg::CompositionsImportTooLarge.into();
             return false;
         }
-        let Ok(next) = parse_workbench(text, &self.registry) else {
+        let Ok((next, registry)) = read_workbench(text, &self.registry, self.held()) else {
             self.message = Msg::CompositionsImportIncompatible.into();
             return false;
         };
+        self.registry = registry;
         self.preview_scene(next, Msg::CompositionsImportPreviewed);
         true
     }
@@ -1244,14 +1191,22 @@ impl EditSession {
         store: &mut dyn WorkbenchStore,
     ) -> Result<(), SessionError> {
         let surface = &surfaces.surface(Region::Sidebar);
+        let bars = &self.draft.snapshot.organization.bars;
+        let saved = bars.iter().find(|b| b.id == bar.id);
+        // A bar keeps the widgets it has that nobody contributes now, and gets no new one.
+        if bar.members.iter().any(|t| {
+            self.registry.contributed(t).is_none() && !saved.is_some_and(|b| b.members.contains(t))
+        }) {
+            self.message = Msg::BarsWidgetNoSpace.into();
+            return Err(SessionError::Rejected);
+        }
         if self.editing {
             let base = if panel_ids(&self.draft.snapshot).is_empty() {
                 self.view(surfaces).0
             } else {
                 self.draft.snapshot.clone()
             };
-            let Some(next) = super::commands::configure_bar(&base, &self.registry, bar, surface)
-            else {
+            let Some(next) = configure_bar(&base, &self.registry, bar, surface) else {
                 self.message = Msg::BarsWidgetNoSpace.into();
                 return Err(SessionError::Rejected);
             };
@@ -1264,9 +1219,7 @@ impl EditSession {
         if self.recovery || self.draft.snapshot != self.committed {
             return Err(SessionError::Rejected);
         }
-        let Some(next) =
-            super::commands::configure_bar(&self.committed, &self.registry, bar, surface)
-        else {
+        let Some(next) = configure_bar(&self.committed, &self.registry, bar, surface) else {
             self.message = Msg::BarsSaveFailed.into();
             return Err(SessionError::Rejected);
         };
@@ -1300,11 +1253,14 @@ impl EditSession {
 
     fn commit_with(
         &mut self,
-        next: WorkbenchSnapshot,
+        mut next: WorkbenchSnapshot,
         conclude: bool,
         store: &mut dyn WorkbenchStore,
         success: Option<Msg>,
     ) -> Result<(), SessionError> {
+        // The file has what the session shows. The end of Edit gives up what a format holds aside.
+        let aside = self.draft.format_source.as_ref().filter(|_| !conclude);
+        drop_lost(&mut next, &self.registry, aside);
         let validated = self.persist(next, store)?;
         self.end_pair_preview();
         self.normalization_pending = false;
@@ -1458,6 +1414,10 @@ impl EditSession {
             local: self.checkpoint.local.clone(),
         };
         self.apply(restored);
+        // What a format held aside at a save goes with the draft.
+        for document in [&mut self.committed, &mut self.checkpoint.snapshot] {
+            drop_lost(document, &self.registry, None);
+        }
         self.editing = false;
         self.recovery = self.initial_recovery && self.observed == self.initial_raw;
         self.message = Msg::EditCancelled.into();
@@ -1563,6 +1523,9 @@ impl EditSession {
         surfaces: &SessionSurfaces,
     ) -> Option<(WorkbenchSnapshot, Vec<SessionSlot>)> {
         let stored = self.draft.slots.iter().find(|s| s.id == id)?;
+        if let SlotIntention::Catalog(type_id) = intention {
+            self.registry.contributed(type_id)?;
+        }
         if !self.editing
             || (!panel_ids(&self.draft.snapshot).is_empty() && stored.region == Region::Main)
         {

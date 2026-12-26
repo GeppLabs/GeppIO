@@ -238,7 +238,10 @@ impl Serialize for Name {
 ///
 /// It is local to its plugin and names nothing alone: the host holds it beside the plugin's
 /// identity and never joins the two into one text, so that it cannot be taken for a surface of
-/// the host or of another plugin.
+/// the host or of another plugin. One place is an exception, the `type` of a view or bar member
+/// in the layout GeppIO stores on this computer: one function makes it, and it is never read back
+/// into an identity, never decides authority, and is never logged or shown as a text. No
+/// composition saved on this computer is exported with it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SurfaceName(String);
 

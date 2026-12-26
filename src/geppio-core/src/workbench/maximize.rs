@@ -4,8 +4,9 @@
 
 use crate::layout::Region;
 
-use super::model::{Registry, WorkbenchSnapshot, group_for};
+use super::model::{WorkbenchSnapshot, group_for};
 use super::presentations::{Presentation, presentation_for};
+use super::registry::Registry;
 
 /// Whether the surface `id` may be maximized: its type allows it, its
 /// placement is in Main and it shows its Normal presentation. A tab group qualifies only

@@ -5,10 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use super::commands::move_frame;
 use super::model::{
-    Registry, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot, active_placements, frame_types,
-    group_for, snapshot_constraints,
+    View, WidgetGroup, WidgetGroups, WorkbenchSnapshot, active_placements, frame_types, group_for,
+    snapshot_constraints,
 };
 use super::presentations::{Presentation, presentation_of};
+use super::registry::Registry;
 use crate::freeform::schema::reject;
 use crate::freeform::{CodecError, constraints_for};
 use crate::layout::policy::MAX_WIDGETS;

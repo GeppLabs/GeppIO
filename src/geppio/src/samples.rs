@@ -2,15 +2,13 @@
 //! fixed English texts, drawn by their fixture name, and the Properties sample's state. Only a
 //! build with the `automation` feature has this module; geometry and type are measured at
 //! 1280×800.
-use geppio_app_core::surfaces::{
-    Contributor, Offer, Presentation, Showing, Surface, SurfaceId, Widget,
-};
+use geppio_app_core::surfaces::{Offer, Presentation, Showing, Surface, SurfaceId, Widget};
 use geppio_core::layout::Region;
-use geppio_core::workbench::samples::WIDGETS;
+use geppio_core::workbench::samples::{self, WIDGETS};
 use geppui::{Accessible, AutomationId, Metrics, TextField, Theme, css_weight, icon, spaced_text};
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Rgba,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use crate::workbench::Workbench;
@@ -18,20 +16,17 @@ use crate::workbench::Workbench;
 /// The samples as surfaces: each has the name of its fixture for its id, and draws a picture of
 /// its own while it is dragged.
 pub(crate) fn entries() -> impl Iterator<Item = Surface<Workbench>> {
-    WIDGETS.into_iter().map(|(fixture, title, _)| {
-        let widget = Widget {
-            type_id: format!("host:{fixture}").into(),
-            scrolls: false,
+    let types = WIDGETS.into_iter().zip(samples::types());
+    types.map(|((fixture, _, _), declared)| {
+        let scrolls = false;
+        let draw = move |wb: &mut Workbench,
+                         showing: &Showing,
+                         _: &mut Window,
+                         cx: &mut Context<Workbench>| {
+            wb.sample_content(fixture, showing, cx)
         };
         let id = SurfaceId::new_static(fixture);
-        Surface::new(
-            id,
-            Contributor::BuiltIn,
-            title,
-            move |wb: &mut Workbench, showing, _, cx| wb.sample_content(fixture, showing, cx),
-        )
-        .with(Offer::Widget(widget))
-        .with(Offer::Picture)
+        Surface::of_widget(id, Widget { declared, scrolls }, draw).with(Offer::Picture)
     })
 }
 

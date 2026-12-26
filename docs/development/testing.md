@@ -21,7 +21,7 @@ Rules:
 
 ## Sample widgets
 
-The workbench model knows no widget type of its own: its caller supplies a `WidgetSet` (the registry, the scene a profile starts with and the presets). The product's set is `geppio_core::workbench::product::widgets`. Tests use seven sample widgets with fixed English titles, `geppio_core::workbench::samples` (`widgets`, `registry`, `start`, `presets`), which exist only in test builds:
+The workbench model knows no widget type of its own: its caller supplies a `WidgetSet` (the registry, the scene a profile starts with and the presets). The application's is `geppio_core::workbench::product::widgets_of` over the types of its window's surfaces; `product::widgets` is the same set for tests. Tests also use seven sample widgets with fixed English titles, `geppio_core::workbench::samples` (`widgets`, `registry`, `start`, `presets`), which exist only in test builds:
 
 - the model's own unit tests (`#[cfg(test)]`) and its integration tests, which enable the model's `samples` feature through a dev-dependency on the crate itself;
 - the automation build of the application, whose `automation` feature enables `samples`: with `GEPPIO_TEST_SAMPLES=1` the workbench offers them and a fresh profile starts with four in Main, two in the Sidebar and one in the Bottom panel. Their content is drawn by `src/geppio/src/samples.rs`.

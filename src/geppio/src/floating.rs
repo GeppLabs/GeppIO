@@ -660,7 +660,7 @@ mod tests {
 
     /// The first place of the surface's window, or the fitted `position`.
     fn place(id: &SurfaceId, position: Option<(f32, f32)>) -> (f32, f32, f32, f32) {
-        let surfaces = crate::surfaces::built_in();
+        let surfaces = crate::surfaces::built_in(false);
         let own = surfaces.get(id).and_then(Surface::floating);
         window_bounds(own.expect("it can float"), (1232.0, 690.0), position)
     }

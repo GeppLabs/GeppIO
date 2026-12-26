@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.119
+
+- A layout that names a widget this GeppIO does not have opens now. Before, one such widget sent the whole layout to recovery. The widget keeps its place and its size and says why it is empty: "This version of GeppIO does not have this widget.", or "The plugin of this widget is not installed.". Its title is "Unavailable widget". In Edit you can move it, resize it in the areas where the layout has it, or remove it. One of a later version does not get smaller than it is, and once Edit has ended a removed one does not come back. The list of widgets does not offer it, and it works again when what it needs is back. "Import layout" in Settings takes a file with such a widget too.
+- When you delete the bar that has such a widget, and no other bar has it, the widget leaves the layout with the bar, because nothing could show it again. An archived bar keeps it. The question before an archived bar is deleted says so now.
+- Such a layout still opens in recovery when the widget is in tabs, was a panel at some time, is there twice (in one area or in two), is smaller than any widget may be, or has a name that differs from another's only in punctuation or capitals.
+- When a composition brings a widget that this GeppIO does not have, the import calls it "Unavailable widget", where it showed an internal code before. A composition that you saved with such a widget is not exported, with the same message as before. One that came from a file is exported as it came, also as before.
+- With GeppIO's own widgets nothing else you see changes, and every stored file is read and written as before. An earlier version opens a layout with an unknown widget in recovery, as it always did, and keeps the file.
+- Inside GeppIO, the kinds of widget that a layout can have come from the same list that says who draws them, so that a plugin can add its own later. Nothing starts a plugin yet, and there is still no way to install one.
+
 ## 0.2.0-beta.118
 
 - What the application shows does not change, and every stored file is written as before. Nothing starts a plugin yet, and no window shows an area of one. This version changes what such an area shows of much content.

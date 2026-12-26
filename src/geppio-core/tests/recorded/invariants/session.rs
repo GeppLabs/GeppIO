@@ -14,7 +14,7 @@ use super::codec::{unexplained, written_round_trip};
 use super::{Lcg, SCENES, violations};
 use crate::common::model::test_surfaces;
 
-fn wide() -> SessionSurfaces {
+pub(crate) fn wide() -> SessionSurfaces {
     SessionSurfaces {
         sizes: PerRegion {
             main: Size::new(1567.0, 774.0),
@@ -45,7 +45,11 @@ fn ids(snapshot: &WorkbenchSnapshot) -> Vec<String> {
 
 /// One random gesture of the view: picked up, moved by one to three frames, then committed
 /// (or, one time in five, cancelled). Returns whether a gesture was committed.
-fn gesture(rng: &mut Lcg, session: &mut EditSession, surfaces: &SessionSurfaces) -> bool {
+pub(super) fn gesture(
+    rng: &mut Lcg,
+    session: &mut EditSession,
+    surfaces: &SessionSurfaces,
+) -> bool {
     let (view, _) = session.view(surfaces);
     let shown = active_placements(&view, true);
     if shown.is_empty() {
@@ -92,7 +96,7 @@ fn undo_redo(session: &mut EditSession) -> Option<String> {
 
 /// Moves a random view to another region; an accepted move keeps every widget and puts the
 /// view in the region, a refused one keeps the draft.
-fn transfer(
+pub(super) fn transfer(
     rng: &mut Lcg,
     session: &mut EditSession,
     surfaces: &SessionSurfaces,

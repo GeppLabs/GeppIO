@@ -2,10 +2,10 @@
 //! presentation changes, the panel arrangement and the return to Normal.
 use serde::{Deserialize, Serialize};
 
-use super::model::{Registry, View, WidgetType, WorkbenchSnapshot};
-use crate::freeform::CodecError;
-use crate::freeform::project_region;
+use super::model::{View, WorkbenchSnapshot};
+use super::registry::{Registry, WidgetType};
 use crate::freeform::schema::{SizeV1, reject};
+use crate::freeform::{CodecError, project_region};
 use crate::layout::geometry::{clamp, collides, valid_layout, valid_rect};
 use crate::layout::policy::{MAX_COORDINATE, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Bounds, Constraints, Placement, Region, Size, Surface};

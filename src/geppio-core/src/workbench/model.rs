@@ -1,12 +1,13 @@
-//! Workbench model: the widget registry its caller supplies, snapshot types, limits
-//! and the organization helpers shared by the codec and the commands.
+//! Workbench model: snapshot types, limits and the organization helpers shared by the codec and
+//! the commands. The widget types come from the caller, in a [`super::registry::Registry`].
 use super::chrome::{WorkbenchChrome, default_chrome};
 use super::portable::PortableLayout;
-use super::presentations::{Presentation, Presentations};
+use super::presentations::Presentations;
+use super::registry::{Presence, Registry};
 use crate::freeform::constraint_in_region;
 use crate::layout::policy::{GAP, MAX_SIZE, MAX_WIDGETS};
 use crate::layout::{Constraint, Constraints, PerRegion, Placement, References, Region, Size};
-use geppio_i18n::{Msg, TextArg};
+use geppio_i18n::Msg;
 
 /// Identity of the protected Home bar.
 pub const HOME: &str = "home";
@@ -30,89 +31,6 @@ pub mod limits {
     pub const FAVORITES: usize = 9;
     /// Whole intentions kept by the edit history.
     pub const HISTORY: usize = 256;
-}
-
-/// Frame appearance.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Appearance {
-    /// Card frame.
-    Card,
-    /// Seamless frame.
-    Seamless,
-}
-
-/// How many presentations a type may have.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Presence {
-    /// One view in one region.
-    SingleView,
-    /// One view per region (shared model).
-    MultipleAreas,
-}
-
-/// A registered widget type. Metadata comes only from the caller's declarations; documents
-/// cannot add fields or authority. Its identity is a stable id the declaring module owns.
-#[derive(Clone, Debug, PartialEq)]
-pub struct WidgetType {
-    /// Type identity (`host:…`).
-    pub id: String,
-    /// Catalog title.
-    pub title: TextArg,
-    /// Catalog category.
-    pub category: Msg,
-    /// Catalog description.
-    pub description: TextArg,
-    /// Frame appearance.
-    pub appearance: Appearance,
-    /// Presence rule.
-    pub presence: Presence,
-    /// Sizing contract.
-    pub constraint: Constraint,
-    /// The short identity the type's view uses instead of a qualified one (`summary`), also
-    /// the key the application draws it by. Only the test samples have one.
-    pub fixture: Option<String>,
-    /// Presentations available in Main (`presentations.main`).
-    pub presentations: Option<Vec<Presentation>>,
-    /// Returning to Normal reuses the stored Normal seed.
-    pub preserve_normal_geometry: bool,
-    /// The frame can be maximized.
-    pub maximize: bool,
-    /// The type can host a tab group.
-    pub tab_host: bool,
-    /// The type can join a tab group.
-    pub tab_member: bool,
-}
-
-/// The widget registry (`ReadonlyMap<string, WidgetType>`), in registration order.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Registry {
-    types: Vec<WidgetType>,
-}
-
-impl Registry {
-    /// Builds a registry; a later duplicate identity replaces the earlier entry in place.
-    pub fn new(types: impl IntoIterator<Item = WidgetType>) -> Self {
-        let mut out = Self::default();
-        for t in types {
-            match out.types.iter_mut().find(|e| e.id == t.id) {
-                Some(slot) => *slot = t,
-                None => out.types.push(t),
-            }
-        }
-        out
-    }
-    /// The type with an identity.
-    pub fn get(&self, id: &str) -> Option<&WidgetType> {
-        self.types.iter().find(|t| t.id == id)
-    }
-    /// Whether an identity is registered.
-    pub fn has(&self, id: &str) -> bool {
-        self.get(id).is_some()
-    }
-    /// Every type in order.
-    pub fn types(&self) -> &[WidgetType] {
-        &self.types
-    }
 }
 
 /// The model identity of a type (`model:<type>`).
@@ -420,18 +338,6 @@ pub struct LocalState {
     pub snap_center: bool,
     /// The name the title bar shows for the layout; empty shows the default.
     pub project_name: String,
-}
-
-/// The widgets a workbench offers, supplied by its caller: the model knows no widget type of
-/// its own. The product's set is [`super::product::widgets`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct WidgetSet {
-    /// Every widget type.
-    pub registry: Registry,
-    /// The scene of a profile without a stored document.
-    pub start: WorkbenchSnapshot,
-    /// The built-in compositions, in library order.
-    pub presets: Vec<Composition>,
 }
 
 impl SessionDraft {
@@ -895,12 +801,21 @@ pub fn evaluate_placement(
     ignored: &[&str],
 ) -> Result<(), PlacementRefusal> {
     let org = &snapshot.organization;
-    let Some(t) = registry.get(type_id) else {
+    // A widget keeps to a region that it is in; only a new one is judged by its declaration.
+    let stays = org.views.iter().any(|v| {
+        v.type_id == type_id
+            && snapshot
+                .placement(&v.id)
+                .is_some_and(|p| p.region == region)
+    });
+    let known = if stays {
+        registry.get(type_id)
+    } else {
+        registry.placeable(type_id)
+    };
+    let Some(t) = known.filter(|t| t.constraint.allows(region)) else {
         return Err(PlacementRefusal::Incompatible);
     };
-    if !t.constraint.allows(region) {
-        return Err(PlacementRefusal::Incompatible);
-    }
     let grouped = org
         .views
         .iter()

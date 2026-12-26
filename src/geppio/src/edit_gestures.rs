@@ -21,9 +21,9 @@ use gpui::{AnyElement, App, Context, IntoElement, MouseDownEvent, SharedString, 
 
 use crate::edit::{FocusRequest, region};
 use crate::edit_board::SessionModel;
-use crate::edit_view::Frame;
 use crate::i18n::{Msg, Text};
 use crate::labels::{gesture_label, zone_label};
+use crate::scene::Frame;
 use crate::widgets;
 use crate::workbench::Workbench;
 
@@ -139,7 +139,7 @@ impl Workbench {
         }
         self.settle_splitter_keyboard(cx);
         self.edit.suppress_click = false;
-        let Some(ty) = self.session.registry().get(type_id) else {
+        let Some(ty) = self.session.registry().contributed(type_id) else {
             return;
         };
         let single = ty.presence == Presence::SingleView;

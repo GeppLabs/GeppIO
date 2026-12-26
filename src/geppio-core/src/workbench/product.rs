@@ -4,16 +4,22 @@
 use geppio_i18n::Msg;
 
 use super::compositions::system_compositions;
-use super::model::{Appearance, Presence, Registry, WidgetSet, WidgetType, initial_workbench};
+use super::model::initial_workbench;
+use super::registry::{Appearance, Presence, Registry, WidgetType};
+use super::widgets::WidgetSet;
 use crate::layout::{Constraint, PerRegion, Region, Size};
 
+/// The identity of the file editor's type.
+pub const FILE_EDITOR: &str = "host:file-editor";
+/// The identity of the Explorer's type.
+pub const FILE_EXPLORER: &str = "host:file-explorer";
+/// The identity of the terminal's type.
+pub const TERMINAL: &str = "host:terminal";
+/// The identity of the type of Git changes.
+pub const GIT_CHANGES: &str = "host:git-changes";
+
 /// The identities of the product's widget types, in catalog order.
-pub const TYPES: [&str; 4] = [
-    "host:file-editor",
-    "host:file-explorer",
-    "host:terminal",
-    "host:git-changes",
-];
+pub const TYPES: [&str; 4] = [FILE_EDITOR, FILE_EXPLORER, TERMINAL, GIT_CHANGES];
 
 fn host_type(
     id: &str,
@@ -50,12 +56,11 @@ fn host_type(
 }
 
 /// The product's widget types, in the order of [`TYPES`].
-pub fn types() -> Vec<WidgetType> {
+pub fn types() -> [WidgetType; TYPES.len()] {
     use Region::{Bottom, Main, Sidebar};
-    let [editor, explorer, terminal, git] = TYPES;
-    vec![
+    [
         host_type(
-            editor,
+            FILE_EDITOR,
             Msg::WidgetsFileEditor,
             Msg::CatalogCategoryFilesEditor,
             Msg::WidgetsFileEditorDescription,
@@ -64,7 +69,7 @@ pub fn types() -> Vec<WidgetType> {
             &[Main],
         ),
         host_type(
-            explorer,
+            FILE_EXPLORER,
             Msg::WidgetsFileExplorer,
             Msg::CatalogCategoryFilesEditor,
             Msg::WidgetsFileExplorerDescription,
@@ -73,7 +78,7 @@ pub fn types() -> Vec<WidgetType> {
             &[Main, Sidebar],
         ),
         host_type(
-            terminal,
+            TERMINAL,
             Msg::CommonTerminal,
             Msg::CatalogCategoryTerminalTasks,
             Msg::WidgetsTerminalDescription,
@@ -82,7 +87,7 @@ pub fn types() -> Vec<WidgetType> {
             &[Main, Bottom],
         ),
         host_type(
-            git,
+            GIT_CHANGES,
             Msg::WidgetsGitChanges,
             Msg::CommonDevelopment,
             Msg::WidgetsGitChangesDescription,
@@ -98,12 +103,17 @@ pub fn registry() -> Registry {
     Registry::new(types())
 }
 
-/// What the product's workbench offers: its registry, empty regions to start with and the
-/// presets' formats.
-pub fn widgets() -> WidgetSet {
+/// What the product's workbench offers with the types of `registry`: empty regions to start
+/// with and the presets' formats.
+pub fn widgets_of(registry: Registry) -> WidgetSet {
     WidgetSet {
-        registry: registry(),
+        registry,
         start: initial_workbench(),
         presets: system_compositions(),
     }
+}
+
+/// What the product's workbench offers with its own types.
+pub fn widgets() -> WidgetSet {
+    widgets_of(registry())
 }

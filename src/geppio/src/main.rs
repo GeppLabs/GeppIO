@@ -22,6 +22,9 @@ mod compositions_controls;
 mod compositions_fs;
 mod compositions_import;
 mod compositions_view;
+/// Only the tests make a plugin a contributor yet.
+#[cfg(test)]
+mod contributed;
 mod crash;
 mod disk_follow;
 mod disk_watch;
@@ -60,6 +63,7 @@ mod keymap;
 mod labels;
 mod layout_store;
 mod maximize_view;
+mod missing_view;
 mod options;
 mod pairs_view;
 mod panels;
@@ -80,6 +84,7 @@ mod replace_fs;
 mod said;
 #[cfg(feature = "automation")]
 mod samples;
+mod scene;
 mod search_fs;
 mod search_results;
 mod search_view;

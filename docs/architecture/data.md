@@ -79,7 +79,7 @@ Stored files hold ids, never text in an interface language ([text](../developmen
 | --- | --- |
 | `layout.reference` | the inner size of each region the placements were recorded at: positive, at most 100,000 |
 | `layout.placements[]` | `id` (a view), `region` (`main`, `sidebar` or `bottom`), `x`, `y`, `width`, `height`, `preferred` `{width, height}`; at most 16; within the type's limits in that region (each size at most 4,096) and the reference size; a Sidebar placement at `x` 0 as wide as the Sidebar, a Bottom one at `y` 0 as tall as the Bottom; clear of its neighbours (Sidebar placements per bar). The placement of a view shown as a docked or overlay panel keeps its Normal geometry, checked alone. |
-| `organization.views[]` | `id` and `type`, the id of a widget type the application registers; the id is the type's own or starts with `<type>:view:`; at most 16 |
+| `organization.views[]` | `id` and `type`, the id of a widget type; the id is the type's own or starts with `<type>:view:`; at most 16, those without a placement too. The rules of a type that nobody contributes: [widgets of somebody who is away](#widgets-of-somebody-who-is-away) |
 | `organization.bars[]` | `id`, `name` (not blank, at most 100 characters), `userNamed`, `icon` (one of the bar icons), `archived`, `members` (widget types that may go in the Sidebar, each in the Sidebar) and `positions` (`[{type, y}]`, one per member at most, `y` within 0 to 100,000). The first bar is Home and is active; at most 101 bars, 14 of them active besides Home. |
 | `organization.activeBar` | an active bar's id |
 | `organization.compositions[]` | at most 100: `id` (`composition:…`), `name` and either `saved` or `portable` (below) |
@@ -91,6 +91,19 @@ Stored files hold ids, never text in an interface language ([text](../developmen
 | `organization.compositionOrder` | optional: the library's order, at most 103 known composition ids |
 
 A saved composition (`saved`) holds `mode` (`format` or `format-widgets`), `scopes` (up to two of `main` and `bottom`, distinct), `reference`, `placements` and `views` (as above, in its scopes only; a `format` has none), `format` (slots `{id, region, x, y, width, height}` inside the reference, not overlapping), and optionally `chrome` (`sidebar` and `bottom`, each with `visible` or `size` or both) and `groups`. An imported recipe (`portable`) is a whole composition file, version 1, as below.
+
+### Widgets of somebody who is away
+
+A layout opens, and keeps every widget where it is, when nobody contributes the type of one now: its plugin was removed or is not loaded yet, or a later GeppIO has it (`registry.rs` and `widgets.rs` in `src/geppio-core/src/workbench/`). The file records nothing about it but its `type`.
+
+- The type of a plugin's widget is `plugin:<32 hexadecimal digits>:<name>`. One function makes it, from the plugin's whole identity and the name of the contribution (`geppio_app_core::contributor`). It is compared, never read back into an identity, never decides authority, and is never logged or shown as a text. The id of the element that stands in the widget's place has it, as every such id has its view's, and assistive technology can read that. No composition saved on this computer is exported with it; one that came from a file is exported as it came, with whatever types its file named.
+- A type that is not GeppIO's own is read by the same rules with its contributor there or away: one view in one region, each size 180 × 105 to 4,096, no entry in `presentations` (a widget that was a panel once has one), no tab group. A plugin that asks for a smaller least size gets 180 × 105. What else it asks for beyond these rules is refused when it registers; what it asks for within them (a larger least size, fewer regions) counts for a new place or size, never for the file. Two ids, of views or of types, that differ only in punctuation or in the case of letters are refused when nobody contributes the type of one of them.
+- A widget whose type nobody contributes moves and changes size only in the regions where a kept document has it. One of a later GeppIO gets no smaller than it is, so that the later version still opens the file. Its width in the Sidebar and its height in the Bottom are those of the region, so there it follows the region down to 180 and 105; a later version whose type asks for more in that region then refuses the file.
+- A widget whose type is not GeppIO's own leaves no place behind, with its contributor there or away. Removed, its view leaves the file with it at the next save. One of the Sidebar leaves with that save too once no bar has it, in use or archived, since only a bar shows it. The height that it had there is lost: put in a bar again when its contributor is back, it has that of its type. The place of one of GeppIO's own stays in the file, for the next bar that gets it.
+- The 16 views are counted as the file has them. Once it is open, a view without a place counts only when its type is GeppIO's own. A composition is applied without counting the views whose place it takes, with the same exception.
+- A saved composition keeps to the same rules: a plugin's widget goes back to the region and the size that were saved, though its plugin may ask for more now, or no longer for that region.
+- The types change as a whole, when a contributor comes, leaves or changes, and never in the middle of an act: while the person drags a widget, a tile of the catalog or a divider, it is refused, and whoever brought it brings it again when the act ends.
+- GeppIO's own types keep their declared limits as conditions of the file.
 
 ## Preferences
 
@@ -278,7 +291,7 @@ A composition is exchanged as a `.geppio-layout.json` file (`src/geppio-core/src
 | `reference` | the size of each scope, and of the scopes only |
 | `chrome` | optional `sidebar` and `bottom` (only with that scope) `{size}` within the regions' limits |
 | `format[]` | slots `s1`, `s2`… in order, inside their scope's reference, not overlapping |
-| `views[]` | `v1`, `v2`… in order, each with the id of a widget type; a type this build does not offer is reported when the composition is applied |
+| `views[]` | `v1`, `v2`… in order, each with the id of a widget type of GeppIO's own: a composition saved here with a plugin's widget, or with one that nobody contributes now, is not exported, and one that came from a file is written as it came; a type this build does not offer is reported when the composition is applied |
 | `placements[]` | one per placed view, in a scope (a Main placement may extend right up to 100,000), a Bottom one at `y` 0 as tall as the Bottom; one per type and region; not overlapping |
 | `groups[]` | `frame` (a placed view), `members` (2 or more views, the others not placed and of distinct types) and `active` (a member) |
 

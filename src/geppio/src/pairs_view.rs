@@ -1,6 +1,7 @@
 //! Widget swap (`useSwap`, Ctrl+click selection and the "Trocar widget de {0}" control) and
 //! the pair dividers between adjacent frames (`PairDividers`): inside Edit they are undoable
 //! intentions; outside it a pair resize previews and is saved when released.
+use geppio_core::freeform::constraint_in_region;
 use geppio_core::layout::{Axis, Region};
 use geppio_core::workbench::commands::{ResizePair, resize_pair, swap_views};
 use geppio_core::workbench::model::{WorkbenchSnapshot, active_placements};
@@ -326,11 +327,15 @@ impl Workbench {
         let registry = self.session.registry();
         let extent = |id: &str| {
             let p = source.placements.iter().find(|p| p.id == id)?;
-            let ty = source.type_of(id).and_then(|t| registry.get(t))?;
+            let type_id = source.type_of(id)?;
+            // The least that the resize itself takes: a key that asks for less does nothing.
+            let resizing = registry.resizing(type_id, p.region, p.size());
+            let c = &resizing.get(type_id)?.constraint;
+            let least = constraint_in_region(c, p.region).min;
             Some(if horizontal {
-                (p.width, ty.constraint.min.width)
+                (p.width, least.width)
             } else {
-                (p.height, ty.constraint.min.height)
+                (p.height, least.height)
             })
         };
         let (Some((first, first_min)), Some((second, second_min))) =

@@ -6,7 +6,7 @@
 //! persistence instead of falling back to the owner's profile.
 use std::path::{Path, PathBuf};
 
-use geppio_core::workbench::WidgetSet;
+use geppio_core::workbench::{Registry, WidgetSet};
 use geppio_fs::profile::locate::{self, Location};
 use geppio_fs::{AbsPath, Disk, FileName, Profile, RealDisk};
 use geppui::ThemeName;
@@ -225,14 +225,14 @@ impl Options {
         (self.profile.clone(), self.writer())
     }
 
-    /// The widgets the workbench offers: the product's, or in the test-only build the sample
-    /// widgets when `GEPPIO_TEST_SAMPLES` asks for them.
-    pub fn widgets(&self) -> WidgetSet {
+    /// What the workbench opens with: the widgets of `registry`, and the product's start and
+    /// presets, or in the test-only build the samples' when `GEPPIO_TEST_SAMPLES` asks for them.
+    pub fn widgets(&self, registry: Registry) -> WidgetSet {
         #[cfg(feature = "automation")]
         if self.samples {
-            return geppio_core::workbench::samples::widgets();
+            return geppio_core::workbench::samples::widgets_of(registry);
         }
-        geppio_core::workbench::product::widgets()
+        geppio_core::workbench::product::widgets_of(registry)
     }
 }
 

@@ -3,6 +3,8 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::too_many_lines)]
 
+/// Who adds something to a window: GeppIO, or an installation of a plugin.
+pub mod contributor;
 /// What a test sets, for the parts to read in the place of what they would do.
 pub mod hooks;
 /// Fresh ids, and the automation id of a model's id.

@@ -1,12 +1,15 @@
 //! The workbench document's checks (`workbench.json`, the records of [`super::stored`]):
 //! the layout against the registry's declarations, the organization's ids, limits and
 //! cross-references. Registry declarations stay authoritative: a document cannot grant
-//! capabilities or invent widget types.
+//! capabilities or invent widget types. A type that nobody contributes keeps its widget's place
+//! ([`read_workbench`]) and gives it nothing else.
+use std::collections::BTreeMap;
+
 use super::chrome::{check_chrome, check_patch, default_chrome};
 use super::groups::{check_groups, groups_of, validate_groups};
 use super::model::{
-    BAR_ICONS, Composition, CompositionMode, FormatSlot, HOME, Organization, Positions, Registry,
-    UserBar, View, WidgetGroups, WorkbenchSnapshot, active_parts, constraints_for_views, limits,
+    BAR_ICONS, Composition, CompositionMode, FormatSlot, HOME, Organization, Positions, UserBar,
+    View, WidgetGroups, WorkbenchSnapshot, active_parts, constraints_for_views, limits,
 };
 use super::names::{blank_char, name_len};
 use super::portable::{stored_portable_composition, validate as validate_portable};
@@ -16,6 +19,8 @@ use super::presentations::{
 use super::records::{
     BarV1, CompositionV1, FORMAT, FormatSlotV1, SavedV1, ViewV1, WorkbenchV1, document, identifier,
 };
+use super::registry::{Presence, Registry};
+use super::widgets::{Held, derive};
 use crate::freeform::schema::reject;
 use crate::freeform::{
     CodecError, Layout, PlacementV1, ReferencesV1, check_layout, constraint_in_region,
@@ -213,8 +218,8 @@ fn check_presence(
             .get(&view.type_id)
             .expect("checked views have types");
         let key = match t.presence {
-            super::model::Presence::SingleView => t.id.clone(),
-            super::model::Presence::MultipleAreas => {
+            Presence::SingleView => t.id.clone(),
+            Presence::MultipleAreas => {
                 format!("{}:{}", t.id, placement.region.as_str())
             }
         };
@@ -420,10 +425,63 @@ fn check_composition(
     }
 }
 
-/// Reads a stored workbench document ([`stored::read`]) and checks it. Rejections carry a
-/// fixed message.
-pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapshot, CodecError> {
+/// `id` as the window writes it into the ids of the elements it draws: letters lowercased and
+/// digits kept, every other run of characters one hyphen.
+pub fn drawn_id(id: &str) -> String {
+    let words = id.split(|c: char| !c.is_ascii_alphanumeric());
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    words.join("-").to_ascii_lowercase()
+}
+
+/// Two ids that are drawn as one would share the frame, the grip and the question before a
+/// removal: with one of a type that nobody contributes, the file's own choice, the document is
+/// refused. What the contributors name is theirs to keep apart.
+fn check_drawn_ids(data: &WorkbenchV1, registry: &Registry) -> Result<(), CodecError> {
+    let org = &data.organization;
+    let saved = org.compositions.iter().filter_map(|c| c.saved.as_ref());
+    let views = org.views.iter().chain(saved.flat_map(|s| &s.views));
+    let known = |type_id: &str| registry.contributed(type_id).is_some();
+    let contributed = registry.types().iter().map(|t| t.id.as_str());
+    let mut types: BTreeMap<String, &str> = contributed.map(|id| (drawn_id(id), id)).collect();
+    let mut drawn: BTreeMap<String, &ViewV1> = BTreeMap::new();
+    for view in views {
+        let (id, type_id) = (view.id.as_str(), view.type_id.as_str());
+        if !known(type_id) && *types.entry(drawn_id(type_id)).or_insert(type_id) != type_id {
+            return reject("Ambiguous widget owner/model/view");
+        }
+        let first = *drawn.entry(drawn_id(id)).or_insert(view);
+        if first.id != id && !(known(type_id) && known(&first.type_id)) {
+            return reject("Ambiguous widget owner/model/view");
+        }
+    }
+    Ok(())
+}
+
+/// Reads a stored workbench document that can have widgets of types that nobody contributes now:
+/// the document, and the registry that holds them with their places and those of `held`, the
+/// documents that the caller keeps ([`derive`]).
+pub fn read_workbench(
+    raw: &str,
+    contributed: &Registry,
+    mut held: Held,
+) -> Result<(WorkbenchSnapshot, Registry), CodecError> {
     let data: WorkbenchV1 = stored::read(raw, &FORMAT)?;
+    held.record(&data);
+    let registry = derive(contributed, &held);
+    check_drawn_ids(&data, &registry)?;
+    Ok((check_workbench(data, &registry)?, registry))
+}
+
+/// Reads a stored workbench document ([`stored::read`]) and checks it against `registry` as it is:
+/// a type that it does not hold is refused. Rejections carry a fixed message.
+pub fn parse_workbench(raw: &str, registry: &Registry) -> Result<WorkbenchSnapshot, CodecError> {
+    check_workbench(stored::read(raw, &FORMAT)?, registry)
+}
+
+fn check_workbench(
+    data: WorkbenchV1,
+    registry: &Registry,
+) -> Result<WorkbenchSnapshot, CodecError> {
     let source = data.organization;
     let views = check_views(source.views, registry)?;
     let bars = check_bars(source.bars, registry)?;

@@ -41,7 +41,7 @@ impl SessionModel<'_> {
 
 impl BoardModel<Region> for SessionModel<'_> {
     fn frames(&self) -> Vec<WidgetFrame<Region>> {
-        crate::edit_view::scene(self.session, &self.surfaces, self.shown)
+        crate::scene::scene(self.session, &self.surfaces, self.shown)
             .1
             .into_iter()
             .map(|f| WidgetFrame {

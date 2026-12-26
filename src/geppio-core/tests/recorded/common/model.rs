@@ -6,8 +6,8 @@ use geppio_core::layout::{
     AlignmentGuide, AlignmentKey, AlignmentLocks, Anchor, Bounds, Constraint, Constraints, Gesture,
     PerRegion, Placement, ReflowResult, Region, Size, Surface,
 };
-use geppio_core::workbench::model::Appearance;
 use geppio_core::workbench::presentations::Presentation;
+use geppio_core::workbench::registry::Appearance;
 use geppio_core::workbench::{
     Positions, Presence, Registry, SessionSurfaces, UserBar, WidgetSet, WidgetType, product,
     samples,
@@ -122,6 +122,34 @@ pub fn test_surfaces() -> SessionSurfaces {
             bottom: Size::new(903.0, 147.0),
         },
         expanded: false,
+    }
+}
+
+/// The widget that a plugin calls `name`, as the window would name it in a layout: it is asked to
+/// be no smaller than `min`, in these regions.
+pub fn plugin_widget(name: &str, min: Size, regions: &[Region]) -> WidgetType {
+    WidgetType {
+        id: format!("plugin:0123456789abcdef0123456789abcdef:{name}"),
+        title: TextArg::Plain(name.to_owned()),
+        category: Msg::CatalogCategoryPlugins,
+        description: TextArg::Plain(name.to_owned()),
+        appearance: Appearance::Card,
+        presence: Presence::SingleView,
+        constraint: Constraint {
+            min,
+            default: Size::new(min.width.max(400.0), min.height.max(300.0)),
+            max: Size::new(4096.0, 4096.0),
+            resize_x: true,
+            resize_y: true,
+            region_min: PerRegion::default(),
+            regions: regions.to_vec(),
+        },
+        fixture: None,
+        presentations: None,
+        preserve_normal_geometry: false,
+        maximize: false,
+        tab_host: false,
+        tab_member: false,
     }
 }
 

@@ -8,8 +8,8 @@ use geppio_i18n::{Msg, Text, TextArg};
 use super::compositions::{ApplyMode, apply_composition};
 use super::groups::{check_groups, validate_groups};
 use super::model::{
-    Composition, Presence, Registry, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot,
-    group_constraint, limits, model_id, surface_placements,
+    Composition, View, WidgetGroup, WidgetGroups, WorkbenchSnapshot, group_constraint, limits,
+    model_id, surface_placements,
 };
 use super::names::{blank_char, reserved_names};
 use super::portable::{
@@ -17,11 +17,13 @@ use super::portable::{
     validate,
 };
 use super::presentations::{Presentation, presentation_of};
+use super::registry::{Presence, Registry};
 use crate::freeform::schema::refuse;
 use crate::freeform::{CodecError, constraint_in_region, region_label};
 use crate::layout::{Placement, Size};
 
-/// The recipe of a saved composition.
+/// The recipe of a saved composition. A file for other computers names GeppIO's own widgets alone:
+/// a composition with a plugin's widget, or with one that nobody contributes, is refused.
 pub fn export_portable_composition(
     saved: &Composition,
     registry: &Registry,
@@ -37,7 +39,7 @@ pub fn export_portable_composition(
         return validate(&record(&renamed));
     }
     for view in &saved.views {
-        match registry.get(&view.type_id) {
+        match registry.own(&view.type_id) {
             Some(t) if t.fixture.is_none() => {}
             _ => return refuse(Msg::CompositionsExportUnavailableWidget),
         }
@@ -101,7 +103,8 @@ pub struct PortableCandidate {
 pub struct PortableDependency {
     /// Recipe view key.
     pub key: String,
-    /// Widget title (or type identity when unknown).
+    /// Widget title, or the heading of every widget that is not GeppIO's own: what the file
+    /// calls it is not shown.
     pub label: TextArg,
     /// Compatible local views.
     pub candidates: Vec<PortableCandidate>,
@@ -109,7 +112,7 @@ pub struct PortableDependency {
     pub reason: Option<Msg>,
 }
 
-/// The widget dependencies of a portable record.
+/// The widget dependencies of a portable record. Only GeppIO's own widgets can satisfy one.
 pub fn portable_dependencies(
     source: &WorkbenchSnapshot,
     registry: &Registry,
@@ -124,8 +127,8 @@ pub fn portable_dependencies(
         .iter()
         .map(|(key, entry)| {
             let id = entry.clone();
-            let t = registry.get(&id);
-            let label = t.map_or_else(|| TextArg::Plain(id.clone()), |t| t.title.clone());
+            let t = registry.own(&id);
+            let label = t.map_or(Msg::WidgetsUnavailable.into(), |t| t.title.clone());
             let mut dependency = PortableDependency {
                 key: key.clone(),
                 label: label.clone(),
@@ -171,7 +174,7 @@ pub fn portable_dependencies(
                     .collect()
             });
             let constraint = match &member_types {
-                Some(types) if types.iter().all(|t| registry.has(t)) => {
+                Some(types) if types.iter().all(|t| registry.own(t).is_some()) => {
                     let refs: Vec<&str> = types.iter().map(String::as_str).collect();
                     group_constraint(&refs, registry)
                 }

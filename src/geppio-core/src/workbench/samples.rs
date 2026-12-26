@@ -5,12 +5,11 @@
 use geppio_i18n::{Msg, TextArg};
 
 use super::compositions::system_compositions;
-use super::model::{
-    Appearance, Composition, Positions, Presence, Registry, WidgetSet, WidgetType,
-    WorkbenchSnapshot, initial_workbench,
-};
+use super::model::{Composition, Positions, WorkbenchSnapshot, initial_workbench};
 use super::presentations::Presentation;
 use super::product;
+use super::registry::{Appearance, Presence, Registry, WidgetType};
+use super::widgets::WidgetSet;
 use crate::layout::policy::MAX_SIZE;
 use crate::layout::{Bounds, Constraint, Constraints, PerRegion, Placement, Region, Size};
 
@@ -182,8 +181,13 @@ pub fn presets() -> Vec<Composition> {
 /// What a workbench of samples offers: the sample registry, the sample scene and the presets
 /// with their samples.
 pub fn widgets() -> WidgetSet {
+    widgets_of(registry())
+}
+
+/// What a workbench of samples offers with the types of `registry`.
+pub fn widgets_of(registry: Registry) -> WidgetSet {
     WidgetSet {
-        registry: registry(),
+        registry,
         start: start(),
         presets: presets(),
     }

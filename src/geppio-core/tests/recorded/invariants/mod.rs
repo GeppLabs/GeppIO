@@ -2,11 +2,13 @@
 //! input (`cases/layout.json`) and over generated inputs: a solved region keeps its widgets
 //! apart by the gap, inside the region (or its documented expansion) and within their sizes,
 //! and reflowing a settled region changes nothing. [`session`] checks undo and redo and
-//! transfers between regions, [`codec`] the codec's round trips. Generated inputs come from
+//! transfers between regions, [`codec`] the codec's round trips, [`contributors`] that what was
+//! saved opens again whatever the contributors of its widgets say. Generated inputs come from
 //! a seeded linear congruential generator, so every run checks the same ones.
 
 mod codec;
-mod session;
+mod contributors;
+pub(crate) mod session;
 
 use geppio_core::layout::policy::{GAP, surface_limit};
 use geppio_core::layout::{

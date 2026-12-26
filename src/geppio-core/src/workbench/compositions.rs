@@ -5,10 +5,11 @@ use geppio_i18n::Msg;
 use super::chrome::{ChromePatch, ChromePatchEntry, apply_chrome};
 use super::commands::{add_widget, fit_targets, move_view};
 use super::model::{
-    Composition, CompositionMode, FormatSlot, FormatSource, Presence, Registry, START_REFERENCE,
-    SessionDraft, SessionSlot, WidgetGroups, WorkbenchSnapshot, limits, surface_placements,
+    Composition, CompositionMode, FormatSlot, FormatSource, START_REFERENCE, SessionDraft,
+    SessionSlot, WidgetGroups, WorkbenchSnapshot, limits, surface_placements,
 };
 use super::names::PRESETS;
+use super::registry::{Presence, Registry};
 use crate::layout::policy::{GAP, MAX_WIDGETS};
 use crate::layout::{Bounds, Placement, Region, Size, Surface, collides};
 
@@ -376,6 +377,19 @@ pub fn reorder_composition(
     Some(next)
 }
 
+/// Takes out of `next` the views whose place `composition` takes, unless it has them too or their
+/// type is GeppIO's own: another widget needs their room.
+fn drop_replaced(next: &mut WorkbenchSnapshot, registry: &Registry, composition: &Composition) {
+    let placed = next.placements.iter();
+    let gone: Vec<&str> = placed
+        .filter(|p| composition.scopes.contains(&p.region))
+        .map(|p| p.id.as_str())
+        .filter(|id| !composition.views.iter().any(|v| v.id == *id))
+        .collect();
+    let views = &mut next.organization.views;
+    views.retain(|v| registry.own(&v.type_id).is_some() || !gone.contains(&v.id.as_str()));
+}
+
 /// Applies a composition's format or widgets to the scene.
 pub fn apply_composition(
     source: &WorkbenchSnapshot,
@@ -456,6 +470,7 @@ pub fn apply_composition(
                 return None;
             }
         }
+        drop_replaced(&mut next, registry, composition);
         if next.organization.views.len() > MAX_WIDGETS {
             return None;
         }

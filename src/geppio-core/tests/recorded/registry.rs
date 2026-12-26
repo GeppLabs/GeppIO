@@ -3,7 +3,7 @@
 
 use crate::common::json::{Json, JsonObject};
 use geppio_core::layout::{Constraint, Region};
-use geppio_core::workbench::model::{Appearance, Presence, WidgetType};
+use geppio_core::workbench::registry::{Appearance, Presence, WidgetType};
 use geppio_core::workbench::{initial_workbench, samples, snapshot_json};
 
 use crate::common::model::{registry, size_json, true_flags};

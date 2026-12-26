@@ -2,93 +2,166 @@
 //! draws it. The parts of the window that show them ask the registry ([`Workbench::surfaces`]) and
 //! draw through [`Workbench::surface_content`], whatever the surface is.
 use geppio_app_core::surfaces::{
-    Activity, Contributor, FILE_EDITOR, FILE_EXPLORER, Floating, GIT_CHANGES, Offer,
-    PROJECT_REPORTS, PROJECT_SEARCH, Presentation, Showing, Surface, SurfaceId, Surfaces, TERMINAL,
-    Widget,
+    Activity, FILE_EDITOR, FILE_EXPLORER, Floating, GIT_CHANGES, Offer, PROJECT_REPORTS,
+    PROJECT_SEARCH, Presentation, Showing, Surface, SurfaceId, Surfaces, TERMINAL, Widget,
 };
 use geppio_core::apps::code::EXPLORER;
-use geppio_core::workbench::product;
+use geppio_core::workbench::{WidgetType, product};
 use geppio_core::{search, workspace_tools};
-use geppui::css_weight;
-use gpui::{AnyElement, Context, IntoElement, ParentElement, SharedString, Styled, Window, div};
+use gpui::{AnyElement, Context, IntoElement, SharedString, Window, div};
 
 use crate::i18n::{self, Msg};
 use crate::workbench::Workbench;
-use crate::{git_view, search_view};
+use crate::{git_view, missing_view, search_view};
 
 type Draw = fn(&mut Workbench, &Showing, &mut Window, &mut Context<Workbench>) -> AnyElement;
 
-/// The registry of a new window.
-pub(crate) fn built_in() -> Surfaces<Workbench> {
+/// One of GeppIO's surfaces, as data: [`entry`] is the only code that makes one.
+struct Own {
+    id: SurfaceId,
+    is: Is,
+    draw: Draw,
+    in_code: Option<InCode>,
+    window: Option<Floating>,
+    /// Whether a dialog of its own is open.
+    dialog: fn(&Workbench) -> bool,
+}
+
+/// What a surface is in the Workbench.
+enum Is {
+    /// The widget of this type, with its title. It scrolls by itself.
+    Widget(&'static str),
+    /// No widget, and called this.
+    Panel(Msg),
+}
+
+/// Where a surface is in GeppIO Code.
+enum InCode {
+    /// The Sidebar, chosen in the rail.
+    Activity {
+        key: &'static str,
+        label: Msg,
+        icon: &'static str,
+    },
+    Main,
+    Bottom,
+}
+
+const fn activity(key: &'static str, label: Msg, icon: &'static str) -> Option<InCode> {
+    Some(InCode::Activity { key, label, icon })
+}
+
+const fn window(key: &'static str, size: (f32, f32), step: f32) -> Option<Floating> {
+    let key = SharedString::new_static(key);
+    Some(Floating { key, size, step })
+}
+
+const GIT_WINDOW: (f32, f32) = {
+    let (width, height) = geppio_core::git::FLOATING_SIZE;
+    (width as f32, height as f32)
+};
+
+/// GeppIO's surfaces. The widgets are in the order of the catalog, the activities in that of the
+/// rail.
+static OWN: [Own; 6] = [
+    Own {
+        id: FILE_EDITOR,
+        is: Is::Widget(product::FILE_EDITOR),
+        draw: draw_editor,
+        in_code: Some(InCode::Main),
+        window: None,
+        dialog: no_dialog,
+    },
+    Own {
+        id: FILE_EXPLORER,
+        is: Is::Widget(product::FILE_EXPLORER),
+        draw: draw_explorer,
+        in_code: activity(EXPLORER, Msg::CodeActivityExplorer, "folder"),
+        window: None,
+        dialog: no_dialog,
+    },
+    Own {
+        id: TERMINAL,
+        is: Is::Widget(product::TERMINAL),
+        draw: draw_terminal,
+        in_code: Some(InCode::Bottom),
+        window: None,
+        dialog: no_dialog,
+    },
+    Own {
+        id: PROJECT_SEARCH,
+        is: Is::Panel(search::texts::TITLE),
+        draw: draw_search,
+        in_code: activity("search", search::texts::TITLE, "magnifying-glass"),
+        window: window("search", (410.0, 350.0), 1.0),
+        dialog: no_dialog,
+    },
+    Own {
+        id: GIT_CHANGES,
+        is: Is::Widget(product::GIT_CHANGES),
+        draw: draw_git,
+        in_code: activity("git", geppio_core::git::TITLE, "git"),
+        window: window("git", GIT_WINDOW, 0.0),
+        dialog: |wb| wb.git.comparison.is_some(),
+    },
+    Own {
+        id: PROJECT_REPORTS,
+        is: Is::Panel(workspace_tools::texts::TITLE),
+        draw: draw_reports,
+        in_code: None,
+        window: window("tools", (480.0, 400.0), 2.0),
+        dialog: no_dialog,
+    },
+];
+
+fn no_dialog(_: &Workbench) -> bool {
+    false
+}
+
+/// The registry of a new window: GeppIO's own surfaces, after the sample widgets when the
+/// test-only build is asked for them.
+pub(crate) fn built_in(samples: bool) -> Surfaces<Workbench> {
+    let entries = entries();
+    #[cfg(feature = "automation")]
+    let entries = crate::samples::entries().filter(|_| samples).chain(entries);
+    let _ = samples;
     let mut surfaces = Surfaces::default();
-    for entry in entries() {
+    for entry in entries {
         let added = surfaces.register(entry);
         debug_assert_eq!(added, Ok(()), "each has an id and a type of its own");
     }
     surfaces
 }
 
-/// GeppIO's surfaces, after the samples of the test-only build. The widgets are in the order of
-/// the catalog, the activities in that of the rail.
-pub(crate) fn entries() -> Vec<Surface<Workbench>> {
-    let [editor, explorer, terminal, git] = product::TYPES;
-    let (width, height) = geppio_core::git::FLOATING_SIZE;
-    let git_window = window("git", (width as f32, height as f32), 0.0);
-    let own = [
-        widget(FILE_EDITOR, Msg::WidgetsFileEditor, editor, draw_editor).with(Offer::Main),
-        widget(
-            FILE_EXPLORER,
-            Msg::WidgetsFileExplorer,
-            explorer,
-            draw_explorer,
-        )
-        .with(activity(EXPLORER, Msg::CodeActivityExplorer, "folder")),
-        widget(TERMINAL, Msg::CommonTerminal, terminal, draw_terminal).with(Offer::Bottom),
-        Surface::new(
-            PROJECT_SEARCH,
-            Contributor::BuiltIn,
-            search::texts::TITLE,
-            draw_search,
-        )
-        .with(activity("search", search::texts::TITLE, "magnifying-glass"))
-        .with(window("search", (410.0, 350.0), 1.0)),
-        widget(GIT_CHANGES, geppio_core::git::TITLE, git, draw_git)
-            .with(activity("git", geppio_core::git::TITLE, "git"))
-            .with(git_window)
-            .with_dialog(|wb: &Workbench| wb.git.comparison.is_some()),
-        Surface::new(
-            PROJECT_REPORTS,
-            Contributor::BuiltIn,
-            workspace_tools::texts::TITLE,
-            draw_reports,
-        )
-        .with(window("tools", (480.0, 400.0), 2.0)),
-    ];
-    #[cfg(feature = "automation")]
-    let own = crate::samples::entries().chain(own);
-    own.into_iter().collect()
+/// The entries of [`OWN`], in its order.
+pub(crate) fn entries() -> impl Iterator<Item = Surface<Workbench>> {
+    let types = product::types();
+    OWN.iter().filter_map(move |own| entry(own, &types))
 }
 
-/// A surface that is a widget of the Workbench and scrolls by itself.
-fn widget(id: SurfaceId, title: Msg, type_id: &'static str, draw: Draw) -> Surface<Workbench> {
-    let type_id = SharedString::new_static(type_id);
-    let as_widget = Widget {
-        type_id,
-        scrolls: true,
+/// The entry of `own`, whose widget type is one of `types`.
+fn entry(own: &Own, types: &[WidgetType]) -> Option<Surface<Workbench>> {
+    let id = own.id.clone();
+    let mut surface = match own.is {
+        Is::Widget(type_id) => {
+            let declared = types.iter().find(|t| t.id == type_id)?.clone();
+            let scrolls = true;
+            Surface::of_widget(id, Widget { declared, scrolls }, own.draw)
+        }
+        Is::Panel(title) => Surface::new(id, title, own.draw),
     };
-    Surface::new(id, Contributor::BuiltIn, title, draw)
-        .with(Offer::Widget(as_widget))
-        .with(Offer::Maximized)
-}
-
-fn activity(key: &'static str, label: Msg, icon: &'static str) -> Offer {
-    let key = SharedString::new_static(key);
-    Offer::Activity(Activity::new(key, label, SharedString::new_static(icon)))
-}
-
-fn window(key: &'static str, size: (f32, f32), step: f32) -> Offer {
-    let key = SharedString::new_static(key);
-    Offer::Floating(Floating { key, size, step })
+    let in_code = own.in_code.as_ref().map(|place| match *place {
+        InCode::Activity { key, label, icon } => {
+            let key = SharedString::new_static(key);
+            Offer::Activity(Activity::new(key, label, SharedString::new_static(icon)))
+        }
+        InCode::Main => Offer::Main,
+        InCode::Bottom => Offer::Bottom,
+    });
+    let offers = &mut surface.declaration.offers;
+    offers.extend(in_code);
+    offers.extend(own.window.clone().map(Offer::Floating));
+    Some(surface.with_dialog(own.dialog))
 }
 
 fn draw_explorer(
@@ -162,7 +235,7 @@ fn draw_reports(
 impl Workbench {
     /// The content of the surface `id` shown as `showing` says. Without an entry that offers the
     /// place, a picture is empty, as what has no picture of its own is dragged as its frame, and
-    /// any other place has the placeholder.
+    /// any other place says why nothing is there.
     pub(crate) fn surface_content(
         &mut self,
         id: &SurfaceId,
@@ -173,29 +246,19 @@ impl Workbench {
         match self.surfaces.factory(id, showing.at) {
             Some(draw) => draw(self, &showing, window, cx),
             None if matches!(showing.at, Presentation::Picture { .. }) => div().into_any_element(),
-            None => placeholder(&showing),
+            None => missing_view::notice(id, &showing),
         }
     }
 
     /// The title of the surface `id` in the current language.
     pub(crate) fn surface_title(&self, id: &SurfaceId) -> SharedString {
         let surface = self.surfaces.get(id);
-        surface.map_or_else(|| i18n::t(Msg::WidgetsTestWidget), Surface::title)
+        surface.map_or_else(|| i18n::t(Msg::WidgetsUnavailable), Surface::title)
     }
 
     /// Whether the surface `id` scrolls by itself in its frame.
     pub(crate) fn surface_scrolls(&self, id: &SurfaceId) -> bool {
         let widget = self.surfaces.get(id).and_then(Surface::widget);
-        widget.is_some_and(|widget| widget.scrolls)
+        widget.is_none_or(|widget| widget.scrolls)
     }
-}
-
-fn placeholder(s: &Showing) -> AnyElement {
-    div()
-        .text_size(s.m.px(13.0))
-        .line_height(s.m.px(17.0))
-        .font_weight(css_weight(400.0))
-        .text_color(s.t.text)
-        .child(i18n::t(Msg::WidgetsTestWidget))
-        .into_any_element()
 }

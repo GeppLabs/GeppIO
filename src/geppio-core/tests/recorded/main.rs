@@ -14,6 +14,7 @@ mod alignment;
 mod codec;
 mod commands;
 mod compositions;
+mod contributors;
 mod documents;
 mod explorer;
 mod groups;

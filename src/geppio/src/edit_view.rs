@@ -5,16 +5,14 @@
 //! keyboard shortcuts.
 use std::rc::Rc;
 
-use geppio_app_core::surfaces::{Presentation, SurfaceId, Surfaces};
+use geppio_app_core::surfaces::Presentation;
 use geppio_core::layout::regions;
 use geppio_core::layout::{PerRegion, Region, Size};
 use geppio_core::shell::ShellLayout;
 use geppio_core::workbench::compositions::SlotIntention;
 use geppio_core::workbench::model::{Operation, PlacementRefusal, evaluate_placement};
 use geppio_core::workbench::presentations::panel_ids;
-use geppio_core::workbench::{
-    EditSession, Presence, SessionSlot, SessionSurfaces, WorkbenchSnapshot, active_placements,
-};
+use geppio_core::workbench::{Presence, SessionSlot, SessionSurfaces, WorkbenchSnapshot};
 use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, motion};
 use geppui_board_view::{self as board_view, Entering, WidgetFrame};
 use gpui::{
@@ -32,6 +30,7 @@ use crate::edit_board::zones_for;
 use crate::edit_chrome::{self, BannerActions};
 use crate::i18n::{Msg, Text};
 use crate::identity::kebab;
+use crate::scene::{Frame, scene};
 use crate::search_view::Surface;
 use crate::widgets;
 use crate::workbench::Workbench;
@@ -82,55 +81,7 @@ impl Ports {
     }
 }
 
-/// One visible frame of the scene.
-#[derive(Clone, Debug)]
-pub struct Frame {
-    pub id: String,
-    pub surface: SurfaceId,
-    pub region: Region,
-    /// Content coordinates inside the region port.
-    pub rect: Rect,
-}
-
-/// The layout projected on `surfaces`, the frames of the widgets that something of `shown` draws,
-/// and the height of the Sidebar's.
-pub fn scene(
-    session: &EditSession,
-    surfaces: &SessionSurfaces,
-    shown: &Surfaces<Workbench>,
-) -> (WorkbenchSnapshot, Vec<Frame>, f32) {
-    let (view, _) = session.view(surfaces);
-    let registry = session.registry();
-    // Saved Docked/Floating presentations stay out of the normal frames (`visible`); their
-    // panels arrive with the presentation layer.
-    let panels = panel_ids(&view);
-    let frames: Vec<Frame> = active_placements(&view, true)
-        .into_iter()
-        .filter(|p| !panels.contains(&p.id))
-        .filter_map(|p| {
-            let type_id = view.type_of(&p.id).filter(|t| registry.has(t))?;
-            Some(Frame {
-                id: p.id.clone(),
-                surface: shown.of_type(type_id)?.id.clone(),
-                region: p.region,
-                rect: Rect::new(p.x as f32, p.y as f32, p.width as f32, p.height as f32),
-            })
-        })
-        .collect();
-    let sidebar_world = frames
-        .iter()
-        .filter(|f| f.region == Region::Sidebar)
-        .map(|f| f.rect.bottom())
-        .fold(0.0f32, f32::max);
-    (view, frames, sidebar_world)
-}
-
 impl Workbench {
-    /// The scene on the window's regions as they are.
-    pub(crate) fn scene(&self) -> (WorkbenchSnapshot, Vec<Frame>, f32) {
-        scene(&self.session, &self.ports.surfaces, &self.surfaces)
-    }
-
     pub(crate) fn editing(&self) -> bool {
         self.session.editing()
     }
@@ -554,7 +505,6 @@ impl Workbench {
         registry
             .types()
             .iter()
-            .filter(|t| self.surfaces.of_type(&t.id).is_some())
             .filter(|t| {
                 chosen
                     .as_ref()
@@ -658,12 +608,16 @@ impl Workbench {
     /// The destination box of the chosen tile or of a view being moved (`destinationReason`).
     pub(crate) fn destination(&self, tiles: &[Tile]) -> Option<Destination> {
         let id = self.edit.catalog.destination.clone()?;
-        let tile = tiles.iter().find(|t| t.id == id)?;
+        let tile = tiles.iter().find(|t| t.id == id);
         let registry = self.session.registry();
-        let ty = registry.get(&id)?;
+        let moving = self.edit.catalog.moving.clone();
+        // A widget that nobody contributes has no tile, and moves all the same.
+        let ty = match moving {
+            Some(_) => registry.placeable(&id)?,
+            None => registry.contributed(&id)?,
+        };
         let surfaces = self.ports.surfaces;
         let (view, _) = self.session.view(&surfaces);
-        let moving = self.edit.catalog.moving.clone();
         let ignored: Vec<&str> = moving.iter().map(String::as_str).collect();
         let operation = if moving.is_some() {
             Operation::Move
@@ -692,7 +646,7 @@ impl Workbench {
                             None,
                         )
                         .is_some(),
-                        None => tile.available.contains(&a),
+                        None => tile.is_some_and(|tile| tile.available.contains(&a)),
                     };
                     (!fits).then_some(Msg::EditNoSpaceForMinimum)
                 }
@@ -700,7 +654,10 @@ impl Workbench {
             text.map(crate::i18n::t)
         });
         Some(Destination {
-            title: crate::i18n::f(Msg::EditDestinationTitle, &[&tile.title]),
+            title: crate::i18n::f(
+                Msg::EditDestinationTitle,
+                &[&crate::i18n::current().arg(&ty.title)],
+            ),
             policy: crate::i18n::t(if moving.is_some() || ty.presence == Presence::SingleView {
                 Msg::EditSinglePresenceHint
             } else {
@@ -1333,7 +1290,11 @@ impl Workbench {
                     let now = geppui::now(cx);
                     let reduced = geppui::appearance(cx).reduced_motion;
                     this.removing = None;
-                    let type_id = this.session.draft().type_of(&id).map(str::to_owned);
+                    // What nobody contributes has no tile to go back to.
+                    let registry = this.session.registry();
+                    let type_id = this.session.draft().type_of(&id);
+                    let type_id = type_id.filter(|t| registry.contributed(t).is_some());
+                    let type_id = type_id.map(str::to_owned);
                     let before = this.frame_rects();
                     let _ = this.session.remove_view(&id);
                     let after = this.frame_rects();

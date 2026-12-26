@@ -6,10 +6,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use geppio_app_core::surfaces::{
-    Activity, Contributor, FILE_EDITOR, FILE_EXPLORER, Factory, Floating, GIT_CHANGES, Offer,
-    PROJECT_REPORTS, PROJECT_SEARCH, Presentation, Showing, Surface, SurfaceId, Surfaces, TERMINAL,
-    Widget,
+    Activity, FILE_EDITOR, FILE_EXPLORER, Factory, Floating, GIT_CHANGES, Offer, PROJECT_REPORTS,
+    PROJECT_SEARCH, Presentation, Showing, Surface, SurfaceId, Surfaces, TERMINAL, Widget,
 };
+use geppio_core::workbench::product;
 use geppui::AutomationId;
 use geppui::testing::ViewTest;
 use gpui::{Context, IntoElement, ParentElement, Styled, TestAppContext, Window, div, point, px};
@@ -164,19 +164,21 @@ fn a_widget_without_a_surface_keeps_its_place_in_the_layout(cx: &mut TestAppCont
     let mut app = with_widgets(cx, &profile);
     let app = &mut app;
     let layout = app.read(|wb, _| wb.session.draft().clone());
-    assert!(app.exists(EXPLORER) && app.exists(GIT));
+    let empty = "missing-widget-host-git-changes-view-sidebar";
+    assert!(app.exists(EXPLORER) && app.exists(GIT) && !app.exists(empty));
     without(app, &GIT_CHANGES);
     assert!(app.exists(EXPLORER) && !app.exists(GIT));
     let frames = |app: &ViewTest<Workbench>| app.read(|wb, _| wb.scene().1.len());
-    assert_eq!(frames(app), 3, "nor an empty frame");
-    // Nor does the catalog offer it.
+    assert_eq!(frames(app), 4);
+    assert!(app.exists(empty), "its frame says why it is empty");
+    // The catalog does not offer it.
     app.click("edit-layout");
     assert!(app.exists("catalog-tile-host-terminal"));
     assert!(!app.exists("catalog-tile-host-git-changes"));
     app.click("edit-cancel");
     assert_eq!(app.read(|wb, _| wb.session.draft().clone()), layout);
     app.update(|wb, _, cx| {
-        wb.surfaces = crate::surfaces::built_in();
+        give(wb, crate::surfaces::built_in(false));
         cx.notify();
     });
     assert!(app.exists(EXPLORER) && app.exists(GIT), "it is back");
@@ -184,15 +186,26 @@ fn a_widget_without_a_surface_keeps_its_place_in_the_layout(cx: &mut TestAppCont
 
 #[test]
 fn each_widget_type_of_the_product_has_a_surface_of_the_same_title() {
-    let surfaces = crate::surfaces::built_in();
+    let surfaces = crate::surfaces::built_in(false);
     for locale in [i18n::Locale::PtBr, i18n::Locale::En] {
         geppio_app_core::text::preset(locale);
-        for product in geppio_core::workbench::product::types() {
+        for product in product::types() {
             let surface = surfaces.of_type(&product.id);
             let title = i18n::current().arg(&product.title);
             assert_eq!(surface.map(Surface::title), Some(title), "{}", product.id);
         }
     }
+}
+
+/// The surfaces of a window and the types of its layout are one list: those that the model's own
+/// tests use, in the same order.
+#[test]
+fn the_layout_has_the_widget_types_of_the_surfaces() {
+    let types = |samples| crate::surfaces::built_in(samples).widget_types();
+    assert_eq!(types(false), product::registry());
+    // Only the test-only build has the samples.
+    #[cfg(feature = "automation")]
+    assert_eq!(types(true), geppio_core::workbench::samples::registry());
 }
 
 #[gpui::test]
@@ -270,16 +283,13 @@ fn a_dragged_widget_is_an_empty_frame_or_the_picture_of_its_own(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn a_place_that_no_entry_offers_has_the_placeholder_and_a_picture_is_empty(
-    cx: &mut TestAppContext,
-) {
+fn a_place_that_no_entry_offers_says_so_and_a_picture_is_empty(cx: &mut TestAppContext) {
     let nobody = SurfaceId::new_static("nobody");
     let profile = Profile::create();
     let mut app = with_widgets(cx, &profile);
     let app = &mut app;
     let title = app.read(|wb, _| wb.surface_title(&nobody));
-    assert_eq!(title, i18n::t(Msg::WidgetsTestWidget));
-    assert!(!app.read(|wb, _| wb.surface_scrolls(&nobody)));
+    assert_eq!(title, i18n::t(Msg::WidgetsUnavailable));
     // The height of what `id` draws in the place that the frame of Git changes gives it.
     let mut height = |id: &SurfaceId, at: Option<Presentation>| {
         redrawn(app, |own, draw| {
@@ -297,8 +307,8 @@ fn a_place_that_no_entry_offers_has_the_placeholder_and_a_picture_is_empty(
         });
         app.bounds("drawn").size.height
     };
-    // One line of text.
-    assert_eq!(height(&nobody, None), px(17.0));
+    // One line of text, with the room around it.
+    assert_eq!(height(&nobody, None), px(33.0));
     let picture = Some(Presentation::Picture { compact: false });
     for id in [nobody, FILE_EXPLORER, GIT_CHANGES, FILE_EDITOR] {
         assert_eq!(height(&id, picture), px(0.0), "{id:?}");
@@ -353,9 +363,16 @@ fn without(app: &mut ViewTest<Workbench>, id: &SurfaceId) {
                 surfaces.register(entry).expect("an id of its own");
             }
         }
-        wb.surfaces = surfaces;
+        give(wb, surfaces);
         cx.notify();
     });
+}
+
+/// Makes `surfaces` what the window can show, and the types of its layout those of their widgets.
+fn give(wb: &mut Workbench, surfaces: Surfaces<Workbench>) {
+    let types = wb.session.set_registry(&surfaces.widget_types());
+    types.expect("nothing is being dragged");
+    wb.surfaces = surfaces;
 }
 
 const NOTES: SurfaceId = SurfaceId::new_static("notes");
@@ -374,7 +391,7 @@ fn notes() -> Surface<Workbench> {
             let place = place.w(px(showing.width)).h(px(showing.height));
             place.into_any_element()
         };
-    Surface::new(NOTES, Contributor::BuiltIn, Msg::CommonNotes, draw)
+    Surface::new(NOTES, Msg::CommonNotes, draw)
 }
 
 #[gpui::test]
@@ -420,11 +437,12 @@ fn a_surface_registered_once_shows_as_widget_and_as_floating_window(cx: &mut Tes
     let app = &mut app;
     app.update(|wb, _, cx| {
         let mut surfaces = Surfaces::default();
+        let [.., git] = product::types();
         let notes = notes()
-            .with(Offer::Widget(Widget {
-                type_id: geppio_core::git::WIDGET_TYPE.into(),
+            .with(Offer::Widget(Box::new(Widget {
+                declared: git,
                 scrolls: false,
-            }))
+            })))
             .with(Offer::Floating(Floating {
                 key: "notes".into(),
                 size: (300.0, 200.0),
@@ -479,7 +497,7 @@ fn the_window_on_top_is_the_last_one_that_is_drawn(cx: &mut TestAppContext) {
     let app = &mut app;
     for (gone, back) in [(false, false), (true, true)] {
         app.update(|wb, _, cx| {
-            wb.surfaces = crate::surfaces::built_in();
+            give(wb, crate::surfaces::built_in(false));
             wb.floating_open(&PROJECT_SEARCH, None, cx);
             // Beside the other one, which would cover it.
             wb.floating.get_mut(&PROJECT_SEARCH).expect("open").position = Some((12.0, 200.0));
