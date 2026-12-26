@@ -1,5 +1,5 @@
 use geppio_plugin_api::{PluginId, PluginRef, Publisher};
-use geppio_plugin_host::InstallationId;
+use geppio_plugin_host::{Installation, InstallationId};
 
 use super::*;
 
@@ -50,6 +50,18 @@ fn two_identities_never_share_a_name() {
         }
         assert_ne!(one.widget_type("board"), one.widget_type("boards"));
     }
+}
+
+/// An element's id goes to assistive technology: it is not the name that the layout has.
+#[test]
+fn an_element_has_a_name_of_its_own_for_each_identity() {
+    let key = format!("key:{}", "ab".repeat(32));
+    let (own, other) = (owner(LOCAL, "acme.notes", 1), owner(&key, "acme.notes", 1));
+    assert_eq!(own.installation(), other.installation());
+    assert_ne!(own.element(), other.element());
+    let layout = own.widget_type("board");
+    assert!(!layout.contains(&own.element()), "{layout}");
+    assert_eq!(own.element().len(), 32);
 }
 
 /// The longest name leaves room in an id of 160 bytes for the views of the type.

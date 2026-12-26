@@ -4,7 +4,8 @@
 //! Geometry comes from `geppio_core::shell`; the animated tracks from [`Regions`].
 use std::{collections::HashMap, time::Duration};
 
-use geppio_app_core::place::{abs, rect};
+use geppio_app_core::place::{abs, normal_line, rect};
+use geppio_app_core::status::{StatusFrame, StatusItems};
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
     Accessible, AnchorHandle, Announcer, AutomationId, Metrics, TextField, Transition,
@@ -15,8 +16,8 @@ use geppui::{
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Render, SharedString, Stateful, StatefulInteractiveElement, Styled, Task,
-    Window, WindowControlArea, div, prelude::FluentBuilder,
+    ParentElement, Render, SharedString, StatefulInteractiveElement, Styled, Task, Window,
+    WindowControlArea, div, prelude::FluentBuilder,
 };
 
 use geppio_core::layout::Region;
@@ -64,6 +65,8 @@ pub struct Workbench {
     pub(crate) menu: Option<Menu>,
     /// What the window can show to work with, and what draws each ([`crate::surfaces`]).
     pub(crate) surfaces: geppio_app_core::surfaces::Surfaces<Workbench>,
+    /// What the status bar shows ([`crate::status_bar`]).
+    pub(crate) status: StatusItems<Workbench>,
     /// The rail's profile avatar (the profile menu opens beside it).
     pub(crate) profile_anchor: AnchorHandle,
     /// The "Todos os aplicativos" chevron's turn (0 down, 1 up while the list is open).
@@ -158,11 +161,6 @@ pub struct Triggers {
     pub apps: FocusHandle,
     /// The title bar's project chip.
     pub project: FocusHandle,
-}
-
-/// The normal line height of Segoe UI.
-fn normal_line(size: f32) -> f32 {
-    (size * 1.33).round()
 }
 
 impl Workbench {
@@ -270,6 +268,7 @@ impl Workbench {
             regions,
             menu: None,
             surfaces,
+            status: crate::status_bar::built_in(),
             profile_anchor: AnchorHandle::default(),
             chevron: Transition::new(0.0),
             panels: Panels::new(cx),
@@ -1486,85 +1485,6 @@ impl Workbench {
         );
         out
     }
-
-    /// The status bar (both experiences): the project's Git (while a folder
-    /// is open), the document and terminal
-    /// summaries; the terminal item opens GeppIO Code's terminal.
-    fn status_bar(&self, c: &Ctx, s: &ShellLayout, cx: &mut Context<Self>) -> Stateful<Div> {
-        let (m, t) = (c.m, c.t);
-        let gap = if c.r.narrow { 5.0 } else { 10.0 };
-        let locked = self.editing();
-        let terminal_focus = self.controls.handle("status-terminal", cx);
-        let fg = t.status_foreground;
-        let (state, title) = self.document_status();
-        let document = geppui::titled(
-            div().id("status-document").child(i18n::t(state.label())),
-            "status-document",
-            Some(title),
-        );
-        let document_items = self.document_status_items(m, t, locked, cx);
-        let git = self.git_status_item(m, t);
-        let (label, terminal_title, failed) = self.terminal_status(cx);
-        // `.status-terminal`: a borderless 23px button; its focus outline is 1px inside;
-        // `[data-failed="true"]` shows a failure in the danger colour.
-        let terminal = geppui::titled(
-            div()
-                .automation_id("status-terminal")
-                .accessible(gpui::Role::Button, label.clone())
-                .when(failed, |el| el.text_color(Self::terminal_danger()))
-                .when(!locked, |el| el.track_focus(&terminal_focus))
-                .flex()
-                .items_center()
-                .h(m.px(23.0))
-                .mt(m.px(-4.0))
-                .px(m.px(2.0))
-                .border(m.border(1.0))
-                .border_color(Hsla::transparent_black())
-                .focus_visible(move |st| st.border_color(fg))
-                .cursor_pointer()
-                .when(!locked, |el| {
-                    el.on_click(cx.listener(|this, _, window, cx| this.reveal_terminal(window, cx)))
-                })
-                .child(label),
-            "status-terminal",
-            Some(terminal_title),
-        );
-        abs(m, s.status)
-            .id("status-bar")
-            .accessible(gpui::Role::ContentInfo, i18n::t(Msg::WorkbenchStatusBar))
-            .bg(t.status_surface)
-            .border_t(m.border(1.0))
-            .border_color(t.border)
-            .flex()
-            .justify_between()
-            .px(m.px(11.0))
-            .text_size(m.px(11.0))
-            .line_height(m.px(normal_line(11.0)))
-            .text_color(t.status_foreground)
-            .whitespace_nowrap()
-            // The 15px line is centred at a fractional offset and rounded up.
-            .items_start()
-            .pt(m.ceil(4.5))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(m.px(gap))
-                    .children(git)
-                    .child(document)
-                    .child(terminal),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .gap(m.px(gap))
-                    .children(document_items.into_iter().flatten())
-                    .when(!c.r.narrow, |el| el.child(div().child(VERSION))),
-            )
-    }
 }
 
 impl Render for Workbench {
@@ -1972,7 +1892,13 @@ impl Render for Workbench {
         layers.extend(edit_below);
         // Splitters stay usable in Edit (resize without collapsing).
         layers.extend(splitters);
-        layers.push(self.status_bar(&c, &s, cx).into_any_element());
+        let frame = StatusFrame {
+            m,
+            t,
+            narrow: c.r.narrow,
+            locked: self.editing(),
+        };
+        layers.push(self.status_bar(&frame, s.status, cx).into_any_element());
         // The floating windows, over the work area and under the menus and dialogs.
         let windows = self.floating_layers(m, t, window, cx);
         layers.extend(windows);

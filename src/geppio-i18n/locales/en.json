@@ -1006,6 +1006,7 @@
  "workbench.layout_kind": "Widget layout",
  "workbench.local_project": "Local project",
  "workbench.pin_sidebar": "Pin Sidebar",
+ "workbench.plugin_item": "Plugin {0} — {1}",
  "workbench.region_named": "Widget area: {0}",
  "workbench.rename_layout_menu": "Rename layout…",
  "workbench.rename_layout_title": "Rename layout",

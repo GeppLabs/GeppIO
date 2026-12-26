@@ -1,15 +1,21 @@
 //! What a person sees of a widget that nobody contributes: in its place in the layout, at the
-//! divider beside it, and in the dialog that imports a composition with one.
+//! divider beside it, and in the dialogs that import a composition with one and that delete the
+//! last bar it is in.
+use std::time::Duration;
+
+use geppio_app_core::toasts::TOAST_MS;
 use geppio_core::layout::{Region, Size};
 use geppio_core::workbench::compositions::capture_current_composition;
 use geppio_core::workbench::portable::{parse_portable_text, serialize_portable_layout};
 use geppio_core::workbench::portable_compositions::export_portable_composition;
+use geppio_core::workbench::{UserBar, product, update_bar};
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::tests_contributors::{
     LEAST, board, contribute, frame, heights_after, place, said, type_of, view_of,
 };
+use super::tests_layers::still;
 use super::{Profile, drawn};
 use crate::i18n::{self, Msg};
 use crate::workbench::Workbench;
@@ -106,6 +112,63 @@ fn an_import_says_in_its_dialog_that_a_widget_is_unavailable(cx: &mut TestAppCon
     let shown = drawn.take();
     assert!(shown.contains(&line), "{shown:?}");
     assert!(!shown.iter().any(|text| text.contains(named)));
+}
+
+/// The question says that an unavailable widget goes with its last bar, and so it does.
+#[gpui::test]
+fn the_question_before_an_archived_bar_is_deleted_says_what_goes(cx: &mut TestAppContext) {
+    let (mut cx, drawn) = drawn::application(cx);
+    let mut app: ViewTest<Workbench> = super::open(&mut cx);
+    let app = &mut app;
+    contribute(app, vec![board(1, "board", LEAST)]);
+    app.click("edit-layout");
+    let (own, away) = (product::TYPES[1], type_of(1, "board"));
+    let bar = UserBar {
+        id: "bar:test".into(),
+        name: "Tools".into(),
+        user_named: true,
+        icon: "widgets".into(),
+        archived: false,
+        members: vec![own.into(), away.clone()],
+        positions: Default::default(),
+    };
+    app.update(|wb, _, cx| {
+        let store = &mut wb.store.waited();
+        let saved = wb.session.save_bar(&bar, &wb.ports.surfaces, store);
+        assert_eq!(saved, Ok(()), "{:?}", wb.session.message());
+        let archived = UserBar {
+            archived: true,
+            ..bar
+        };
+        let next = update_bar(wb.session.draft(), &archived).expect("it can be archived");
+        let saved = wb.session.commit_organization(next, store);
+        saved.expect("the archived bar in the draft");
+        cx.notify();
+    });
+    contribute(app, Vec::new());
+    // What Edit says of it is over the window for some seconds.
+    app.advance(Duration::from_millis(TOAST_MS as u64));
+    app.click("saved-bars");
+    still(app, "bars-library");
+    app.click("bar-filter-archived");
+    still(app, "bars-library");
+    app.click("bar-card-more-bar-test");
+    let question = i18n::t(Msg::BarsDeleteArchivedMessage).to_string();
+    assert!(!drawn.take().contains(&question));
+    // The menu has the keyboard at its first item, and this is the second.
+    app.press("down");
+    app.press("enter");
+    let shown = drawn.take();
+    assert!(shown.contains(&question), "{shown:?}");
+    let has = |app: &ViewTest<Workbench>, type_id: &str| {
+        app.read(|wb, _| {
+            let mut views = wb.session.draft().organization.views.iter();
+            views.any(|view| view.type_id == type_id)
+        })
+    };
+    assert!(has(app, own) && has(app, &away));
+    app.click("bar-delete-confirm");
+    assert!(has(app, own) && !has(app, &away));
 }
 
 /// What the plugin declares now is where a key stops, though what is there may be smaller.

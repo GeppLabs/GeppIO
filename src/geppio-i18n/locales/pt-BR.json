@@ -1006,6 +1006,7 @@
  "workbench.layout_kind": "Layout de widgets",
  "workbench.local_project": "Projeto local",
  "workbench.pin_sidebar": "Fixar barra lateral",
+ "workbench.plugin_item": "Plugin {0} — {1}",
  "workbench.region_named": "Área de widgets: {0}",
  "workbench.rename_layout_menu": "Renomear layout…",
  "workbench.rename_layout_title": "Renomear layout",

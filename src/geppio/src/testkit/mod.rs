@@ -89,6 +89,8 @@ pub(crate) mod tests_rest;
 #[cfg(test)]
 mod tests_said;
 #[cfg(test)]
+mod tests_status;
+#[cfg(test)]
 mod tests_surfaces;
 #[cfg(test)]
 mod tests_toast;

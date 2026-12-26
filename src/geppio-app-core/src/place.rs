@@ -1,4 +1,4 @@
-//! Elements placed by the shell's geometry, which is in CSS pixels.
+//! Elements placed by the shell's geometry, which is in CSS pixels, and the height of their lines.
 use geppui::Metrics;
 use gpui::{Div, Styled, div};
 
@@ -21,6 +21,11 @@ impl From<geppui::Rect> for Place {
 /// The rectangle of these values, in CSS pixels.
 pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Place {
     Place(geppui::Rect::new(x as f32, y as f32, w as f32, h as f32))
+}
+
+/// The normal line height of the interface's font, in CSS pixels.
+pub fn normal_line(size: f32) -> f32 {
+    (size * 1.33).round()
 }
 
 /// An element at `at`.

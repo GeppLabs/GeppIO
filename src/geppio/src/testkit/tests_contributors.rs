@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use geppio_app_core::contributor::{Contributor, Owner};
+use geppio_app_core::status::StatusItem;
 use geppio_app_core::surfaces::{
     Activity, Floating, Offer, Presentation, Refused, Showing, Surface, SurfaceId, Widget,
 };
@@ -21,14 +22,20 @@ use gpui::{
 use super::Profile;
 use super::tests_layers::{drag_to, hold, release};
 use crate::app_host::SWITCH_DEFER_MS;
+use crate::contributed::Contributed;
 use crate::i18n::{self, Msg};
 use crate::identity::kebab;
 use crate::workbench::Workbench;
 
 /// The installation `number` of a plugin.
-fn owner(number: u8) -> Owner {
+pub(super) fn owner(number: u8) -> Owner {
+    owner_of("local", number)
+}
+
+/// The installation `number` of that plugin when it comes from `publisher`.
+pub(super) fn owner_of(publisher: &str, number: u8) -> Owner {
     let plugin = PluginRef {
-        publisher: Publisher::Local,
+        publisher: Publisher::parse(publisher).expect("a publisher"),
         id: PluginId::parse("acme.notes").expect("a plugin id"),
     };
     let installation = InstallationId::from_bytes([number; 16]);
@@ -86,22 +93,31 @@ pub(super) fn contribute(
     app: &mut ViewTest<Workbench>,
     surfaces: Vec<Surface<Workbench>>,
 ) -> Vec<Refused> {
-    let taken = app.update(|wb, _, cx| wb.set_contributed(surfaces, cx));
-    taken.expect("nothing is being dragged")
+    let contributed = Contributed {
+        surfaces,
+        ..Contributed::default()
+    };
+    let taken = app.update(|wb, _, cx| wb.set_contributed(contributed, cx));
+    taken.expect("nothing is being dragged").surfaces
 }
 
 /// Asks for a change of the contributors in the middle of an act of the person: it is refused, and
-/// neither the window nor its layout changes.
+/// neither the window nor its layout nor its status bar changes.
 fn refused(app: &mut ViewTest<Workbench>, surfaces: Vec<Surface<Workbench>>) {
     let state = |app: &ViewTest<Workbench>| {
         app.read(|wb, _| {
             let shown: Vec<SurfaceId> = wb.surfaces.iter().map(|own| own.id.clone()).collect();
             let session = &wb.session;
-            (shown, session.registry().clone(), session.draft().clone())
+            let items = wb.status.plugins().len();
+            let types = session.registry().clone();
+            (shown, items, types, session.draft().clone())
         })
     };
     let before = state(app);
-    let taken = app.update(|wb, _, cx| wb.set_contributed(surfaces, cx));
+    let item = StatusItem::new(owner(1), "Notes", "bell", "Unread", |_, _, _| {});
+    let items = vec![item];
+    let contributed = Contributed { surfaces, items };
+    let taken = app.update(|wb, _, cx| wb.set_contributed(contributed, cx));
     assert_eq!(taken, Err(SessionError::GestureActive));
     assert_eq!(state(app), before);
 }

@@ -89,6 +89,7 @@ mod scene;
 mod search_fs;
 mod search_results;
 mod search_view;
+mod status_bar;
 mod surfaces;
 mod terminal_ed;
 mod terminal_session;

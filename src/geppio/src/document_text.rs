@@ -52,7 +52,7 @@ pub(crate) fn empty_state(m: Metrics) -> Div {
                         .accessible_role(gpui::Role::Heading)
                         .aria_level(2)
                         .text_size(m.px(20.0))
-                        .line_height(m.px((20.0f32 * 1.33).round()))
+                        .line_height(m.px(geppio_app_core::place::normal_line(20.0)))
                         .mb(m.px(12.0))
                         .child(crate::i18n::t(groups::FIRST_DOCUMENT)),
                 )

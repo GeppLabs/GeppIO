@@ -23,6 +23,8 @@ pub mod project;
 pub mod questions;
 /// A wake-up for a task, from any thread.
 pub mod signal;
+/// What the status bar of a window shows.
+pub mod status;
 /// What the window can show to work with, where, and what draws it.
 pub mod surfaces;
 /// The interface's texts in the current language.

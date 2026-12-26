@@ -1017,9 +1017,6 @@ impl Workbench {
         }
         if self.bars.library {
             out.push(self.bars_library(m, t, tr, window, cx));
-            if let Some(menu) = self.library_menu(tr, cx) {
-                out.push(menu);
-            }
         }
         if self.bars.form.is_some() {
             out.push(self.bar_form(m, t, tr, window, cx));
@@ -1760,6 +1757,8 @@ impl Workbench {
                         .on_click(cx.listener(|this, _, _, cx| this.new_bar(cx))),
                     ),
             )
+            // In the library, or a press on the part that reaches past its edge would close both.
+            .children(self.library_menu(tr, cx))
             .into_any_element()
     }
 

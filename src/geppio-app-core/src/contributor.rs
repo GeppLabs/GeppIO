@@ -1,8 +1,9 @@
 //! Who adds something to a window: GeppIO itself, or one installation of a plugin. The lists of
-//! what the window can show ([`crate::surfaces`]) name their contributors by it.
+//! what the window can show ([`crate::surfaces`]) and of what its status bar shows
+//! ([`crate::status`]) name their contributors by it.
 use geppio_core::digest::{Sha256, hex};
 use geppio_core::workbench::registry::PLUGIN_TYPE;
-use geppio_plugin_host::Installation;
+use geppio_plugin_host::{Installation, InstallationId};
 
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,8 @@ mod tests;
 /// What the hash of an owner's mark starts with, so that no other name made of an installation is
 /// the same.
 const DOMAIN: &str = "geppio-plugin-widget";
+/// What the hash of the mark itself starts with, for the ids of elements.
+const ELEMENT: &str = "geppio-plugin-element";
 
 /// Who contributed something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -23,29 +26,53 @@ pub enum Contributor {
 /// The installation of a plugin, as the owner of what it contributes to a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Owner {
+    installation: InstallationId,
     /// Half of the hash of the whole identity: publisher, plugin id and installation id.
     mark: [u8; 16],
+}
+
+/// Half of the hash of `parts`, none of which can have the byte that ends each.
+fn half_hash(parts: &[&[u8]]) -> [u8; 16] {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update(part);
+        hash.update(&[0]);
+    }
+    let mut half = [0; 16];
+    for (own, byte) in half.iter_mut().zip(hash.finish()) {
+        *own = byte;
+    }
+    half
 }
 
 impl Owner {
     pub fn of(installation: &Installation) -> Self {
         let plugin = installation.plugin();
-        let mut hash = Sha256::new();
-        for part in [
-            DOMAIN,
-            &plugin.publisher.to_string(),
-            &plugin.id.to_string(),
-            &installation.id().to_string(),
-        ] {
-            // None of them can have the byte that ends each.
-            hash.update(part.as_bytes());
-            hash.update(&[0]);
+        let mark = half_hash(&[
+            DOMAIN.as_bytes(),
+            plugin.publisher.to_string().as_bytes(),
+            plugin.id.to_string().as_bytes(),
+            installation.id().to_string().as_bytes(),
+        ]);
+        Self {
+            installation: installation.id(),
+            mark,
         }
-        let mut mark = [0; 16];
-        for (own, byte) in mark.iter_mut().zip(hash.finish()) {
-            *own = byte;
-        }
-        Self { mark }
+    }
+
+    pub fn installation(&self) -> InstallationId {
+        self.installation
+    }
+
+    /// The end of the id of an element that a window draws for this installation.
+    ///
+    /// What a window keeps for an element, such as a press that has not ended, the focus and an
+    /// open tooltip, goes by its id. An update can bring another publisher's plugin to the same
+    /// installation: it has another id here, and takes none of them over. Assistive technology can
+    /// read the id, so it is not the mark that the layout has.
+    pub(crate) fn element(&self) -> String {
+        let mark = hex(&self.mark);
+        hex(&half_hash(&[ELEMENT.as_bytes(), mark.as_bytes()]))
     }
 
     /// The type that the layout stores for this installation's widget `name`.

@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.121
+
+- In "Saved bars", most of the menu of a bar at the right of the list, or alone in it, did not work: a press on "Edit", "Archive bar" or "Delete bar" past the edge of the list only closed both. The whole menu works now.
+- Nothing else you see changes, and every stored file is read and written as before.
+- Inside GeppIO, what the status bar shows of Git, of the document and of the terminal is a list of items now, in the same order as before. Later, each plugin can have one item there, after GeppIO's at the start of the bar. GeppIO draws it, after a thin line, with a place for its text that has one width, so that a new value moves nothing. Its tooltip and a screen reader begin with "Plugin" and the plugin's name. At a glance its icon and its text can still be like those of one of GeppIO's. When there is no room, the items of the plugins are the first to go, each of them whole. Nothing starts a plugin yet, and there is still no way to install one.
+- GeppIO builds with GeppUI 0.1.16 now, up from 0.1.15. Nothing that it shows changes with it.
+
 ## 0.2.0-beta.120
 
 - Nothing visible changes, and every stored file is read and written as before.

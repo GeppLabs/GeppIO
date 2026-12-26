@@ -29,7 +29,7 @@ pub(super) fn hold(app: &mut ViewTest<Workbench>, id: &str) -> Point<Pixels> {
 
 /// Waits until `id` stays where it is: a panel finds its place in some frames, as it opens and as
 /// what it holds changes.
-fn still(app: &mut ViewTest<Workbench>, id: &str) {
+pub(super) fn still(app: &mut ViewTest<Workbench>, id: &str) {
     let mut at = app.bounds(id);
     for _ in 0..20 {
         app.advance(Duration::from_millis(100));
@@ -54,9 +54,8 @@ pub(super) fn release(app: &mut ViewTest<Workbench>, at: Point<Pixels>) {
     app.settle();
 }
 
-#[gpui::test]
-fn a_bar_dragged_from_its_library_shows_above_it(cx: &mut TestAppContext) {
-    let mut app = super::open(cx);
+/// Goes to Edit with one bar of the person's, archived.
+fn with_an_archived_bar(app: &mut ViewTest<Workbench>) {
     app.click("edit-layout");
     let bar = UserBar {
         id: "bar:test".into(),
@@ -75,6 +74,44 @@ fn a_bar_dragged_from_its_library_shows_above_it(cx: &mut TestAppContext) {
     });
     // What Edit says of it is a layer too, for some seconds.
     app.advance(Duration::from_millis(TOAST_MS as u64));
+}
+
+/// The layers that are open after a press on `item`, in the menu of the only bar of its library.
+fn after_a_press_past_the_library(cx: &mut TestAppContext, item: &str) -> Vec<String> {
+    let mut app = super::open(cx);
+    let app = &mut app;
+    with_an_archived_bar(app);
+    app.click("saved-bars");
+    still(app, "bars-library");
+    app.click("bar-filter-archived");
+    still(app, "bars-library");
+    app.click("bar-card-more-bar-test");
+    still(app, "bar-library-menu");
+    assert_eq!(layers(app), ["bars-library", "bar-library-menu"]);
+    let below = app.bounds("bar-card-more-bar-test").bottom_right() + point(px(0.0), px(4.0));
+    assert_eq!(app.bounds("bar-library-menu").origin, below);
+    let edge = app.bounds("bars-library").right();
+    assert!(app.bounds(item).center().x > edge);
+    app.click(item);
+    layers(app)
+}
+
+#[gpui::test]
+fn edit_bar_opens_the_form_past_the_edge_of_the_library(cx: &mut TestAppContext) {
+    let open = after_a_press_past_the_library(cx, "bar-library-menu-edit");
+    assert_eq!(open, ["bar-form"]);
+}
+
+#[gpui::test]
+fn delete_bar_asks_first_past_the_edge_of_the_library(cx: &mut TestAppContext) {
+    let open = after_a_press_past_the_library(cx, "bar-library-menu-act");
+    assert_eq!(open, ["bar-delete"]);
+}
+
+#[gpui::test]
+fn a_bar_dragged_from_its_library_shows_above_it(cx: &mut TestAppContext) {
+    let mut app = super::open(cx);
+    with_an_archived_bar(&mut app);
     app.click("saved-bars");
     assert_eq!(layers(&mut app), ["bars-library"]);
     still(&mut app, "bars-library");

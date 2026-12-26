@@ -2309,7 +2309,7 @@ impl Workbench {
             .flex()
             .flex_col()
             .text_size(m.px(13.0))
-            .line_height(m.px((13.0f32 * 1.33).round()))
+            .line_height(m.px(geppio_app_core::place::normal_line(13.0)))
             .text_color(t.text)
             .child(toolbar)
             .child(group_tools)

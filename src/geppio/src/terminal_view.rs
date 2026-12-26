@@ -1936,7 +1936,7 @@ impl Workbench {
             .overflow_x_scroll()
             .track_scroll(&toolbar_scroll)
             .text_size(m.px(11.0))
-            .line_height(m.px((11.0f32 * 1.33).round()))
+            .line_height(m.px(geppio_app_core::place::normal_line(11.0)))
             .child(titled(
                 div()
                     .id("terminal-shell")
@@ -2009,7 +2009,7 @@ impl Workbench {
                     .max_h(m.px(36.0))
                     .overflow_hidden()
                     .text_size(m.px(11.0))
-                    .line_height(m.px((11.0f32 * 1.33).round()));
+                    .line_height(m.px(geppio_app_core::place::normal_line(11.0)));
                 el.child(Announce::Quiet.show(words, text))
             })
             .into_any_element()
