@@ -32,7 +32,7 @@ pub const ITEM_BYTES: usize = 256;
 /// ([`limits::TEXT_DATA_UNITS`], of at most three bytes each).
 pub const ACTS_BYTES: usize = 262_144;
 
-/// What an item with a text of `bytes` counts while it waits.
+/// What an item of `bytes` counts while it waits: its text, or what its value weighs.
 pub(super) fn cost(bytes: usize) -> usize {
     bytes.saturating_add(ITEM_BYTES)
 }
@@ -51,8 +51,8 @@ pub(crate) enum Waiting {
     },
     /// A `cancel`: the caller of a call it took stopped waiting.
     Cancel(Vec<u8>),
-    /// A call, which gets its id when the instance takes it, and how long its input is.
-    Call { ticket: Ticket, input: usize },
+    /// A call, which gets its id when the instance takes it, and what its input weighs.
+    Call { ticket: Ticket, weight: usize },
     /// A timer that fired, authorized again when the instance takes it.
     Timer(Name),
     /// Something that happened in one of its surfaces, authorized as the instance takes it. It
@@ -70,12 +70,12 @@ impl Waiting {
         )
     }
 
-    /// What it counts: its text and [`ITEM_BYTES`].
+    /// What it counts: its text, or for a call what its input weighs, and [`ITEM_BYTES`].
     pub(super) fn cost(&self) -> usize {
         cost(match self {
             Waiting::Init(bytes) | Waiting::Cancel(bytes) => bytes.len(),
             Waiting::Answer { bytes, .. } => bytes.len(),
-            Waiting::Call { input, .. } => *input,
+            Waiting::Call { weight, .. } => *weight,
             Waiting::Timer(name) => name.as_str().len(),
             Waiting::Happened(happened) => happened.bytes(),
         })
@@ -184,8 +184,7 @@ impl Outbox {
         self.answers.len()
     }
 
-    /// What the items count together, the acts of the person aside: the text of each and
-    /// [`ITEM_BYTES`].
+    /// What the items count together, the acts of the person aside.
     pub(crate) fn bytes(&self) -> usize {
         self.bytes
     }

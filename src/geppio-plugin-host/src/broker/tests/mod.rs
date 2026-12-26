@@ -16,6 +16,7 @@ mod due_runs;
 mod due_saves;
 mod due_surfaces;
 mod events;
+mod fair;
 mod gestures;
 mod given_up;
 mod host;

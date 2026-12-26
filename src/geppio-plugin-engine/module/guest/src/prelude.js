@@ -43,12 +43,10 @@ const FAILED_UNITS = 1000;
 // The frames of an error's stack text, fixed.
 const STACK_TRACE_LIMIT = 10;
 
-// What a value may hold so that the host can read any frame it goes out in (`VALUE_DEPTH` and
-// `VALUE_PARTS` of the contract): its levels of lists and objects, and its parts, each list,
-// object, text, number, true, false and null being one. A frame the host cannot read ends the
-// instance, so a value past either is refused here.
-const LEVELS = 32;
-const PARTS = 65520;
+// What the module's `write` gives in place of a text: the host could not read the value, or would
+// refuse it as too large.
+const NO_VALUE = 1;
+const TOO_LARGE = 2;
 
 // The pace of the requests (`pacer`): while this many await their answer the others wait here,
 // but each thing under way may have one beside them. Those are the start; the calls taken and
@@ -375,11 +373,10 @@ function pacer(send) {
     "called", called, "ended", ended);
 }
 
-// The module's own code gives `send(text)`, which hands the host one frame (0: admitted) and
-// never throws; `plain(key, member)`, which gives `member` back, or throws where `encode` refuses
-// it; and `scan(text, levels, parts)`, which looks at the JSON text of a value: 0 when the host can
-// read it, 1 when it holds a lone surrogate or too many levels, 2 when it holds too many parts.
-export function setup(send, plain, scan) {
+// The module's own code gives `send(text)`, which hands the host one frame (0: admitted), and
+// `write(value, another)`, the JSON text of a value, `undefined` where there is none, or `NO_VALUE`
+// or `TOO_LARGE`; `another`: the value goes to another plugin, so it may weigh less. Neither throws.
+export function setup(send, write) {
   if (used) throw new TypeErrorCtor("the prelude is set up once");
   used = true;
 
@@ -417,21 +414,13 @@ export function setup(send, plain, scan) {
   // these are refused (`invalid`/`params`): a number that is not finite, a `BigInt`, a cycle, a
   // string or key with a lone surrogate, a number, string or boolean in an object of its own (it
   // would be written as if it had none), a JSON text to be written as it stands (`JSON.rawJSON`)
-  // and more than LEVELS levels; and so is a value of more than PARTS parts
-  // (`budgetExceeded`/`messageSize`). A value may hold very many members, so `plain` looks at each
-  // and `scan` at the text, and nothing here does.
-  function encode(value) {
-    let text;
-    try {
-      text = stringify(value, plain);
-    } catch {
-      throw local("invalid", "params");
-    }
-    if (text === undefined) return "null";
-    const found = scan(text, LEVELS, PARTS);
-    if (found === 1) throw local("invalid", "params");
-    if (found === 2) throw local("budgetExceeded", "messageSize");
-    return text;
+  // and too many levels; and so is a value of too many parts, or too heavy for `another` plugin
+  // (`budgetExceeded`/`messageSize`).
+  function encode(value, another) {
+    const text = write(value, another);
+    if (text === NO_VALUE) throw local("invalid", "params");
+    if (text === TOO_LARGE) throw local("budgetExceeded", "messageSize");
+    return text === undefined ? "null" : text;
   }
 
   const text = (value) => {
@@ -492,19 +481,23 @@ export function setup(send, plain, scan) {
     // meanwhile. An answer that waits keeps nothing of the frame, whose input may be large.
     runHandler(handler, [frame.input, info], (ok, value) => {
       remove(calls, id);
-      let reply;
-      try {
-        if (!ok) throw value;
-        const result = service ? encode(value === undefined ? null : value) : "null";
-        reply = '{"type":"reply","id":' + id + ',"result":' + result + "}";
-      } catch (error) {
-        reply = failed(id, error);
-      }
+      const reply = ok ? given(id, service ? value : null) : failed(id, value);
       pace.ended(call, () => {
-        if (send(reply) !== 0) send(failed(id, local("budgetExceeded", "messageSize")));
+        if (send(reply) !== 0) send(tooLarge(id));
       });
     });
   }
+
+  // The answer to the call `id` whose handler gave `value`.
+  function given(id, value) {
+    const text = write(value, true);
+    if (text === NO_VALUE) return failed(id, local("invalid", "params"));
+    if (text === TOO_LARGE) return tooLarge(id);
+    return '{"type":"reply","id":' + id + ',"result":' + (text === undefined ? "null" : text) + "}";
+  }
+
+  // The answer in place of one the host would refuse as too large: its caller is told so.
+  const tooLarge = (id) => '{"type":"reply","id":' + id + ',"error":{"code":"tooLarge"}}';
 
   // The answer to the call `id` whose handler threw `thrown`.
   function failed(id, thrown) {
@@ -559,7 +552,8 @@ export function setup(send, plain, scan) {
   const storage = frozen(
     "get", (key) => request("storage.get", () => params("key", storageKey(key)), false),
     "set", (key, value) =>
-      request("storage.set", () => params("key", storageKey(key), "value", encode(value)), true),
+      request("storage.set",
+        () => params("key", storageKey(key), "value", encode(value, false)), true),
     "delete", (key) => request("storage.delete", () => params("key", storageKey(key)), true),
     "keys", () => request("storage.keys", () => "{}", false),
   );
@@ -603,7 +597,7 @@ export function setup(send, plain, scan) {
           "kind", text(target.kind),
           "name", text(target.name),
           "version", number(target.version),
-          "input", encode(input === undefined ? null : input),
+          "input", encode(input, true),
           "timeoutMs",
           options === undefined || options.timeoutMs === undefined
             ? undefined
@@ -615,7 +609,7 @@ export function setup(send, plain, scan) {
         if (!onlyMembers(endpoint, ["name", "version"])) throw local("invalid", "params");
         return params(
           "name", text(endpoint.name), "version", number(endpoint.version),
-          "payload", encode(payload),
+          "payload", encode(payload, true),
         );
       }, true),
     "handle", (endpoint, handler) => {

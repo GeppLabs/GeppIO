@@ -365,13 +365,14 @@ fn tampering_with_built_ins_leaves_the_pace_as_it_is() {
 /// and of log lines. It is no flood.
 #[test]
 fn the_largest_delivery_fits_in_a_turn() {
-    // Each control character takes six bytes as JSON, and the long one three. The job asks for no
-    // more than goes out at once, since what waits would hold the answers back.
-    let value = (limits::VALUE_BYTES - 2) / 6;
+    // Each line break takes two bytes as JSON, a control character of the log six, and the long one
+    // three. The job asks for no more than goes out at once, since what waits would hold the
+    // answers back.
+    let value = (limits::VALUE_BYTES - 2) / 2;
     let source = format!(
         r"let open;
         const gate = new Promise((resolve) => {{ open = resolve; }});
-        const handle = () => gate.then(() => '\u0001'.repeat({value}));
+        const handle = () => gate.then(() => '\n'.repeat({value}));
         geppio.endpoints.handle({{ kind: 'service', name: 'x.get', version: 1 }}, handle);
         const long = '\u20ac'.repeat(84000);
         geppio.timer.on('open', () => {{

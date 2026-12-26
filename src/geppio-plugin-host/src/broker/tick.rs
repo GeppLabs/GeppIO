@@ -16,19 +16,24 @@ use super::host::Saved;
 use super::instance::{Instance, InstanceId};
 use super::registry::Run;
 use crate::grant::{Ended, Subject};
+use crate::identity::InstallationId;
 use crate::time::{Monotonic, Now, SECOND};
 
 /// How long an instance with no pending work lives before it is suspended, unless it may stay
 /// alive.
 pub const IDLE_MS: u64 = 30 * SECOND;
 
-/// The share of bytes that may wait for one installation, in its instance's outbox (frames,
-/// call inputs and replies, encoded) and its event queues together: a call that would pass it is
-/// answered `unavailable`, an event is dropped and counted, and while more waits than this the
-/// instance's own new requests are refused `budgetExceeded`/`messageSize` (never a failure). What
-/// the person did in its surfaces waits in a share of its own ([`ACTS_BYTES`](super::ACTS_BYTES)).
-/// What waits in the outbox counts [`ITEM_BYTES`](super::ITEM_BYTES) each beside its text. One
-/// caller toward one provider ([`CALLER_BYTES`](super::CALLER_BYTES)) and one provider's events
+/// The share of bytes of one installation, for what waits in its instance's outbox and in its
+/// event queues, and for the inputs of the calls it took and has not answered. What another
+/// plugin sent counts what it weighs in the instance
+/// ([`Json::weight`](geppio_plugin_api::Json::weight)), and what the host sends of its own, the
+/// answers to the instance's requests with it, its text; what waits in the outbox counts
+/// [`ITEM_BYTES`](super::ITEM_BYTES) each beside. A call that would pass the share is answered
+/// `unavailable` and an event is dropped and counted. While more than this waits, the instance's
+/// own new requests are refused `budgetExceeded`/`messageSize` (never a failure); the inputs its
+/// handlers hold are not in the way of what the handlers ask. What the person did in its surfaces
+/// waits in a share of its own ([`ACTS_BYTES`](super::ACTS_BYTES)). One caller toward one provider
+/// ([`CALLER_BYTES`](super::CALLER_BYTES)) and one provider's events
 /// ([`PROVIDER_BYTES`](super::PROVIDER_BYTES)) each take at most a quarter of it.
 ///
 /// What was asked within the share is still answered past it: at most 13.6 MB can wait, the
@@ -71,24 +76,34 @@ impl<D: Disk> Broker<D> {
         self.save(false, now)
     }
 
-    /// The bytes waiting for `installation` (see [`QUEUED_BYTES`]).
-    pub(super) fn queued_bytes(&self, installation: crate::identity::InstallationId) -> usize {
+    /// What waits for `installation` counts (see [`QUEUED_BYTES`]).
+    pub(super) fn queued_bytes(&self, installation: InstallationId) -> usize {
         let outbox = self
-            .registry
-            .get(installation)
-            .and_then(|plugin| plugin.instance)
-            .and_then(|id| self.instances.get(&id))
+            .running(installation)
             .map_or(0, |instance| instance.outbox.bytes());
         outbox.saturating_add(self.events.bytes(installation))
+    }
+
+    /// What is left of the share of `installation` for what another plugin sends it (see
+    /// [`QUEUED_BYTES`]).
+    pub(super) fn room(&self, installation: InstallationId) -> usize {
+        let taken = self.running(installation).map_or(0, Instance::taken_bytes);
+        QUEUED_BYTES.saturating_sub(self.queued_bytes(installation).saturating_add(taken))
+    }
+
+    /// The instance `installation` runs.
+    fn running(&self, installation: InstallationId) -> Option<&Instance> {
+        let id = self.registry.get(installation)?.instance?;
+        self.instances.get(&id)
     }
 
     /// The bytes of what the person did that waits for `installation`, whether or not an instance
     /// runs, for the tests (see [`ACTS_BYTES`](super::ACTS_BYTES)).
     #[cfg(test)]
-    pub(super) fn acts_bytes(&self, installation: crate::identity::InstallationId) -> usize {
-        let running = self.registry.get(installation).and_then(|p| p.instance);
-        let running = running.and_then(|id| self.instances.get(&id));
-        let waits = running.map_or(0, |instance| instance.outbox.acts_bytes());
+    pub(super) fn acts_bytes(&self, installation: InstallationId) -> usize {
+        let waits = self
+            .running(installation)
+            .map_or(0, |instance| instance.outbox.acts_bytes());
         let left = self.surfaces.left(installation).iter();
         waits
             + left

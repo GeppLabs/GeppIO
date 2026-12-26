@@ -15,7 +15,10 @@
 //! **Every plugin value is sized** as the host encodes it (canonically, which can be longer
 //! than the plugin wrote it): a request's `value`, `input` and `payload`
 //! ([`Received::Refused`] with `budgetExceeded`/`messageSize`) and a provider's reply
-//! ([`Received::ReplyTooLarge`]), each within [`limits::VALUE_BYTES`]. A host frame therefore
+//! ([`Received::ReplyTooLarge`]), each within [`limits::VALUE_BYTES`]; and what goes to another
+//! plugin (an `input`, a `payload`, a reply's result) within [`limits::VALUE_WEIGHT`] too, as
+//! [`Json::weight`] counts it. The prelude writes no answer past either: it replies the error
+//! `tooLarge`, which no other frame has. A host frame therefore
 //! carries only values within that limit: a call's input and an event's payload are values a
 //! request carried, a reply's result is a provider's sized result, a stored value (within the
 //! storage budget), the stored keys (bounded, see

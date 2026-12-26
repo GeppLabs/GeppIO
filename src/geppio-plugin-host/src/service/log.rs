@@ -139,6 +139,11 @@ impl Logs {
             .flat_map(|lines| lines.records.iter())
     }
 
+    /// The line that `installation`'s log ends with.
+    pub(crate) fn last(&self, installation: &Installation) -> Option<&LogRecord> {
+        self.lines.get(installation)?.records.back()
+    }
+
     /// Forgets `installation`'s log: its plugin's identity changed.
     pub(crate) fn forget(&mut self, installation: &Installation) {
         self.lines.remove(installation);

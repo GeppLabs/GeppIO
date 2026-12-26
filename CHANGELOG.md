@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.116
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and there is still no way to install one. This version changes what one plugin can cost another once they run.
+- What a plugin sends another now counts by the memory it takes there and not by the length of its text. A message of many small parts takes many times its text, and a few of them could end the plugin that got them.
+- Such a message has a most of its own. Of small records about a thousand fit, and a plugin gives a longer list in parts; one text as long as before still fits, unless it is made of thousands of control characters.
+- What a plugin holds of others' calls while it works on them counts too, until it answers them.
+- Two plugins can no longer take all the places for calls that a third has: the last 16 of the 64 are for plugins with few calls there.
+- A plugin that answers many calls at once with very large answers stops writing each of them where it becomes too much, so they take much less of the time it has. Whoever asked is told that the answer was too large, whatever its size, and the log of the plugin that answered says so too.
+- A plugin that sends another a command hears only that it failed when that plugin answers anything but success, and not why. That it ended, took too long or may no longer be called is told as before.
+- The engine's module was built again with this, so its recorded hash is a new one.
+
 ## 0.2.0-beta.115
 
 - A name in Hebrew or Arabic no longer moves what comes after it in GeppIO's own messages. Before, the line of your last project could read `3 · name tabs` instead of `name · 3 tabs`, the tooltip of a renamed file could show the new name before the old one, and the date of a commit could come before its author. A message without such a name is the same as before.

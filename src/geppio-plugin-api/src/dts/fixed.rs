@@ -40,6 +40,9 @@ pub const INSTANCE: &str = "    interface Instance {
       readonly persistent: boolean; readonly budgets: Budgets;
     }
     interface CallInfo { readonly caller: PluginRef; readonly cancelled: boolean }
+    /** dropped: how many events of this endpoint were lost since the last one this plugin was \
+given; some may be newer than this one; those lost among more than 64 emits at one moment are not \
+counted (enforced by the host). */
     interface EventInfo { readonly provider: PluginRef; readonly dropped: number }
     interface Api {
       readonly instance: Instance;";
@@ -49,6 +52,9 @@ pub const TIMER_ON: &str = "on(name: string, handler: () => void | Promise<void>
 
 /// `endpoints`' local members, after its methods.
 pub const ENDPOINTS_LOCAL: &[&str] = &[
+    "/** A result too long or too heavy is not given: a service's caller is told \"messageSize\", \
+     and this plugin only by a line in its log. A command's result is never sent: its caller gets \
+     null, or \"failed\" (enforced by the host). */",
     "handle(endpoint: { kind: CallKind; name: string; version: number },\n               \
      handler: (input: Json, info: CallInfo) => Json | void | Promise<Json | void>): void;",
     "on(source: Source, handler: (payload: Json, info: EventInfo) => void | Promise<void>): void;",

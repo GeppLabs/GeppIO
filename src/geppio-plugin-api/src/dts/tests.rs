@@ -333,8 +333,13 @@ fn the_file_is_deterministic_text() {
          a long interval, take a shorter one and keep in storage when the job last ran. */"
     ));
     assert!(text.contains(
-        "/** Input and result: each at most 253,952 bytes in the host's JSON encoding, 32 levels, \
-         and 65,520 values, lists and objects included. */"
+        "/** Input and result: each at most 253,952 bytes in the host's JSON encoding and 32 \
+         levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists \
+         and objects included, 88 more for each text, list and object, 112 for each new key, \
+         about its bytes once more for a text of Latin letters with a character past U+00FF (a \
+         dash, an emoji), 24 for a number with a fraction or a control character, 448 for a \
+         number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. \
+         One text within those bytes fits"
     ));
     assert!(text.contains(
         "at most 4,096 nodes in 16 levels, the request at most 262,144 bytes; a segmented has at \

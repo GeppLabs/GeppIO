@@ -128,6 +128,11 @@
       "replace": [["VALUE", "[NUMBERS]"], ["NUMBERS", "1e15", 13366]]
     },
     {
+      "name": "endpoints-emit-payload-past-its-weight",
+      "base": "emit",
+      "replace": [["VALUE", "[LISTS]"], ["LISTS", "[]", 4559]]
+    },
+    {
       "name": "storage-delete",
       "text": "{\"type\":\"request\",\"id\":1,\"method\":\"storage.delete\",\"params\":{\"key\":\"notes/today\"}}"
     },
@@ -593,6 +598,31 @@
       "before": ["{\"type\":\"started\"}"],
       "base": "bigReply",
       "replace": [["VALUE", "[NUMBERS]"], ["NUMBERS", "1e15", 13366]]
+    },
+    {
+      "name": "too-large",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"tooLarge\"}}"
+    },
+    {
+      "name": "too-large-with-a-message",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":1,\"error\":{\"code\":\"tooLarge\",\"message\":\"x\"}}"
+    },
+    {
+      "name": "too-large-for-a-call-never-issued",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "text": "{\"type\":\"reply\",\"id\":2,\"error\":{\"code\":\"tooLarge\"}}"
+    },
+    {
+      "name": "result-past-its-weight",
+      "calls": 1,
+      "before": ["{\"type\":\"started\"}"],
+      "base": "bigReply",
+      "replace": [["VALUE", "[LISTS]"], ["LISTS", "[]", 4559]]
     }
   ],
   "cancel": [

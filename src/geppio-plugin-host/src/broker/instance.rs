@@ -79,13 +79,14 @@ pub(crate) struct Slice {
 }
 
 /// A call the instance took whose caller stopped waiting, until the instance answers it or
-/// ends: its chain, the installation it came from, and its deadline, until which it keeps the
-/// instance from being idle.
+/// ends: its chain, the installation it came from, its deadline, until which it keeps the
+/// instance from being idle, and what its input weighs.
 #[derive(Clone, Debug)]
 pub(crate) struct Orphan {
     pub(crate) chain: Chain,
     pub(crate) from: InstallationId,
     pub(crate) deadline: Monotonic,
+    pub(crate) weight: usize,
 }
 
 /// The window of the time share, in whole seconds of the monotonic clock: the computation of
@@ -153,6 +154,8 @@ pub(crate) struct Inbound {
     pub(crate) request: RequestId,
     /// A command (answered `null`) or a service.
     pub(crate) kind: CallKind,
+    /// What its input weighs: its handler may keep it until it answers.
+    pub(crate) weight: usize,
     /// The caller and the caller's own chain: what a request made while serving this call
     /// carries.
     pub(crate) chain: Chain,
@@ -280,8 +283,8 @@ impl Instance {
 
     /// Queues a call that waits to be taken.
     pub(crate) fn queue_call(&mut self, ticket: Ticket, call: Undelivered) {
-        let input = call.input.len();
-        let place = self.outbox.push(Waiting::Call { ticket, input });
+        let weight = call.inbound.weight;
+        let place = self.outbox.push(Waiting::Call { ticket, weight });
         self.undelivered.insert(ticket, (place, call));
     }
 
@@ -318,6 +321,7 @@ impl Instance {
             chain: inbound.chain,
             from: inbound.from,
             deadline: inbound.deadline,
+            weight: inbound.weight,
         };
         self.orphans.insert(call, orphan);
         Some(call)
@@ -335,16 +339,29 @@ impl Instance {
         self.undelivered.len() + self.serving.len() + self.orphans.len()
     }
 
-    /// How many of them came from the installation `from`, and the bytes of those that wait.
+    /// How many of them came from the installation `from`, and what their inputs weigh.
     pub(crate) fn load_of(&self, from: InstallationId) -> (usize, usize) {
-        let waiting = self.undelivered.values().map(|(_, call)| call);
-        let waiting = waiting.filter(|call| call.inbound.from == from);
-        let (calls, bytes) = waiting.fold((0, 0), |(calls, bytes), call| {
-            (calls + 1, bytes + call.input.len())
-        });
-        let serving = self.serving.values().filter(|call| call.from == from);
-        let given_up = self.orphans.values().filter(|call| call.from == from);
-        (calls + serving.count() + given_up.count(), bytes)
+        let waiting = self.undelivered.values().map(|(_, call)| &call.inbound);
+        let waiting = waiting.map(|call| (call.from, call.weight));
+        let theirs = waiting
+            .chain(self.taken())
+            .filter(|(caller, _)| *caller == from);
+        theirs.fold((0, 0), |(calls, weight), (_, one)| {
+            (calls + 1, weight + one)
+        })
+    }
+
+    /// What the inputs of the calls it took and has not answered weigh.
+    pub(crate) fn taken_bytes(&self) -> usize {
+        self.taken().map(|(_, weight)| weight).sum()
+    }
+
+    /// The calls it took and has not answered, its caller still waiting or not: where each came
+    /// from and what its input weighs.
+    fn taken(&self) -> impl Iterator<Item = (InstallationId, usize)> {
+        let serving = self.serving.values().map(|call| (call.from, call.weight));
+        let given_up = self.orphans.values().map(|call| (call.from, call.weight));
+        serving.chain(given_up)
     }
 
     /// Whether it has work at `now`: a frame waiting (a timer's event aside), a call to

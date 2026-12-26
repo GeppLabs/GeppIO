@@ -3,11 +3,13 @@
 //! a view file's size, a call's shortest timeout, the largest protocol id; the limits inside a
 //! tree are in `src/view/tests/`. The size of a manifest with every list full. The size of every
 //! plugin value as the host encodes it, and what that bounds: the largest host frames, with the
-//! largest event of the interface, and the answer to `storage.keys`; the largest requests of
-//! the interface. The bundle's size is the host's to check when it reads the bundle
-//! (`limits::BUNDLE_BYTES`).
+//! largest event of the interface, and the answer to `storage.keys`; what a value weighs, and the
+//! most of one for another plugin; the largest requests of the interface. The bundle's size is the
+//! host's to check when it reads the bundle (`limits::BUNDLE_BYTES`).
 // The whole crate is test code; this lets its helpers unwrap and panic like the tests do.
 #![cfg(test)]
+
+use std::time::Instant;
 
 use geppio_format::Plain;
 use geppio_plugin_api::endpoint::CallKind;
@@ -123,21 +125,170 @@ fn every_plugin_value_is_sized_as_the_host_encodes_it() {
     }
 }
 
-/// What a plugin is told a value may hold fits in every frame that carries one, however much the
-/// frame holds besides. One that holds as many values as a frame may fits in none.
+/// What a value weighs is its text, so much for each part, and more for each that has memory of its
+/// own; once, a key, as a text, and a set of keys; a text that needs two bytes for each of its
+/// characters weighs a part more and what the second ones add, and a number with an exponent its
+/// time.
+#[test]
+fn a_value_weighs_its_text_and_its_parts() {
+    // The numbers `docs/architecture/plugin-api.md` gives.
+    let (part, block) = (limits::PART_WEIGHT, limits::BLOCK_WEIGHT);
+    let (exponent, extreme) = (limits::EXPONENT_WEIGHT, limits::EXTREME_WEIGHT);
+    assert_eq!((part, block), (24, 88));
+    assert_eq!((exponent, extreme), (448, 2_800));
+    assert_eq!(limits::VALUE_WEIGHT, 512 * 1_024);
+    let weight =
+        |text: &str| Json::from_plain(serde_json::from_str(text).unwrap()).map(|v| v.weight());
+    for (text, parts, blocks, more) in [
+        ("null", 1, 0, 0),
+        ("-1.5", 1, 0, part),
+        ("[]", 1, 1, 0),
+        ("[[],[]]", 3, 3, 0),
+        // An empty object has no key and no set of them.
+        ("[{},{}]", 3, 3, 0),
+        // The outer object with its set and two keys, each as a text; a list, a text, an object.
+        (r#"{"a":[true,"b"],"c":{}}"#, 5 + 2, 4 + 3, 0),
+        // The second object has the keys of the first; the third one of them, a set of its own.
+        (
+            r#"[{"a":0,"b":0},{"a":1,"b":1},{"a":2}]"#,
+            9 + 2,
+            4 + 2 + 2,
+            0,
+        ),
+        // Five characters of one byte in the engine, the second of two in UTF-8.
+        ("\"a\u{ff}aaa\"", 1, 1, 0),
+        // The same with one past U+00FF: ten bytes there, six in UTF-8.
+        ("\"a\u{100}aaa\"", 1, 1, 2 * part + 4),
+        // Three bytes in UTF-8 and two there.
+        ("\"\u{8a9e}\u{8a9e}\"", 1, 1, 2 * part),
+        ("[9007199254740991,-3.0,0.0]", 4, 1, 0),
+        ("[-9007199254740992,1e20,1e-6]", 4, 1, 3 * part),
+        ("[1e21,-9.5e-7]", 3, 1, 2 * exponent),
+        ("[9.9e249,2.2250738585072014e-308]", 3, 1, 2 * exponent),
+        ("[-1e250,2.225073858507201e-308,-5e-324]", 4, 1, 3 * extreme),
+        // The five that have a short escape take no longer than others; the rest do each time.
+        (r#""\b\t\n\f\r\"\\""#, 1, 1, 0),
+        (r#""\u0000\u000b\u001b\u001f\u007f""#, 1, 1, 4 * part),
+        (r#"[{"\u0001":0},{"\u0001":0}]"#, 5 + 1, 3 + 1 + 1, 2 * part),
+    ] {
+        let beside = parts * part + blocks * block + more;
+        assert_eq!(weight(text), Ok(encoded(text) + beside), "{text}");
+    }
+    assert_eq!(weight("null"), Ok(Json::null().weight()));
+}
+
+/// The largest text there is may go to another plugin, unless thousands of its characters are control
+/// characters; and a value of many parts only within its weight, which the plugin's own data does not have.
+#[test]
+fn a_value_for_another_plugin_is_held_to_its_weight() {
+    let fits = |value: &str| {
+        let [own, call, event] = carrying(value).map(|frame| {
+            let read = Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+            match read {
+                Ok(Received::Frame(_)) => true,
+                Ok(Received::Refused {
+                    error: ReplyError::BudgetExceeded(Budget::MessageSize),
+                    ..
+                }) => false,
+                other => panic!("{other:?}"),
+            }
+        });
+        let answer = match provider().receive(reply(value).as_bytes()) {
+            Ok(Received::Frame(_)) => true,
+            Ok(Received::ReplyTooLarge { .. }) => false,
+            other => panic!("{other:?}"),
+        };
+        assert!(own, "the plugin's own data");
+        assert_eq!((call, event), (answer, answer));
+        answer
+    };
+    let wide = format!("\"\u{100}{}\"", "a".repeat(limits::VALUE_BYTES - 4));
+    assert_eq!(encoded(&wide), limits::VALUE_BYTES);
+    assert!(fits(&wide));
+    // Empty lists, and a text that fills what they leave.
+    let one = "[],".len() + limits::PART_WEIGHT + limits::BLOCK_WEIGHT;
+    let lists = "[],".repeat(limits::VALUE_WEIGHT / one - 2);
+    let value = |fill: usize| format!(r#"[{lists}"{}"]"#, "a".repeat(fill));
+    let plain: Plain = serde_json::from_str(&value(0)).unwrap();
+    let fill = limits::VALUE_WEIGHT - Json::from_plain(plain).unwrap().weight();
+    assert!(value(fill + 1).len() < limits::VALUE_BYTES / 10);
+    assert!(fits(&value(fill)));
+    assert!(!fits(&value(fill + 1)));
+}
+
+/// How long a list one answer may give, for what a plugin is likely to list.
+#[test]
+fn a_list_of_records_fits_up_to_so_many() {
+    // The numbers `docs/architecture/plugin-api.md` gives.
+    let small = |n: usize| {
+        let done = n.is_multiple_of(2);
+        format!(r#"{{"id":{n},"name":"n{n}","done":{done}}}"#)
+    };
+    let tasks = |n: usize| {
+        let begins = format!(r#"{{"id":"n{n}","title":"Fix the build","done":false"#);
+        begins + r#","at":1765000000000,"by":null}"#
+    };
+    let notes = |n: usize| {
+        let text = "x".repeat(200);
+        format!(r#"{{"id":{n},"text":"{text}","from":"ana"}}"#)
+    };
+    // One character past U+00FF, and the engine holds the whole text in two bytes for each.
+    let message = |n: usize, last: char| {
+        let text = "x".repeat(399);
+        format!(r#"{{"id":{n},"text":"{text}{last}","from":"ana"}}"#)
+    };
+    let dashes = |n: usize| message(n, '\u{2014}');
+    let plain = |n: usize| message(n, '.');
+    let path = |n: usize| format!("src/app/module_{n:05}/some_file_of_it_{n:05}.rs");
+    let files = |n: usize| {
+        let size = 1_000 + n;
+        let path = path(n);
+        format!(r#"{{"path":"{path}","size":{size},"modified":1765000000000}}"#)
+    };
+    // The same files as one list for each member would be three of these.
+    let paths = |n: usize| format!(r#""{}""#, path(n));
+    let number = |_: usize| String::from("7");
+    let fraction = |_: usize| String::from("0.5");
+    let exponent = |_: usize| String::from("1e-7");
+    let shapes: [(&dyn Fn(usize) -> String, usize); 10] = [
+        (&small, 1_688),
+        (&tasks, 1_072),
+        (&notes, 881),
+        (&dashes, 421),
+        (&plain, 585),
+        (&files, 1_431),
+        (&paths, 3_276),
+        (&number, 20_160),
+        (&fraction, 10_080),
+        (&exponent, 1_098),
+    ];
+    for (record, most) in shapes {
+        let fits = |count: usize| {
+            let list = (0..count).map(record).collect::<Vec<_>>().join(",");
+            let read = provider().receive(reply(&format!("[{list}]")).as_bytes());
+            match read {
+                Ok(Received::Frame(_)) => true,
+                Ok(Received::ReplyTooLarge { .. }) => false,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert!(fits(most), "{most} of {}", record(0));
+        assert!(!fits(most + 1), "{} of {}", most + 1, record(0));
+    }
+}
+
+/// The host reads a value of as many parts as a plugin is told, in every frame that carries one,
+/// however much the frame holds besides. One that holds as many values as a frame may fits in none.
 #[test]
 fn a_value_of_the_most_parts_is_read_in_every_frame() {
     let numbers = |parts: usize| format!("[{}]", vec!["0"; parts - 1].join(","));
     let [most, too_many] = [limits::VALUE_PARTS, limits::FRAME_VALUES].map(numbers);
     for (at, past) in carrying(&most).iter().zip(&carrying(&too_many)) {
         let read = |frame: &String| Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
-        assert!(matches!(read(at), Ok(Received::Frame(_))));
+        assert!(read(at).is_ok());
         assert_eq!(read(past), Err(FrameProblem::TooManyValues));
     }
-    assert!(matches!(
-        provider().receive(reply(&most).as_bytes()),
-        Ok(Received::Frame(_))
-    ));
+    assert!(provider().receive(reply(&most).as_bytes()).is_ok());
     assert_eq!(
         provider().receive(reply(&too_many).as_bytes()),
         Err(FrameProblem::TooManyValues)
@@ -540,4 +691,52 @@ fn a_call_waits_1_to_5000_ms_and_ids_end_at_2_to_the_53_less_1() {
         channel.receive(cancel(limits::ID_MAX + 1).as_bytes()),
         Err(FrameProblem::Shape)
     );
+}
+
+/// A text of nothing but control characters is the one that may be too heavy within its bytes: it
+/// takes long to write, and 64 of them may be asked of a plugin at once.
+#[test]
+fn a_text_of_control_characters_has_a_most_of_its_own() {
+    // The numbers `docs/architecture/plugin-api.md` gives.
+    let fits = |count: usize, letters: usize| {
+        let text = format!("\"{}{}\"", "\\u001b".repeat(count), "a".repeat(letters));
+        assert!(encoded(&text) <= limits::VALUE_BYTES);
+        !matches!(
+            provider().receive(reply(&text).as_bytes()),
+            Ok(Received::ReplyTooLarge { .. })
+        )
+    };
+    assert!(fits(17_472, 0) && !fits(17_473, 0));
+    let rest = |count: usize| limits::VALUE_BYTES - 2 - 6 * count;
+    assert!(fits(11_259, rest(11_259)) && !fits(11_260, rest(11_260)));
+}
+
+/// How long the host takes to weigh what is heaviest to weigh, and that it takes no longer for a
+/// value many times past the most, nor weighs what a plugin keeps for itself.
+#[test]
+#[ignore = "a measurement: prints numbers"]
+fn measure_the_time_to_weigh_a_value() {
+    let item = |n: usize| format!(r#"{{"{n:x}":0}}"#);
+    for count in [2_000, 22_000] {
+        let list = (0..count).map(item).collect::<Vec<_>>().join(",");
+        let value = format!("[{list}]");
+        let plain: Plain = serde_json::from_str(&value).unwrap();
+        let json = Json::from_plain(plain).unwrap();
+        let from = Instant::now();
+        let weight = json.weight();
+        println!(
+            "{count} objects, {} bytes: {weight} weighed in {:?}",
+            value.len(),
+            from.elapsed()
+        );
+        for (what, frame) in ["kept", "asked", "emitted"].iter().zip(carrying(&value)) {
+            let from = Instant::now();
+            let read = Channel::new(ApiLevel::CURRENT).receive(frame.as_bytes());
+            let took = from.elapsed();
+            println!(
+                "  {what}: read in {took:?}, refused: {}",
+                matches!(read, Ok(Received::Refused { .. }))
+            );
+        }
+    }
 }

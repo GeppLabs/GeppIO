@@ -4,15 +4,18 @@
 //! took some. What it is owed for having asked all the same is in `owed.rs`.
 
 use geppio_plugin_api::protocol::{Event, ReplyError, StartReason, ToGuest};
-use geppio_plugin_api::{Budget, EndpointKind};
+use geppio_plugin_api::{Budget, EndpointKind, limits};
 use serde_json::json;
 
 use super::*;
 use crate::broker::{CALLER_BYTES, ITEM_BYTES, PROVIDER_BYTES, QUEUED_BYTES};
 
-/// A string that the host writes in `bytes` bytes.
-pub(super) fn sized(bytes: usize) -> serde_json::Value {
-    json!("x".repeat(bytes - 2))
+/// What the shortest string weighs, its quotes among it.
+const LEAST: usize = 2 + limits::PART_WEIGHT + limits::BLOCK_WEIGHT;
+
+/// A string that weighs `weight`, in an instance that is given it.
+pub(super) fn sized(weight: usize) -> serde_json::Value {
+    json!("x".repeat(weight - LEAST))
 }
 
 /// A plugin `id` (installation byte `n`) that consumes `store.get`, granted, started.
@@ -264,8 +267,8 @@ fn one_provider_has_one_share_for_all_its_events() {
         (first, 250_000),
         (second, rest + 1),
         (second, rest),
-        (third, 2),
-        (fourth, 2),
+        (third, LEAST),
+        (fourth, LEAST),
     ] {
         feeder.request(&mut w.broker, emit(name, sized(bytes)));
     }
@@ -298,7 +301,7 @@ fn one_provider_has_one_share_for_all_its_events() {
     assert_eq!(events(&mut w.broker), came);
     // With room again, the endpoints that had none say what they lost.
     for name in [third, fourth] {
-        feeder.request(&mut w.broker, emit(name, sized(2)));
+        feeder.request(&mut w.broker, emit(name, sized(LEAST)));
     }
     w.broker.tick(now());
     assert_eq!(events(&mut w.broker), [of(fourth, 1), of(third, 1)]);

@@ -11,7 +11,7 @@ use serde_json::json;
 use super::caps::{caller, get};
 use super::lab::{at, reply_to};
 use super::*;
-use crate::broker::{IDLE_MS, PROVIDER_CALLS};
+use crate::broker::{FEW_CALLS, IDLE_MS, PROVIDER_CALLS};
 
 /// The places one plugin has at one provider.
 const EACH: usize = PROVIDER_CALLS / 2;
@@ -145,19 +145,21 @@ fn the_places_of_a_provider_hold_the_calls_that_were_given_up() {
     let mut w = world(false);
     let store = Guest::start(&mut w.broker, w.store);
     let mut handled = Vec::new();
-    for n in [10, 11] {
+    // Only callers with few calls take the last places.
+    for n in 0..PROVIDER_CALLS / FEW_CALLS {
+        let n = 10 + u8::try_from(n).unwrap();
         let mut caller = caller(&mut w, &format!("acme.caller{n}"), n);
-        let asked = calls(&mut caller, &mut w.broker, EACH);
+        let asked = calls(&mut caller, &mut w.broker, FEW_CALLS);
         handled.extend(taken(&store, &mut w.broker));
         give_up(&caller, &mut w.broker, &asked);
     }
     assert_eq!(handled.len(), PROVIDER_CALLS);
-    let mut third = caller(&mut w, "acme.third", 12);
+    let mut last = caller(&mut w, "acme.last", 9);
     let busy = Some(Err(ReplyError::Unavailable));
-    assert_eq!(once_more(&mut third, &mut w.broker), busy);
+    assert_eq!(once_more(&mut last, &mut w.broker), busy);
     store.answer(&mut w.broker, handled[0], json!(0));
-    assert_eq!(once_more(&mut third, &mut w.broker), None);
-    assert_eq!(once_more(&mut third, &mut w.broker), busy);
+    assert_eq!(once_more(&mut last, &mut w.broker), None);
+    assert_eq!(once_more(&mut last, &mut w.broker), busy);
 }
 
 /// Handlers that never answer keep their places for as long as the instance runs: one with nothing

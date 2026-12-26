@@ -62,7 +62,7 @@ use geppio_fs::Disk;
 use geppio_plugin_api::{FrameProblem, Locale, PluginRef, PluginText};
 
 pub use acts::Act;
-pub use calls::{CALLER_BYTES, PROVIDER_CALLS};
+pub use calls::{CALLER_BYTES, FEW_CALLS, KEPT_CALLS, PROVIDER_CALLS};
 pub use chain::MAX_CHAIN;
 pub use due::{Due, EXPIRY_CHECK_MS};
 pub use events::{PENDING_EMITS, PROVIDER_BYTES, QUEUE};

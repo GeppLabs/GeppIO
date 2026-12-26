@@ -277,7 +277,11 @@
       "case": "result-past-its-size-with-an-integer-past-2-to-the-64",
       "result": {"replyTooLarge": {"id": 1}}
     },
-    {"case": "result-of-short-floats-past-its-size", "result": {"replyTooLarge": {"id": 1}}}
+    {"case": "result-of-short-floats-past-its-size", "result": {"replyTooLarge": {"id": 1}}},
+    {"case": "too-large", "result": {"replyTooLarge": {"id": 1}}},
+    {"case": "too-large-with-a-message", "result": {"fatal": "Shape"}},
+    {"case": "too-large-for-a-call-never-issued", "result": {"fatal": "Sequence"}},
+    {"case": "result-past-its-weight", "result": {"replyTooLarge": {"id": 1}}}
   ],
   "request": [
     {
@@ -372,6 +376,10 @@
     },
     {
       "case": "endpoints-emit-payload-of-short-floats-past-its-size",
+      "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
+    },
+    {
+      "case": "endpoints-emit-payload-past-its-weight",
       "result": {"refused": {"error": {"budget": "messageSize", "code": "budgetExceeded"}, "id": 1}}
     },
     {

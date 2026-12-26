@@ -150,11 +150,21 @@ fn since(minor: u16) -> String {
 /// the host does marked so.
 fn doc(spec: &MethodSpec) -> Option<String> {
     let value = format!(
-        "{} bytes in the host's JSON encoding, {} levels, and {} values, lists and objects \
-         included",
+        "{} bytes in the host's JSON encoding and {} levels, and it weighs at most {}: about its \
+         bytes, {} for each value in it, lists and objects included, {} more for each text, list \
+         and object, {} for each new key, about its bytes once more for a text of Latin letters \
+         with a character past U+00FF (a dash, an emoji), {} for a number with a fraction or a \
+         control character, {} for a number written with an exponent, and {} for one of 1e250 or \
+         more or under 2.3e-308",
         grouped(limits::VALUE_BYTES as u64),
         limits::VALUE_DEPTH,
-        grouped(limits::VALUE_PARTS as u64),
+        grouped(limits::VALUE_WEIGHT as u64),
+        limits::PART_WEIGHT,
+        limits::BLOCK_WEIGHT,
+        limits::PART_WEIGHT + limits::BLOCK_WEIGHT,
+        limits::PART_WEIGHT,
+        limits::EXPONENT_WEIGHT,
+        grouped(limits::EXTREME_WEIGHT as u64),
     );
     match spec.method {
         Method::StorageGet => Some(format!(
@@ -183,8 +193,22 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             "An event that the timer fired and that waits does not come, except to a module that \
              still starts (enforced by the host).",
         )),
-        Method::EndpointsCall => Some(format!("Input and result: each at most {value}.")),
-        Method::EndpointsEmit => Some(format!("Payload: at most {value}.")),
+        Method::EndpointsCall => Some(format!(
+            "Input and result: each at most {value}. One text within those bytes fits, but for \
+             one with thousands of control characters, and so do about a thousand small records: \
+             give a longer list in parts, or as one list for each member. \"{}\" is said of the \
+             input, of the provider's result, and while too much waits for this plugin; \"{}\" of \
+             too many calls under way, or too much in their inputs at one provider; and \
+             \"unavailable\" also when the provider has no room for another call (enforced by the \
+             host).",
+            Budget::MessageSize.name(),
+            Budget::PendingCalls.name(),
+        )),
+        Method::EndpointsEmit => Some(format!(
+            "Payload: at most {value}. A plugin that takes its events too slowly loses some, and \
+             is told how many; this one is not told. Of more than 64 emits at one moment the \
+             oldest are lost, and nobody is told (enforced by the host)."
+        )),
         Method::UiRender => Some(format!(
             "Tree: the whole of what the surface shows, at most {} nodes in {} levels, the request \
              at most {} bytes; a segmented has at most {} options and a tabs {} tabs. The latest \

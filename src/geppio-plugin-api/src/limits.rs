@@ -152,6 +152,26 @@ pub const VALUE_DEPTH: usize = 32;
 pub const VALUE_PARTS: usize = FRAME_VALUES - 16;
 /// The largest plugin value, as the host encodes it, in bytes.
 pub const VALUE_BYTES: usize = 253_952;
+/// What each value of a plugin value weighs in the instance that is given it, beside its text, in
+/// bytes ([`Json::weight`](crate::Json::weight); `measure_what_a_value_takes`); and what a control
+/// character that is written by its number does, each time, for the time that takes.
+pub const PART_WEIGHT: usize = 24;
+/// What each that takes a block of memory of its own weighs beside that, in bytes: a text, an
+/// array, an object; and the first time a value has it, a key, as a text, and a set of keys.
+pub const BLOCK_WEIGHT: usize = 88;
+/// What a number whose text has an exponent weighs beside that, in bytes: it takes no more memory,
+/// but twenty times as long to read or write.
+pub const EXPONENT_WEIGHT: usize = 448;
+/// What one of 1e250 or more weighs instead, and one that is not zero and under
+/// [`f64::MIN_POSITIVE`]: the engine looks for the shortest text, which for these takes it up to 45
+/// times as long as for one like `1e-7`.
+pub const EXTREME_WEIGHT: usize = 2_800;
+/// From here on, 2^53, a whole number takes a plugin as long to write as one with a fraction. Both
+/// weigh as much more as another value ([`PART_WEIGHT`]).
+pub const LONG_NUMBER: f64 = 9_007_199_254_740_992.0;
+/// The most that a value for another plugin (a call's input, an event's payload, a provider's
+/// result) may weigh, in bytes: more than any text within [`VALUE_BYTES`] does.
+pub const VALUE_WEIGHT: usize = 524_288;
 /// The largest request or call id: 2^53 - 1.
 pub const ID_MAX: u64 = (1 << 53) - 1;
 /// The largest drop count of an event: 2^53 - 1.

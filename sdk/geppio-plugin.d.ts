@@ -77,6 +77,7 @@ declare global {
       readonly persistent: boolean; readonly budgets: Budgets;
     }
     interface CallInfo { readonly caller: PluginRef; readonly cancelled: boolean }
+    /** dropped: how many events of this endpoint were lost since the last one this plugin was given; some may be newer than this one; those lost among more than 64 emits at one moment are not counted (enforced by the host). */
     interface EventInfo { readonly provider: PluginRef; readonly dropped: number }
     interface Api {
       readonly instance: Instance;
@@ -100,10 +101,11 @@ declare global {
         on(name: string, handler: () => void | Promise<void>): void;
       };
       readonly endpoints: {
-        /** Input and result: each at most 253,952 bytes in the host's JSON encoding, 32 levels, and 65,520 values, lists and objects included. */
+        /** Input and result: each at most 253,952 bytes in the host's JSON encoding and 32 levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists and objects included, 88 more for each text, list and object, 112 for each new key, about its bytes once more for a text of Latin letters with a character past U+00FF (a dash, an emoji), 24 for a number with a fraction or a control character, 448 for a number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. One text within those bytes fits, but for one with thousands of control characters, and so do about a thousand small records: give a longer list in parts, or as one list for each member. "messageSize" is said of the input, of the provider's result, and while too much waits for this plugin; "pendingCalls" of too many calls under way, or too much in their inputs at one provider; and "unavailable" also when the provider has no room for another call (enforced by the host). */
         call(target: Target, input?: Json, options?: { timeoutMs?: number }): Promise<Json>;
-        /** Payload: at most 253,952 bytes in the host's JSON encoding, 32 levels, and 65,520 values, lists and objects included. */
+        /** Payload: at most 253,952 bytes in the host's JSON encoding and 32 levels, and it weighs at most 524,288: about its bytes, 24 for each value in it, lists and objects included, 88 more for each text, list and object, 112 for each new key, about its bytes once more for a text of Latin letters with a character past U+00FF (a dash, an emoji), 24 for a number with a fraction or a control character, 448 for a number written with an exponent, and 2,800 for one of 1e250 or more or under 2.3e-308. A plugin that takes its events too slowly loses some, and is told how many; this one is not told. Of more than 64 emits at one moment the oldest are lost, and nobody is told (enforced by the host). */
         emit(endpoint: { name: string; version: number }, payload: Json): Promise<void>;
+        /** A result too long or too heavy is not given: a service's caller is told "messageSize", and this plugin only by a line in its log. A command's result is never sent: its caller gets null, or "failed" (enforced by the host). */
         handle(endpoint: { kind: CallKind; name: string; version: number },
                handler: (input: Json, info: CallInfo) => Json | void | Promise<Json | void>): void;
         on(source: Source, handler: (payload: Json, info: EventInfo) => void | Promise<void>): void;

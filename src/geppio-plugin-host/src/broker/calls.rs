@@ -14,6 +14,12 @@
 //! until the provider answers it or ends (`instance.rs`). An answer after the call ended for
 //! its caller is dropped.
 //!
+//! **What a call takes of its provider** is counted by the same rule, from when the call is
+//! accepted until the provider answers it: its place, among [`PROVIDER_CALLS`], and what its
+//! input weighs ([`Json::weight`]), among [`CALLER_BYTES`] for its caller and
+//! [`QUEUED_BYTES`] for all. A handler keeps its input as long as it runs, so counting only what
+//! waits would let callers fill a provider's memory with calls that it took one by one.
+//!
 //! **Revocation is immediate:** after any change of grants, modes, the policy, trust or the
 //! installed plugins, every call in flight is decided again as if it were made now: the
 //! caller's edge (for a call made with a grant for once, every step but the grant itself,
@@ -37,7 +43,6 @@ use super::instance::{
     Inbound, Instance, InstanceId, Outbound, REPLY_TAKE_MS, Ticket, Undelivered,
 };
 use super::registry::Run;
-use super::tick::QUEUED_BYTES;
 use super::waiting::cost;
 use crate::activity::About;
 use crate::authority::{Need, Permit, Provider, Question, counts_without_grant, decide};
@@ -50,15 +55,24 @@ use crate::time::Now;
 /// keeps it, since its handler still runs, so callers that give up and call again bring a
 /// provider no more than this many at a time. One plugin has at most
 /// `DEFAULTS.pending_calls()` (32) of them at one provider, whichever of its instances called;
-/// its next call to it is refused `budgetExceeded`/`pendingCalls`. So two callers can take all
-/// of them. A handler that never answers keeps its place for as long as its instance runs: an
-/// idle one is suspended ([`IDLE_MS`](super::IDLE_MS)) and starts afresh; one that may stay
-/// alive while idle, or that something reaches within every such span, runs on.
+/// its next call to it is refused `budgetExceeded`/`pendingCalls`; the last [`KEPT_CALLS`] go
+/// only to callers with few. A handler that never answers keeps its place for as long as its
+/// instance runs: an idle one is suspended ([`IDLE_MS`](super::IDLE_MS)) and starts afresh; one
+/// that may stay alive while idle, or that something reaches within every such span, runs on.
 pub const PROVIDER_CALLS: usize = 64;
 
-/// The most bytes of call inputs one plugin has waiting for one provider: past it, its next
-/// call to it is refused `budgetExceeded`/`pendingCalls`, so one caller cannot fill what a
-/// provider may have waiting ([`QUEUED_BYTES`]) and make it unavailable to others.
+/// How many of a provider's places are left to callers that have fewer than [`FEW_CALLS`] there:
+/// when no more are free, any other caller gets `unavailable`. So two callers cannot take all of
+/// them; callers in number still can.
+pub const KEPT_CALLS: usize = 16;
+
+/// The calls at one provider with which a caller no longer has few.
+pub const FEW_CALLS: usize = 4;
+
+/// The most that the inputs of one plugin's calls may weigh at one provider, those it handles
+/// included: past it, the next call is refused `budgetExceeded`/`pendingCalls`, so one caller
+/// cannot fill what a provider may hold for others ([`QUEUED_BYTES`](super::QUEUED_BYTES)) and
+/// make it unavailable to them.
 pub const CALLER_BYTES: usize = 1_048_576;
 
 /// Whether a call in flight still counts.
@@ -102,29 +116,29 @@ impl<D: Disk> Broker<D> {
             key: outgoing.key.clone(),
         };
         let (provider, key) = (outgoing.provider.clone(), outgoing.key.clone());
-        let size = outgoing.input.encoded_len();
+        let weight = outgoing.input.weight();
         let permit = self.gate(instance, need, about, now, |broker| {
             broker
-                .call_checks(instance, &provider, &key, size, now)
+                .call_checks(instance, &provider, &key, weight, now)
                 .map(|_| ())
         });
-        match permit.and_then(|permit| self.open(instance, id, permit, outgoing, now)) {
+        match permit.and_then(|permit| self.open(instance, id, permit, (outgoing, weight), now)) {
             Ok(()) => None,
             Err(error) => Some(Err(error)),
         }
     }
 
     /// The checks after authority for a call: the chain, the caller's pending budgets (its
-    /// calls; then its plugin's places at this provider and its bytes waiting for it,
+    /// calls; then its plugin's places at this provider and what its inputs weigh there,
     /// [`CALLER_BYTES`]), then a provider that may run (an instance is started for it when it
-    /// runs none) and is not busy, with room for `size` bytes more waiting for it. The grants of
+    /// runs none), with a place for this caller and room for an input of `weight`. The grants of
     /// the chain's plugins the call rests on.
     fn call_checks(
         &self,
         instance: InstanceId,
         provider: &PluginRef,
         key: &EndpointKey,
-        size: usize,
+        weight: usize,
         now: Now,
     ) -> Result<Vec<GrantId>, ReplyError> {
         let caller = self
@@ -162,36 +176,33 @@ impl<D: Disk> Broker<D> {
         }
         let running = target.instance.and_then(|id| self.instances.get(&id));
         let from = caller.installation.id();
-        let (places, bytes) = running.map_or((0, 0), |provider| provider.load_of(from));
-        if count(places) >= DEFAULTS.pending_calls() || bytes.saturating_add(size) > CALLER_BYTES {
+        let (calls, held) = running.map_or((0, 0), |provider| provider.load_of(from));
+        if count(calls) >= DEFAULTS.pending_calls() || held.saturating_add(weight) > CALLER_BYTES {
             return Err(ReplyError::BudgetExceeded(Budget::PendingCalls));
         }
-        let full = self
-            .queued_bytes(target.installation.id())
-            .saturating_add(cost(size))
-            > QUEUED_BYTES;
-        if target.run != Run::Enabled || running.is_some_and(|p| p.load() >= PROVIDER_CALLS) || full
-        {
+        let kept = if calls < FEW_CALLS { 0 } else { KEPT_CALLS };
+        let free = PROVIDER_CALLS - running.map_or(0, Instance::load).min(PROVIDER_CALLS);
+        let room = self.room(target.installation.id());
+        if target.run != Run::Enabled || free <= kept || cost(weight) > room {
             return Err(ReplyError::Unavailable);
         }
         Ok(members)
     }
 
-    /// Queues the call `permit` allows for its provider's instance; the chain's grants it
-    /// rests on count as used.
+    /// Queues the call `permit` allows, whose input has this `weight`, for its provider's instance;
+    /// the chain's grants it rests on count as used.
     fn open(
         &mut self,
         instance: InstanceId,
         id: RequestId,
         permit: Permit,
-        outgoing: Outgoing,
+        (outgoing, weight): (Outgoing, usize),
         now: Now,
     ) -> Result<(), ReplyError> {
         let Need::Edge { provider, key } = permit.need() else {
             return Err(ReplyError::Denied(DenyReason::NotDeclared));
         };
-        let members =
-            self.call_checks(instance, provider, key, outgoing.input.encoded_len(), now)?;
+        let members = self.call_checks(instance, provider, key, weight, now)?;
         let target = self
             .registry
             .by_ref(provider)
@@ -239,6 +250,7 @@ impl<D: Disk> Broker<D> {
             deadline,
             request: id,
             kind: outgoing.kind,
+            weight,
             chain,
         };
         let undelivered = Undelivered {
@@ -289,10 +301,10 @@ impl<D: Disk> Broker<D> {
         };
         let outcome = match (inbound.kind, outcome) {
             (CallKind::Command, Ok(_)) => Ok(Json::null()),
-            (CallKind::Command, Err(ReplyError::Failed(Failure::Provider { .. }))) => {
+            (CallKind::Command, Err(_)) => {
                 Err(ReplyError::Failed(Failure::Provider { message: None }))
             }
-            (_, outcome) => outcome,
+            (CallKind::Service, outcome) => outcome,
         };
         self.answer(inbound.caller, inbound.request, inbound.ticket, outcome);
     }

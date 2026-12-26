@@ -23,9 +23,9 @@ fn answer(n: u64, bytes: usize) -> Waiting {
     }
 }
 
-fn call(ticket: u64, input: usize) -> Waiting {
+fn call(ticket: u64, weight: usize) -> Waiting {
     let ticket = Ticket(ticket);
-    Waiting::Call { ticket, input }
+    Waiting::Call { ticket, weight }
 }
 
 fn timer(name: &str) -> Waiting {

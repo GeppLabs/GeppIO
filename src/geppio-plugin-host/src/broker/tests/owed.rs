@@ -17,7 +17,7 @@ use super::*;
 use crate::broker::acts::Happened;
 use crate::broker::waiting::{Waiting, cost};
 use crate::broker::{
-    ACTS_BYTES, EndCause, ITEM_BYTES, OWED_ANSWERS, PROVIDER_CALLS, QUEUED_BYTES, Run,
+    ACTS_BYTES, EndCause, FEW_CALLS, ITEM_BYTES, OWED_ANSWERS, PROVIDER_CALLS, QUEUED_BYTES, Run,
 };
 
 /// One request in 17 ms is within the rate, 60 a second.
@@ -253,11 +253,17 @@ fn an_instance_owed_too_much_ends_alone() {
 fn no_more_cancels_wait_than_the_calls_a_provider_may_have() {
     let mut w = world(false);
     let store = Guest::start(&mut w.broker, w.store);
-    let mut callers = [10, 11].map(|n| caller(&mut w, &format!("acme.caller{n}"), n));
+    // So many callers, each with few calls, take every place.
+    const CALLERS: usize = PROVIDER_CALLS / FEW_CALLS;
+    let mut callers: [Guest; CALLERS] = std::array::from_fn(|n| {
+        let n = 10 + u8::try_from(n).unwrap();
+        caller(&mut w, &format!("acme.caller{n}"), n)
+    });
     let mut open = VecDeque::new();
     for n in 0..PROVIDER_CALLS {
-        let id = callers[n % 2].request(&mut w.broker, get(json!(0)));
-        open.push_back((n % 2, id));
+        let who = n % CALLERS;
+        let id = callers[who].request(&mut w.broker, get(json!(0)));
+        open.push_back((who, id));
     }
     let mut most = 0;
     for round in 1..=8 * PROVIDER_CALLS {
@@ -282,7 +288,7 @@ fn no_more_cancels_wait_than_the_calls_a_provider_may_have() {
 }
 
 /// An empty answer takes several times the bytes it is long, so every item that waits counts
-/// its place too, until it leaves.
+/// its place too, until it leaves; and the input of a call what it weighs.
 #[test]
 fn what_waits_counts_what_it_takes_beside_its_text() {
     let mut w = world(false);
@@ -292,8 +298,8 @@ fn what_waits_counts_what_it_takes_beside_its_text() {
     let inputs = ["one", "another", "the last"];
     let [_, second, _] = inputs.map(|input| first.request(&mut w.broker, get(json!(input))));
     let counted = |inputs: &[&str]| -> usize {
-        let quoted = inputs.iter().map(|input| input.len() + 2);
-        quoted.map(|text| text + ITEM_BYTES).sum()
+        let weigh = inputs.iter().map(|input| json(json!(input)).weight());
+        weigh.map(|weight| weight + ITEM_BYTES).sum()
     };
     assert_eq!(w.broker.queued_bytes(w.store), counted(&inputs));
     assert!(w.broker.next_frame(store.id, now()).is_some());
@@ -325,7 +331,7 @@ fn what_waits_counts_what_it_takes_beside_its_text() {
 fn an_answer_waits_in_the_room_it_counts() {
     let mut w = world(false);
     let mut reader = Guest::start(&mut w.broker, w.reader);
-    reader.request(&mut w.broker, keep("big", sized(60_000)));
+    reader.request(&mut w.broker, keep("big", json!("x".repeat(60_000))));
     reader.request(&mut w.broker, read("big"));
     let last = w.broker.instances[&reader.id].outbox.iter().last();
     let Some(answer @ Waiting::Answer { bytes, .. }) = last else {

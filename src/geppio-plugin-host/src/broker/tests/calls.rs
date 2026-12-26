@@ -6,7 +6,6 @@ use geppio_plugin_api::{Budget, CallKind, Capability, EndpointKind, PluginText};
 use serde_json::json;
 
 use super::*;
-use crate::broker::calls::PROVIDER_CALLS;
 use crate::grant::Subject;
 use crate::time::SECOND;
 
@@ -274,7 +273,7 @@ fn a_provider_that_ends_while_serving_answers_its_callers_unavailable() {
 }
 
 #[test]
-fn pending_calls_and_a_busy_provider_are_budgets() {
+fn a_caller_has_so_many_calls_pending() {
     let mut w = world(false);
     w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
     let mut reader = Guest::start(&mut w.broker, w.reader);
@@ -298,47 +297,6 @@ fn pending_calls_and_a_busy_provider_are_budgets() {
         Err(ReplyError::BudgetExceeded(Budget::PendingCalls))
     );
     assert_eq!(store.frames(&mut w.broker).len(), 32);
-    // A provider serving PROVIDER_CALLS calls is busy: the next caller gets `unavailable`.
-    let mut w = world(true);
-    let third = installation("acme.third", 4);
-    let third_manifest = manifest(
-        "acme.third",
-        json!([]),
-        json!([]),
-        json!([consumption(
-            STORE,
-            "service",
-            "store.get",
-            1,
-            "Counts notes."
-        )]),
-    );
-    w.broker
-        .install(third.clone(), third_manifest, Vec::new(), now())
-        .unwrap();
-    w.grant(w.reader, w.store, EndpointKind::Service, "store.get");
-    w.grant(w.other, w.store, EndpointKind::Command, "store.put");
-    w.grant(third.id(), w.store, EndpointKind::Service, "store.get");
-    let mut reader = Guest::start(&mut w.broker, w.reader);
-    let mut other = Guest::start(&mut w.broker, w.other);
-    let mut late = Guest::start(&mut w.broker, third.id());
-    let _store = Guest::start(&mut w.broker, w.store);
-    for n in 0..32 {
-        reader.request(
-            &mut w.broker,
-            call(STORE, CallKind::Service, "store.get", json!(n)),
-        );
-        other.request(
-            &mut w.broker,
-            call(STORE, CallKind::Command, "store.put", json!(n)),
-        );
-    }
-    assert_eq!(2 * 32, PROVIDER_CALLS);
-    let id = late.request(
-        &mut w.broker,
-        call(STORE, CallKind::Service, "store.get", json!(0)),
-    );
-    assert_eq!(late.reply(&mut w.broker, id), Err(ReplyError::Unavailable));
 }
 
 /// Gives the reader the edge to `store.get` for `lifetime`.
@@ -469,24 +427,26 @@ fn a_command_returns_nothing_in_either_direction() {
     w.grant(w.reader, w.store, EndpointKind::Command, "store.put");
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let store = Guest::start(&mut w.broker, w.store);
-    let id = reader.request(
-        &mut w.broker,
-        call(STORE, CallKind::Command, "store.put", json!(1)),
-    );
-    let (call_id, _) = store.call(&mut w.broker);
-    let message = PluginText::new("the secret note is 42", 1_000);
-    store.send(
-        &mut w.broker,
-        &ToHost::Reply {
-            id: call_id,
-            outcome: Err(GuestError::Failed { message }),
-        },
-    );
-    assert_eq!(
-        reader.reply(&mut w.broker, id),
-        Err(ReplyError::Failed(Failure::Provider { message: None })),
-        "the caller learns only that it failed"
-    );
+    let failed = Err(ReplyError::Failed(Failure::Provider { message: None }));
+    let secret = r#""error":{"code":"failed","message":"the secret note is 42"}"#;
+    // However it ended, the caller learns only that it did, or that it failed.
+    for (answer, told) in [
+        (r#""result":42"#.to_owned(), Ok(Json::null())),
+        (secret.to_owned(), failed.clone()),
+        (
+            r#""error":{"code":"unavailable"}"#.to_owned(),
+            failed.clone(),
+        ),
+        (r#""error":{"code":"tooLarge"}"#.to_owned(), failed.clone()),
+        (format!(r#""result":"{}""#, "a".repeat(253_951)), failed),
+    ] {
+        let put = call(STORE, CallKind::Command, "store.put", json!(1));
+        let id = reader.request(&mut w.broker, put);
+        let (call_id, _) = store.call(&mut w.broker);
+        let frame = format!(r#"{{"type":"reply","id":{},{answer}}}"#, call_id.get());
+        assert_eq!(store.raw(&mut w.broker, &frame), Dispatched::Read);
+        assert_eq!(reader.reply(&mut w.broker, id), told, "{answer:.60}");
+    }
 }
 
 #[test]

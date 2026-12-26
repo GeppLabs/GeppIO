@@ -12,16 +12,18 @@
 //! 4. strings of Unicode scalar values (an escaped lone surrogate is refused), finite numbers;
 //! 5. a `type` an instance sends, exactly that frame's members with their types, ids integers
 //!    from 1 to 2^53 - 1 written as integers, texts within their lengths, a reply's value
-//!    within the depth of a plugin value and its error only `failed` or `unavailable`;
+//!    within the depth of a plugin value and its error only `failed`, `unavailable` or
+//!    `tooLarge`;
 //! 6. the sequence: request ids follow one another from 1, a reply names a call the host
 //!    issued, a cancel names a request sent, `started` or `startFailed` once, before any reply,
 //!    nothing after `startFailed`;
 //! 7. a request's method, known at the plugin's level (`invalid`/`method`);
 //! 8. its params, exactly the method's record (`invalid`/`params` and the member);
 //! 9. each plugin value within [`limits::VALUE_DEPTH`] levels (`invalid`/`params`);
-//! 10. each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]
-//!     (`budgetExceeded`/`messageSize`);
-//! 11. a reply's value, as the host encodes it, within [`limits::VALUE_BYTES`].
+//! 10. each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`], and one for
+//!     another plugin within [`limits::VALUE_WEIGHT`] too (`budgetExceeded`/`messageSize`);
+//! 11. a reply's value within the same two, or `tooLarge` in its place, which says that the
+//!     prelude found so and did not send it.
 //!
 //! **The tree of a `ui.render` comes after all of it** (`invalid`/`params`, at its place in the
 //! tree): [`Channel::open`] leaves it unread ([`Render`]) for the broker, which reads it once the
@@ -95,7 +97,8 @@ pub enum Received {
         problem: Option<ViewProblem>,
     },
     /// A provider's reply whose value is larger, as the host encodes it, than
-    /// [`limits::VALUE_BYTES`]. Not an error of the instance: it continues.
+    /// [`limits::VALUE_BYTES`], or weighs more than [`limits::VALUE_WEIGHT`]; or one that says so
+    /// itself (`tooLarge`). Not an error of the instance: it continues.
     ///
     /// - The caller's request is answered `budgetExceeded`/`messageSize`, exactly as if its
     ///   own value had been too large; it never receives any part of the value.
@@ -366,12 +369,16 @@ impl Channel {
             (Some(result), None) => {
                 exactly(frame, &["type", "id", "result"], &[])?;
                 let id = id(member(frame, "id")?)?;
-                (id, Ok(json(result)?))
+                let value = json(result)?;
+                (id, method::for_another(&value).then_some(Ok(value)))
             }
             (None, Some(error)) => {
                 exactly(frame, &["type", "id", "error"], &[])?;
                 let id = id(member(frame, "id")?)?;
-                (id, Err(guest_error(error)?))
+                match guest_error(error)? {
+                    Some(error) => (id, Some(Err(error))),
+                    None => (id, None),
+                }
             }
             _ => return Err(FrameProblem::Shape),
         };
@@ -383,18 +390,17 @@ impl Channel {
             return Err(FrameProblem::Sequence);
         }
         let id = CallId(id);
-        if let Ok(value) = &outcome
-            && value.encoded_len() > limits::VALUE_BYTES
-        {
-            return Ok(Received::ReplyTooLarge { id });
-        }
-        Ok(Received::Frame(GuestFrame(ToHost::Reply { id, outcome })))
+        Ok(match outcome {
+            Some(outcome) => Received::Frame(GuestFrame(ToHost::Reply { id, outcome })),
+            None => Received::ReplyTooLarge { id },
+        })
     }
 }
 
 /// A provider's error: `{"code": "failed"}` with an optional message, or
-/// `{"code": "unavailable"}`. Any other code (a decision of the host) ends the instance.
-fn guest_error(value: &Value) -> Result<GuestError, FrameProblem> {
+/// `{"code": "unavailable"}`; `None` for `{"code": "tooLarge"}`, which stands for a value too
+/// large. Any other code (a decision of the host) ends the instance.
+fn guest_error(value: &Value) -> Result<Option<GuestError>, FrameProblem> {
     let error = object(value)?;
     match string(member(error, "code")?)? {
         "failed" => {
@@ -403,11 +409,15 @@ fn guest_error(value: &Value) -> Result<GuestError, FrameProblem> {
                 Some(message) => Some(text(message, limits::FAILED_UNITS)?),
                 None => None,
             };
-            Ok(GuestError::Failed { message })
+            Ok(Some(GuestError::Failed { message }))
         }
         "unavailable" => {
             exactly(error, &["code"], &[])?;
-            Ok(GuestError::Unavailable)
+            Ok(Some(GuestError::Unavailable))
+        }
+        "tooLarge" => {
+            exactly(error, &["code"], &[])?;
+            Ok(None)
         }
         _ => Err(FrameProblem::Shape),
     }

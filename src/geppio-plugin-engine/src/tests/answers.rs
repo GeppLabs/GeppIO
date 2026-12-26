@@ -215,13 +215,9 @@ fn an_answer_that_waits_is_the_one_its_handler_gave() {
          ];
          serve(() => { get('a'); get('b'); return give.shift()(); });",
     );
-    for (call, answer) in [
-        r#"{"n":1}"#,
-        "failed, Error: no",
-        "failed, GeppioError: budgetExceeded: messageSize",
-    ]
-    .into_iter()
-    .enumerate()
+    for (call, answer) in [r#"{"n":1}"#, "failed, Error: no", "too large"]
+        .into_iter()
+        .enumerate()
     {
         assert_eq!(desk.call(), ["a"]);
         let first = desk.last;
@@ -323,16 +319,16 @@ fn answers_take_only_a_few_times_as_long_as_their_texts_alone() {
 }
 
 /// How long a delivery of such answers takes, and how many times as long as writing the same texts
-/// without a look, by what each answer holds: up to the most records, and the most values, that
+/// without a look, by what each answer holds: up to nearly as many records, and as many values, as
 /// one may.
 #[test]
 #[ignore = "a measurement: prints numbers"]
 fn measure_the_time_of_a_plugins_answers() {
     const TIMES: usize = 5;
     for (what, value) in [
-        ("3,000 small records", "records(3000)"),
-        ("6,400 small records", "records(6400)"),
-        ("65,519 numbers", "Array(65519).fill(7)"),
+        ("1,000 small records", "records(1000)"),
+        ("1,680 small records", "records(1680)"),
+        ("20,000 numbers", "Array(20000).fill(7)"),
         ("250,000 characters", "'x'.repeat(250000)"),
         (
             "80,000 characters of three bytes",

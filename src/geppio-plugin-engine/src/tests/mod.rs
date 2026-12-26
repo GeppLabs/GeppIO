@@ -9,19 +9,21 @@ mod deepest;
 mod desk;
 mod hostile;
 mod measure;
+mod names;
 mod pace;
 mod packed;
 mod prelude;
 mod runtime;
 mod values;
+mod weight;
 
 use std::sync::{Arc, OnceLock};
 
 use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::protocol::{Consumed, Init, StartReason, ToHost};
 use geppio_plugin_api::{
-    ApiLevel, Budgets, Channel, EndpointKey, Locale, Manifest, PluginId, PluginRef, Publisher,
-    Received, ToGuest, manifest,
+    ApiLevel, Budgets, Channel, EndpointKey, FrameProblem, Locale, Manifest, PluginId, PluginRef,
+    Publisher, Received, ToGuest, manifest,
 };
 use geppio_plugin_host::{Launch, PluginRuntime, Time, TurnEnd};
 
@@ -93,7 +95,12 @@ pub(crate) struct Started {
 
 /// Reads `bytes` with `channel` as the broker would: a frame the prelude may send.
 pub(crate) fn read(channel: &mut Channel, bytes: &[u8]) -> ToHost {
-    match channel.receive(bytes) {
+    accepted(channel.receive(bytes), bytes)
+}
+
+/// The frame that `read` says the host acts on.
+fn accepted(read: Result<Received, FrameProblem>, bytes: &[u8]) -> ToHost {
+    match read {
         Ok(Received::Frame(frame)) => frame.into_frame(),
         other => panic!(
             "not a frame the host acts on: {other:?} for {}",

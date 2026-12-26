@@ -190,7 +190,7 @@ fn nothing_is_read_after_a_failed_start() {
 }
 
 #[test]
-fn a_provider_can_only_fail_or_be_unavailable() {
+fn a_provider_can_only_fail_be_unavailable_or_answer_too_much() {
     let mut c = provider();
     let error = |body: &str| format!(r#"{{"type":"reply","id":1,"error":{body}}}"#);
     for allowed in [
@@ -200,6 +200,9 @@ fn a_provider_can_only_fail_or_be_unavailable() {
     ] {
         assert!(take(&mut c, &error(allowed)).is_ok(), "{allowed}");
     }
+    let id = c.next_call_id().unwrap();
+    let too_large = r#"{"type":"reply","id":2,"error":{"code":"tooLarge"}}"#;
+    assert_eq!(take(&mut c, too_large), Ok(Received::ReplyTooLarge { id }));
     for forged in [
         r#"{"code":"denied","reason":"noGrant"}"#,
         r#"{"code":"revoked"}"#,
@@ -207,6 +210,7 @@ fn a_provider_can_only_fail_or_be_unavailable() {
         r#"{"code":"budgetExceeded","budget":"rate"}"#,
         r#"{"code":"invalid","reason":"params"}"#,
         r#"{"code":"unavailable","message":"x"}"#,
+        r#"{"code":"tooLarge","message":"x"}"#,
         r#"{"code":"failed","message":1}"#,
         r#"{"code":"failed","failure":"storage"}"#,
         r#"{"code":"failed","caller":{"publisher":"local","id":"a.b"}}"#,

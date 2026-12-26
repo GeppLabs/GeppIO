@@ -518,20 +518,27 @@ fn members(
     Ok(())
 }
 
-/// Step 10: each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`]. A tree
+/// Step 10: each plugin value, as the host encodes it, within [`limits::VALUE_BYTES`], and one for
+/// another plugin within [`limits::VALUE_WEIGHT`]. A tree
 /// and what a text binds to are no such value: the host reads them into a form of its own and
 /// hands them to no plugin, so the frame that carries them is their bound.
 fn sizes(call: &MethodCall) -> Result<(), ReplyError> {
-    let value = match call {
-        MethodCall::StorageSet { value, .. } => Some(value),
-        MethodCall::EndpointsCall { input, .. } => Some(input),
-        MethodCall::EndpointsEmit { payload, .. } => Some(payload),
-        _ => None,
+    let fits = match call {
+        MethodCall::StorageSet { value, .. } => value.encoded_len() <= limits::VALUE_BYTES,
+        MethodCall::EndpointsCall { input, .. } => for_another(input),
+        MethodCall::EndpointsEmit { payload, .. } => for_another(payload),
+        _ => true,
     };
-    if value.is_some_and(|json| json.encoded_len() > limits::VALUE_BYTES) {
-        return Err(ReplyError::BudgetExceeded(Budget::MessageSize));
+    if fits {
+        Ok(())
+    } else {
+        Err(ReplyError::BudgetExceeded(Budget::MessageSize))
     }
-    Ok(())
+}
+
+/// Whether `value` may be given to another plugin: its text and its weight within their limits.
+pub(super) fn for_another(value: &Json) -> bool {
+    value.encoded_len() <= limits::VALUE_BYTES && value.weight() <= limits::VALUE_WEIGHT
 }
 
 /// A request's params, each read by its member's rules.

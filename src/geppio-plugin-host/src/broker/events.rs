@@ -20,7 +20,7 @@ use crate::identity::{Installation, InstallationId};
 pub const QUEUE: usize = 16;
 /// The most emits of one provider waiting for the event tick.
 pub const PENDING_EMITS: usize = 64;
-/// The most bytes of payloads one provider has waiting for one consumer, over all its
+/// The most that the payloads one provider has waiting for one consumer may weigh, over all its
 /// endpoints, so its events cannot fill what a consumer may have waiting and make another
 /// provider's events drop. Past it an endpoint drops its own oldest, and an event that does not
 /// fit even then is dropped.
@@ -39,6 +39,8 @@ pub(crate) struct Route {
 #[derive(Clone, Debug)]
 pub(crate) struct Queued {
     pub(crate) payload: Arc<str>,
+    /// What the payload weighs in each instance that takes it.
+    pub(crate) weight: usize,
     pub(crate) chain: Chain,
 }
 
@@ -53,7 +55,7 @@ pub(crate) struct Emitted {
 #[derive(Debug, Default)]
 struct Queue {
     items: VecDeque<Queued>,
-    /// The bytes of the payloads of `items`.
+    /// What the payloads of `items` weigh.
     bytes: usize,
     dropped: u64,
 }
@@ -62,7 +64,7 @@ struct Queue {
 #[derive(Debug, Default)]
 pub(crate) struct Events {
     queues: BTreeMap<Route, Queue>,
-    /// The bytes of the payloads waiting for each consumer.
+    /// What the payloads waiting for each consumer weigh.
     bytes: BTreeMap<InstallationId, usize>,
     /// The route each consumer was last served from.
     served: BTreeMap<InstallationId, Route>,
@@ -97,7 +99,7 @@ impl Events {
         !self.emits.is_empty()
     }
 
-    /// The bytes of the payloads waiting for `consumer`.
+    /// What the payloads waiting for `consumer` weigh.
     pub(crate) fn bytes(&self, consumer: InstallationId) -> usize {
         self.bytes.get(&consumer).copied().unwrap_or(0)
     }
@@ -117,7 +119,7 @@ impl Events {
             .sum();
         let share = PROVIDER_BYTES.saturating_sub(others);
         let queue = self.queues.entry(route).or_default();
-        let size = queued.payload.len();
+        let size = queued.weight;
         // The oldest the route gives up for this one, by its own bounds.
         let mut evict = 0;
         let mut freed = 0;
@@ -127,7 +129,7 @@ impl Events {
             if left < QUEUE && kept <= share {
                 break;
             }
-            freed = freed.saturating_add(oldest.payload.len());
+            freed = freed.saturating_add(oldest.weight);
             evict = evict.saturating_add(1);
         }
         let count = |dropped: u64, n: usize| {
@@ -174,10 +176,10 @@ impl Events {
     pub(crate) fn take(&mut self, route: &Route) -> Option<(Queued, u64)> {
         let queue = self.queues.get_mut(route)?;
         let queued = queue.items.pop_front()?;
-        queue.bytes = queue.bytes.saturating_sub(queued.payload.len());
+        queue.bytes = queue.bytes.saturating_sub(queued.weight);
         let dropped = std::mem::take(&mut queue.dropped);
         if let Some(bytes) = self.bytes.get_mut(&route.consumer) {
-            *bytes = bytes.saturating_sub(queued.payload.len());
+            *bytes = bytes.saturating_sub(queued.weight);
         }
         self.served.insert(route.consumer, route.clone());
         Some((queued, dropped))

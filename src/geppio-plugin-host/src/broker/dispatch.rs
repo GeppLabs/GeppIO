@@ -5,7 +5,7 @@ use geppio_fs::Disk;
 use geppio_plugin_api::protocol::{
     Failure, GuestError, LogLevel, MethodCall, Opened, Received, ReplyError, RequestId, ToHost,
 };
-use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText};
+use geppio_plugin_api::{Budget, Capability, EndpointKey, EndpointKind, Json, PluginText, limits};
 
 use super::calls::Outgoing;
 use super::instance::InstanceId;
@@ -15,6 +15,11 @@ use crate::authority::{Conditions, Need, Permit, Provider, Question, authorize, 
 use crate::error::HostError;
 use crate::service::Wait;
 use crate::time::Now;
+
+/// The line in a plugin's log for an answer of its own that was too large: only the caller is told by
+/// the protocol, and the provider's handler ended well.
+const TOO_LARGE: &str = "endpoints.handle: an answer was too large or too heavy for another \
+                         plugin, so its caller got nothing of it";
 
 /// What the activity log records for a refusal.
 fn verdict_of(error: &ReplyError) -> Verdict {
@@ -97,6 +102,7 @@ impl<D: Disk> Broker<D> {
                 Ok(self.asked(instance, now))
             }
             Received::ReplyTooLarge { id } => {
+                self.told_too_large(instance, now);
                 self.served(
                     instance,
                     id,
@@ -105,6 +111,20 @@ impl<D: Disk> Broker<D> {
                 Ok(Dispatched::Read)
             }
             Received::Frame(frame) => Ok(self.frame(instance, frame.into_frame(), now)),
+        }
+    }
+
+    /// Tells the author of `instance`'s plugin that an answer of it was too large, unless its log
+    /// ends with that very line: who asks again and again for such an answer does not push out of
+    /// the log what the plugin wrote there.
+    fn told_too_large(&mut self, instance: InstanceId, now: Now) {
+        let owner = self.instances.get(&instance).map(|it| &it.installation);
+        let last = owner.and_then(|owner| self.logs.last(owner));
+        if last.is_some_and(|line| line.raw() == TOO_LARGE) {
+            return;
+        }
+        if let Some(line) = PluginText::new(TOO_LARGE, limits::LOG_UNITS) {
+            self.log_line(instance, LogLevel::Warn, line, now);
         }
     }
 

@@ -149,29 +149,27 @@ impl Desk {
             open: BTreeMap::new(),
             last: 0,
         };
-        desk.start = desk.note(&first);
+        desk.start = first.iter().map(|frame| desk.note(frame)).collect();
         desk
     }
 
-    /// Keeps count of what `frames` ask and give up; what they say.
-    fn note(&mut self, frames: &[ToHost]) -> Vec<String> {
-        for frame in frames {
-            match frame {
-                ToHost::Request { id, .. } => {
-                    self.last += 1;
-                    assert_eq!(id.get(), self.last, "the ids follow one another");
-                    self.open.insert(self.last, said(frame));
-                }
-                ToHost::Cancel(id) => {
-                    assert!(
-                        self.open.remove(&id.get()).is_some(),
-                        "it awaited an answer"
-                    );
-                }
-                _ => {}
+    /// Keeps count of what `frame` asks or gives up; what it says.
+    fn note(&mut self, frame: &ToHost) -> String {
+        match frame {
+            ToHost::Request { id, .. } => {
+                self.last += 1;
+                assert_eq!(id.get(), self.last, "the ids follow one another");
+                self.open.insert(self.last, said(frame));
             }
+            ToHost::Cancel(id) => {
+                assert!(
+                    self.open.remove(&id.get()).is_some(),
+                    "it awaited an answer"
+                );
+            }
+            _ => {}
         }
-        frames.iter().map(said).collect()
+        said(frame)
     }
 
     /// The turn of `frame`, unread.
@@ -193,10 +191,14 @@ impl Desk {
             "{:?}",
             turn.end()
         );
-        let channel = &mut self.plugin.channel;
-        let frames = turn.frames().iter().map(|bytes| read(channel, bytes));
-        let frames: Vec<ToHost> = frames.collect();
-        self.note(&frames)
+        let mut said = Vec::new();
+        for bytes in turn.frames().iter() {
+            said.push(match self.plugin.channel.receive(bytes) {
+                Ok(Received::ReplyTooLarge { id }) => format!("reply {}: too large", id.get()),
+                other => self.note(&accepted(other, bytes)),
+            });
+        }
+        said
     }
 
     /// Delivers `frame`; what that delivery says.

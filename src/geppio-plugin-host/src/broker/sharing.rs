@@ -16,7 +16,6 @@ use super::chain;
 use super::events::{Emitted, Queued, Route};
 use super::instance::InstanceId;
 use super::registry::Run;
-use super::tick::QUEUED_BYTES;
 use crate::activity::About;
 use crate::authority::{Need, Provider, Question, authorize, decide};
 use crate::identity::Installation;
@@ -44,6 +43,7 @@ impl<D: Disk> Broker<D> {
         carried.insert(provider.clone());
         let queued = Queued {
             payload: Arc::from(payload.encode()),
+            weight: payload.weight(),
             chain: carried,
         };
         self.events.emitted(Emitted {
@@ -56,7 +56,7 @@ impl<D: Disk> Broker<D> {
 
     /// The event tick: each emit since the last one goes to every installed, enabled plugin
     /// that consumes its endpoint and may receive it now, sharing its one payload (dropped
-    /// and counted for a consumer without room, [`QUEUED_BYTES`]); a consumer that runs no
+    /// and counted for a consumer without room, [`Broker::room`]); a consumer that runs no
     /// instance starts one.
     pub(super) fn fan_out(&mut self, now: Now) {
         for emitted in self.events.take_emits() {
@@ -84,7 +84,7 @@ impl<D: Disk> Broker<D> {
                     provider: emitted.provider.clone(),
                     key: emitted.key.clone(),
                 };
-                let room = QUEUED_BYTES.saturating_sub(self.queued_bytes(consumer.id()));
+                let room = self.room(consumer.id());
                 self.worked();
                 self.events.push(route, emitted.queued.clone(), room);
                 if self.events.waiting(consumer.id()) {

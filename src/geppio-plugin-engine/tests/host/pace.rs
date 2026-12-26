@@ -90,10 +90,14 @@ await geppio.timer.set("more", { afterMs: 1000 });
 tell(FIRST);
 "#;
 
-/// What the busy plugin and its two callers logged, and how the busy one's instances ended, when
-/// the handlers of `calls` calls and of `news` events went on in one delivery and read `reads`
-/// times each.
-fn joined(calls: usize, news: usize, reads: usize) -> (Vec<String>, Vec<String>, Vec<EndCause>) {
+/// What the busy plugin and its callers logged, and how the busy one's instances ended, when the
+/// handlers of so many `calls` of each caller and of `news` events went on in one delivery and read
+/// `reads` times each.
+fn joined<const CALLERS: usize>(
+    calls: [usize; CALLERS],
+    news: usize,
+    reads: usize,
+) -> (Vec<String>, Vec<String>, Vec<EndCause>) {
     on_host_thread(move || {
         let mut lab = Lab::new();
         let news_at_once = news.min(10);
@@ -109,14 +113,13 @@ fn joined(calls: usize, news: usize, reads: usize) -> (Vec<String>, Vec<String>,
             &BUSY.replace("READS", &reads.to_string()),
         );
         lab.give_edge(busy, feed, EndpointKind::Event, "feed.news");
-        let shares = [
-            ("acme.first", calls / 2),
-            ("acme.second", calls - calls / 2),
-        ];
-        let callers = shares.map(|(id, calls)| {
+        let mut number = 0;
+        let callers = calls.map(|calls| {
+            number += 1;
+            let id = format!("acme.caller{number}");
             let code = CALLER.replace("CALLS", &calls.to_string());
             let work = consumed("acme.busy", "service", "work");
-            let caller = lab.install_sharing(id, "", &work, &code);
+            let caller = lab.install_sharing(&id, "", &work, &code);
             lab.give_edge(caller, busy, EndpointKind::Service, "work");
             caller
         });
@@ -139,19 +142,21 @@ fn joined(calls: usize, news: usize, reads: usize) -> (Vec<String>, Vec<String>,
 /// each later pump keep to it.
 #[test]
 fn handlers_that_wait_for_one_answer_are_no_flood() {
-    let (busy, answered, ends) = joined(11, 0, 100);
+    let (busy, answered, ends) = joined([5, 6], 0, 100);
     assert_eq!(busy, ["11 handlers: 901 read, 199 refused by the rate"]);
     assert_eq!(answered, ["5 answered", "6 answered"]);
     assert_eq!(ends, []);
 }
 
-/// The calls a provider may have, and handlers of events beside them. (That no plugin is owed too
+/// The calls a provider may have, the last of them from callers with few, and handlers of events
+/// beside them. (That no plugin is owed too
 /// much by what others bring it is a sum: `the_numbers_of_the_pace_fit_what_the_host_takes`.)
 #[test]
 fn eighty_two_handlers_that_wait_for_one_answer_are_no_flood_either() {
-    let (busy, answered, ends) = joined(64, 18, 100);
+    let (busy, answered, ends) = joined([24, 24, 4, 4, 4, 4], 18, 100);
     assert_eq!(busy, ["82 handlers: 8001 read, 199 refused by the rate"]);
-    assert_eq!(answered, ["32 answered", "32 answered"]);
+    let [many, few] = ["24 answered", "4 answered"];
+    assert_eq!(answered, [many, many, few, few, few, few]);
     assert_eq!(ends, []);
 }
 
