@@ -1,12 +1,11 @@
 //! What is laid flat ([`crate::flat`]), drawn by the library's flow: it asks for the parts in view,
 //! and only for them, once it knows its place.
 //!
-//! **Who pays first.** What is in view, from the part that the view stays at. What is out of view is
-//! the part where the focus is, of which there is the way to that alone when there is no more left,
-//! and what assistive technology may read past the edges, which is there only when it is paid for as
-//! a whole. Neither takes what something in view needs, here or in what is drawn after it: that has
-//! what it paid in the last draw, and where that turns out to be too little another draw has nothing
-//! out of view ([`cost::Purse::asks`]).
+//! **What comes first.** What is in view, from the part that the view stays at. A part that waits for
+//! its turn is left to a later frame by the library too, which keeps its place. What is out of view is
+//! the part where the focus is, of which there is the way to that alone when all of it is too much, and
+//! what assistive technology may read past the edges, which is there only as a whole. Neither takes
+//! what something in view needs ([`super::fill`]).
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -22,7 +21,10 @@ use gpui::{
     Stateful, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use super::{BAR, InView, Pen, cost, id, paid, piece, stack, tabs};
+use super::fill::VIEW_COST;
+use super::order::Within;
+use super::turn::Turn;
+use super::{BAR, Drawn, InView, Pen, Shows, cost, ends, id, place, shows, stack, tabs};
 use crate::flat::{self, Laid, Now};
 use crate::kept::Bar;
 use crate::prepared::{Piece, Same, What, Worded};
@@ -43,15 +45,12 @@ pub(crate) struct Flowing {
     pub(crate) laid: Rc<Laid>,
     /// The id of what scrolls.
     within: SharedString,
+    /// What is drawn of it, in the order of a frame.
+    asks: Within,
     /// The part where the focus is.
     held: Option<usize>,
-    /// What is in view of it was more than was left, and a sign says so.
-    spent: Cell<bool>,
-    /// What the last draw paid for what was in view of it: this one sees to it that there is as much
-    /// left for it.
-    promised: Cell<usize>,
-    /// What this draw pays for that, for the next one.
-    paid: Rc<Cell<usize>>,
+    /// Whether the view ended in it, and whether a sign says so.
+    ended: Cell<(bool, bool)>,
 }
 
 /// The parts, as the library asks for them.
@@ -129,26 +128,25 @@ pub(crate) fn flow(
         };
         Laid::new(tree, scroll.map(|own| &**own), now, pen.stay.0)
     });
+    if bar.moves(state.scroll_top()) {
+        pen.fill.moved();
+    }
     // What the focus is in, from what is laid flat on.
+    let way = &pen.way.nodes[..];
     let inside = match scroll {
         Some(scroll) => {
-            let mut way = pen.way.iter();
-            let at = way.position(|own| Arc::ptr_eq(own, scroll));
-            at.map_or(&[][..], |at| &pen.way[at + 1..])
+            let at = way.iter().position(|own| Arc::ptr_eq(own, scroll));
+            at.map_or(&[][..], |at| &way[at + 1..])
         }
-        None => pen.way,
+        None => way,
     };
     let within = scroll.map_or_else(|| pen.within.clone(), |own| id(own));
-    let last = bar.paid();
-    let promised = last.replace(0);
-    pen.purse.promised += promised;
     let own = Flowing {
+        asks: scroll.map_or_else(Within::default, |own| Within::of(tree, own)),
         held: laid.index_of(inside),
         laid,
         within: within.clone(),
-        spent: Cell::new(false),
-        promised: Cell::new(promised),
-        paid: last,
+        ended: Cell::default(),
     };
     // A reading goes on over the edge of the view, as far as it is high.
     let overscan = if pen.window.is_a11y_active() {
@@ -172,39 +170,47 @@ pub(crate) fn flow(
     Some(flow)
 }
 
-/// What is drawn of part `index` of `own`, with the space around it; none when there is nothing left
-/// for it, or its tree is gone.
+/// What is drawn of part `index` of `own`, with the space around it; none when it waits for a later
+/// frame, when the view ends before it, or when its tree is gone.
 pub(crate) fn part(own: &Flowing, index: usize, why: Why, pen: &mut Pen<'_>) -> Option<AnyElement> {
     let part = own.laid.part(index);
     let node = own.laid.node(part)?;
     pen.within = own.within.clone();
-    // Its turn came: what was kept for it is its own now.
-    pen.purse.promised = pen.purse.promised.saturating_sub(own.promised.take());
-    let mut spent = own.spent.get();
+    pen.fill.goes_into(own.asks);
+    let (mut over, mut said) = own.ended.get();
+    let (again, new) = if why == Why::Seen {
+        (0, 0)
+    } else {
+        price(&node, pen)
+    };
     if why != Why::Seen {
-        let most = pen.purse.for_the_rest();
-        if price(&node, most, pen) > most {
-            pen.purse.refuse_past();
-            spent = true;
-        }
+        over |= !pen.fill.is_paid_past(again, new);
+        // The sign is in view, or nowhere.
+        said |= over;
     }
-    if spent && (why == Why::Past || !pen.is_on_way(&node)) {
+    (pen.over, pen.said_more) = (over, said);
+    let is_end = over && !said;
+    if over && !is_end && (why == Why::Past || !pen.is_on_way(&node)) {
         return None;
     }
-    (pen.spent, pen.said_more) = (spent, spent);
-    let before = pen.purse.left;
-    pen.pay(cost::PART);
+    pen.fill.goes_past(why != Why::Seen);
+    pen.part = cost::PART;
     let drawn = content(&node, pen);
-    let paid = before - pen.purse.left;
+    pen.fill.goes_past(false);
     if why == Why::Seen {
-        own.spent.set(pen.spent);
-        own.paid.update(|all| all + paid);
-        pen.purse.drew_in_view(pen.spent);
-    } else {
-        pen.purse.drew_past(paid);
+        // Nothing is there of a part that waits: the next one says that the view ends.
+        let waits = matches!(drawn, Shows::Waits);
+        own.ended.set((pen.over, pen.said_more && !waits));
+    } else if !over {
+        pen.fill.drew_past(again);
     }
+    let drawn = match drawn {
+        Shows::This(drawn) => Some(drawn.element),
+        Shows::Nothing => None,
+        Shows::Waits => return None,
+    };
     // The sign that stands for the titles stands for this too.
-    let empty = own.laid.empty_tab(part).filter(|_| !pen.spent);
+    let empty = own.laid.empty_tab(part).filter(|_| !pen.over);
     let empty = empty.map(|tab| panel(&tab, pen));
     let m = pen.look.metrics;
     let mut around = div()
@@ -216,6 +222,10 @@ pub(crate) fn part(own: &Flowing, index: usize, why: Why, pen: &mut Pen<'_>) -> 
         .px(m.px(part.side))
         .children(drawn)
         .children(empty);
+    if is_end {
+        // The sign alone is there, and what scrolls is as long as with all of it.
+        around = around.min_h(m.px(part.height(pen.width())));
+    }
     around.style().align_items = Some(stack::items(part.align));
     Some(around.into_any_element())
 }
@@ -228,23 +238,31 @@ fn titles_of(node: &Piece) -> Option<&Worded> {
     }
 }
 
-/// What `node` costs as a part, as far as it is no more than `most`.
-fn price(node: &Piece, most: usize, pen: &Pen<'_>) -> usize {
-    let own = match titles_of(node) {
-        Some(_) => cost::of(node, pen),
-        None => cost::whole(node, most, pen),
+/// What `node` costs as a part, drawn again and of what is for what is new ([`cost::whole`]).
+fn price(node: &Arc<Piece>, pen: &Pen<'_>) -> (usize, usize) {
+    let (again, new) = match titles_of(node) {
+        Some(_) => cost::alone(node, pen),
+        None => cost::whole(node, VIEW_COST, pen),
     };
-    cost::PART + own
+    let place = if new > 0 { cost::PART } else { 0 };
+    (cost::PART + again, new + place)
 }
 
 /// What is drawn of `node` as a part.
-fn content(node: &Arc<Piece>, pen: &mut Pen<'_>) -> Option<AnyElement> {
+fn content(node: &Arc<Piece>, pen: &mut Pen<'_>) -> Shows {
     let Some(label) = titles_of(node) else {
-        return piece(node, Axis::Vertical, pen).map(|own| own.element);
+        return shows(node, Axis::Vertical, pen);
     };
-    match paid(node, pen) {
-        Ok(()) => tabs::titles(node, label, pen).map(|own| own.element),
-        Err(instead) => instead.map(|own| own.element),
+    match pen.turn(node) {
+        Turn::Drawn | Turn::Bare => {
+            let titles = tabs::titles(node, label, pen);
+            titles.map_or(Shows::Nothing, |own| {
+                Shows::This(Drawn::whole(own.element, px(0.0)))
+            })
+        }
+        Turn::Letters => Shows::This(place::letters(node, Axis::Vertical, pen)),
+        Turn::Waits => Shows::Waits,
+        Turn::Over => ends(pen),
     }
 }
 

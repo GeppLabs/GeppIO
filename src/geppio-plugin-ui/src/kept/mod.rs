@@ -221,6 +221,11 @@ impl Kept {
         field.entity.clone()
     }
 
+    /// Whether a list is scrolled to another place than in the last draw.
+    pub(crate) fn list_moves(&mut self, same: &Same) -> bool {
+        self.lists.get_mut(same).is_some_and(Lines::moves)
+    }
+
     /// The state of the list `piece` and its rows that show, with the row that is chosen as the one
     /// that the list's keys are on.
     pub(crate) fn list(

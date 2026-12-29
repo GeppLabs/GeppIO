@@ -326,7 +326,7 @@ fn an_act_before_the_next_draw_is_on_the_tree_that_was_drawn(cx: &mut TestAppCon
             .flatten()
             .expect("it is the test's window");
         let surface = host.read(cx).surface.clone();
-        drop(surface.show(Some(next), cx));
+        surface.show(Some(next), cx);
         let up = MouseUpEvent {
             button: MouseButton::Left,
             position: at,

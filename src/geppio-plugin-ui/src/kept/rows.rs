@@ -11,6 +11,7 @@ use std::sync::{Arc, Weak};
 
 use geppio_plugin_api::view::NodeKey;
 use geppui::{ListState, RowHeights, RowKey, ScrollTo, SelectionMode, TabStripState};
+use gpui::Pixels;
 
 use crate::look::ROW;
 use crate::prepared::Piece;
@@ -86,12 +87,27 @@ impl Present {
     }
 }
 
+/// How high each row of a list was when it was drawn last, by its number: one that comes back into
+/// view and waits for its turn there keeps to that.
+#[derive(Clone, Default)]
+struct Highs(Rc<RefCell<HashMap<RowKey, Pixels>>>);
+
+impl Highs {
+    /// The list has these rows now, and nothing is kept of another one.
+    fn follow(&self, numbers: &Numbers) {
+        let mut of = self.0.borrow_mut();
+        let all = numbers.order().iter();
+        *of = all.filter_map(|own| of.remove_entry(own)).collect();
+    }
+}
+
 /// The rows of a list that show, in order.
 pub(crate) struct Shown {
     /// The list and the values, as they were drawn.
     list: Weak<Piece>,
     values: Weak<Values>,
     present: Present,
+    highs: Highs,
     rows: Vec<Row>,
     /// A number that changes when another row shows, or in another place.
     pub(crate) revision: u64,
@@ -110,7 +126,7 @@ impl Shown {
         piece: &Arc<Piece>,
         numbers: &Numbers,
         values: &Arc<Values>,
-        present: Present,
+        (present, highs): (Present, Highs),
         revision: u64,
     ) -> Shown {
         let all = std::iter::zip(piece.children(), numbers.order()).enumerate();
@@ -118,6 +134,7 @@ impl Shown {
             list: Arc::downgrade(piece),
             values: Arc::downgrade(values),
             present,
+            highs,
             rows: all
                 .filter(|(_, (row, _))| row.is_shown(values))
                 .map(|(place, (_, number))| Row {
@@ -152,6 +169,19 @@ impl Shown {
         &list.children()[self.rows[index].place]
     }
 
+    /// How high the row at `index` was when it was drawn last; none when it never was.
+    pub(crate) fn height(&self, index: usize) -> Option<Pixels> {
+        self.highs.0.borrow().get(&self.number(index)).copied()
+    }
+
+    /// What is told how high the row at `index` is, which is drawn now.
+    pub(crate) fn sees(&self, index: usize) -> impl Fn(Pixels) + 'static {
+        let (highs, number) = (self.highs.clone(), self.number(index));
+        move |height| {
+            highs.0.borrow_mut().insert(number, height);
+        }
+    }
+
     fn numbers(&self) -> impl Iterator<Item = RowKey> {
         self.rows.iter().map(|row| row.number)
     }
@@ -162,17 +192,27 @@ pub(crate) struct Lines {
     pub(crate) state: ListState,
     pub(crate) numbers: Numbers,
     shown: Rc<Shown>,
+    /// How far it was scrolled in the last draw.
+    was_at: f64,
 }
 
 impl Lines {
     pub(crate) fn new(piece: &Arc<Piece>, values: &Arc<Values>, present: Present) -> Lines {
         let numbers = Numbers::new(piece);
-        let shown = Rc::new(Shown::new(piece, &numbers, values, present, 0));
+        let kept = (present, Highs::default());
+        let shown = Rc::new(Shown::new(piece, &numbers, values, kept, 0));
         Lines {
             state: ListState::new(RowHeights::Measured(ROW), SelectionMode::Single),
             numbers,
             shown,
+            was_at: 0.0,
         }
+    }
+
+    /// Whether it is scrolled to another place than in the last draw.
+    pub(crate) fn moves(&mut self) -> bool {
+        let top = self.state.scroll_top();
+        (std::mem::replace(&mut self.was_at, top) - top).abs() > f64::EPSILON
     }
 
     /// The rows of `piece` that show with `values`. They are worked out again only when one of the
@@ -180,9 +220,13 @@ impl Lines {
     pub(crate) fn shown(&mut self, piece: &Arc<Piece>, values: &Arc<Values>) -> &Rc<Shown> {
         let another = self.numbers.follow(piece);
         if another || !std::ptr::eq(self.shown.values.as_ptr(), Arc::as_ptr(values)) {
-            let present = self.shown.present.clone();
+            let (present, highs) = (self.shown.present.clone(), self.shown.highs.clone());
+            if another {
+                highs.follow(&self.numbers);
+            }
             let revision = self.shown.revision;
-            let mut next = Shown::new(piece, &self.numbers, values, present, revision);
+            let kept = (present, highs);
+            let mut next = Shown::new(piece, &self.numbers, values, kept, revision);
             if !next.numbers().eq(self.shown.numbers()) {
                 next.revision += 1;
             }

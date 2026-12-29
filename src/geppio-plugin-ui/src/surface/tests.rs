@@ -1,18 +1,23 @@
 //! An area in a window: what a person sees, reads with assistive technology and does in it.
 
 mod acts;
+mod back;
 mod budget;
+mod changes;
 mod choices;
 mod draws;
 mod fields;
+mod filling;
 mod focus;
 mod in_view;
 mod in_view_focus;
 mod in_view_paid;
 mod lists;
+mod next;
 mod places;
 mod room;
 mod tabs;
+mod waiting;
 
 use std::sync::Arc;
 
@@ -27,6 +32,8 @@ use gpui::{
 
 use super::area::Area;
 use super::*;
+use crate::draw::Told;
+use crate::draw::fill::FRAMES;
 use crate::prepared::Run;
 use crate::testkit::{
     AREA, PLUGIN, RUN, a_text, application, column, key, node, prepared, prepared_by, set, text,
@@ -75,9 +82,7 @@ impl Render for Host {
 /// An area of 200 by 100 that shows `view`.
 pub(super) fn open(cx: &mut TestAppContext, view: &str) -> ViewTest<Host> {
     let shown = prepared(view);
-    open_with(cx, move |surface, cx| {
-        assert!(surface.show(Some(shown), cx).is_none());
-    })
+    open_with(cx, move |surface, cx| surface.show(Some(shown), cx))
 }
 
 /// An area of 200 by 100, after `first`.
@@ -99,6 +104,12 @@ fn open_with(cx: &mut TestAppContext, first: impl FnOnce(&Surface, &mut App)) ->
     })
 }
 
+/// A column of these.
+fn listed(children: &[String]) -> String {
+    let children: Vec<&str> = children.iter().map(String::as_str).collect();
+    column("", &children)
+}
+
 pub(super) fn show(host: &mut ViewTest<Host>, view: &str) {
     show_by(host, view, RUN);
 }
@@ -106,17 +117,17 @@ pub(super) fn show(host: &mut ViewTest<Host>, view: &str) {
 /// Shows `view`, which the run `run` of the plugin gave.
 fn show_by(host: &mut ViewTest<Host>, view: &str, run: Run) {
     let shown = prepared_by(view, run);
-    host.update(|host, _, cx| drop(host.surface.show(Some(shown), cx)));
+    host.update(|host, _, cx| host.surface.show(Some(shown), cx));
 }
 
 /// Takes the tree away.
 fn show_nothing(host: &mut ViewTest<Host>) {
-    host.update(|host, _, cx| drop(host.surface.show(None, cx)));
+    host.update(|host, _, cx| host.surface.show(None, cx));
 }
 
 fn give(host: &mut ViewTest<Host>, values: &Values) {
     let values = Arc::new(values.clone());
-    host.update(|host, _, cx| drop(host.surface.set(values, cx)));
+    host.update(|host, _, cx| host.surface.set(values, cx));
 }
 
 /// The plugin moves the focus to `target`, or to the area, in its answer to the last act.
@@ -133,6 +144,48 @@ fn resize(host: &mut ViewTest<Host>, width: f32, height: f32) {
         host.size = Some((width, height));
         cx.notify();
     });
+}
+
+/// One frame more, if somebody asked for one.
+fn next_frame(host: &mut ViewTest<Host>) -> bool {
+    let cx = host.cx();
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    asked > 0
+}
+
+/// All the frames until nothing is left for a later one: it ends by itself, long before the area would
+/// stop it.
+fn fill(host: &mut ViewTest<Host>) {
+    let mut frames = 0;
+    while next_frame(host) {
+        frames += 1;
+        assert!(frames < FRAMES / 2, "it never ends");
+    }
+}
+
+/// Does something to the area, and draws the first frame after it alone.
+fn one_frame(host: &mut ViewTest<Host>, act: impl FnOnce(&Surface, &mut App)) {
+    let surface = host.read(|host, _| host.surface.clone());
+    host.cx().update(|_, cx| act(&surface, cx));
+}
+
+/// Shows `view`, and draws the first frame of it alone.
+fn first_frame(host: &mut ViewTest<Host>, view: &str) -> Told {
+    told(host);
+    let shown = prepared(view);
+    one_frame(host, |surface, cx| surface.show(Some(shown), cx));
+    let [first] = &told(host)[..] else {
+        panic!("it is one frame");
+    };
+    first.clone()
+}
+
+/// What each frame of the area did since the last time that this was asked. It draws none.
+fn told(host: &mut ViewTest<Host>) -> Vec<Told> {
+    let area = host.read(|host, _| host.surface.area.clone());
+    host.cx()
+        .update(|_, cx| area.update(cx, |area, _| std::mem::take(&mut area.told)))
 }
 
 /// What the plugin was told since the last time, with the number of each.
@@ -338,9 +391,8 @@ fn an_area_stays_for_who_reads_it_when_something_beside_it_changes(cx: &mut Test
     }
 }
 
-/// What an area shows no more is let go by who gave it, on whatever thread that is: neither the
-/// area nor what is on screen until the next draw keeps a node of the tree, or the values. An
-/// option is its node's alone, so it goes with it.
+/// What an area shows no more is let go of, and not on the interface's thread: neither the area nor
+/// what is on screen keeps a node of the tree, or the values.
 #[gpui::test]
 fn nothing_is_kept_of_a_tree_that_another_takes_the_place_of(cx: &mut TestAppContext) {
     use crate::testkit::{button, field, list, scroll, segmented, select, switch, tabs};
@@ -370,22 +422,16 @@ fn nothing_is_kept_of_a_tree_that_another_takes_the_place_of(cx: &mut TestAppCon
     let values = Arc::new(set(&Values::default(), &[("text", a_text("now"))]));
     let given = values.clone();
     let mut host = open_with(cx, move |surface, cx| {
-        assert!(surface.show(Some(tree), cx).is_none());
-        drop(surface.set(given, cx));
+        surface.show(Some(tree), cx);
+        surface.set(given, cx);
     });
     resize(&mut host, 400.0, 400.0);
     host.click("area-menu");
     assert!(host.exists("area-rows-r-u") && host.exists("area-menu-caption"));
-    let next = prepared(&text("t", "x", ""));
-    host.update(|host, _, cx| {
-        let before = host.surface.show(Some(next), cx).expect("it showed a tree");
-        assert_eq!(Arc::strong_count(&before), 1);
-        drop(before);
-        let kept = nodes.iter().filter(|node| node.strong_count() > 0).count();
-        assert_eq!(kept, 0, "of {} nodes", nodes.len());
-        let before = host.surface.set(Arc::default(), cx);
-        assert!(Arc::ptr_eq(&before, &values));
-        // The one that came back, and that of this test.
-        assert_eq!(Arc::strong_count(&before), 2);
-    });
+    let kept = || nodes.iter().filter(|node| node.strong_count() > 0).count();
+    // The area's, and that of this test.
+    assert_eq!((kept(), Arc::strong_count(&values)), (nodes.len(), 2));
+    show(&mut host, &text("t", "x", ""));
+    give(&mut host, &Values::default());
+    assert_eq!((kept(), Arc::strong_count(&values)), (0, 1));
 }

@@ -5,15 +5,17 @@ use geppio_plugin_api::view::{NodeKey, Target};
 use geppui::testing::ViewTest;
 use gpui::{App, TestAppContext, Window};
 
+use super::budget::once_drawn;
 use super::in_view::{before_lines, built, focused, in_a_scroll, is_in_view, lines, wheel};
 use super::{Host, focus_on, give, heard, on_surface, open, pressed, resize, show, typed};
-use crate::draw::cost::{self, DRAW_COST};
+use crate::draw::cost;
+use crate::draw::fill::VIEW_COST;
 use crate::testkit::{
     a_flag, button, column, field, key, list, node, prepared, row, scroll, segmented, select, set,
     switch, tabs, text,
 };
 use crate::values::Values;
-use crate::words::{IN_A_LINE, LINE_COST};
+use crate::words::IN_A_LINE;
 
 /// Controls of every kind, each with so many lines after it.
 fn controls(between: usize, with_a_list: bool) -> Vec<String> {
@@ -224,20 +226,19 @@ fn the_focus_of_what_is_gone_goes_to_the_area(cx: &mut TestAppContext) {
     assert!(on_surface(&mut host));
 }
 
-/// So many texts of 4,000 letters, each on a line, and what one costs.
+/// So many texts, each as long as a line shows, and what one costs again.
 fn heavy(count: usize) -> (Vec<String>, usize) {
-    let long = "x".repeat(4_000);
+    let long = "x".repeat(IN_A_LINE);
     let all = (0..count).map(|n| text(&format!("h{n}"), &long, ""));
-    let each = cost::TEXT + long.len() + LINE_COST + IN_A_LINE + LINE_COST;
-    (all.collect(), each)
+    (all.collect(), once_drawn(long.len()))
 }
 
-/// Tab and the plugin come to a control that stands in a row after more than a whole draw pays for,
-/// and it is drawn and takes a key: nothing between two others is passed over.
+/// Tab and the plugin come to a control that stands in a row after more than a whole view takes, and
+/// it is drawn and takes a key: nothing between two others is passed over.
 #[gpui::test]
 fn the_focus_comes_to_a_control_after_much_text(cx: &mut TestAppContext) {
-    let (mut inside, each) = heavy(7);
-    assert!(inside.len() * each > DRAW_COST);
+    let (mut inside, each) = heavy(132);
+    assert!(inside.len() * each > VIEW_COST);
     inside.push(button("deep", ""));
     let inside: Vec<&str> = inside.iter().map(String::as_str).collect();
     let mut all = vec![button("first", "")];
@@ -278,14 +279,16 @@ fn the_focus_comes_to_a_control_after_much_text(cx: &mut TestAppContext) {
 }
 
 /// A control in a `scroll` has the focus only where it is drawn, also when what is around the
-/// `scroll` took nearly all that the draw has.
+/// `scroll` took nearly all that a view may cost.
 #[gpui::test]
 fn what_tab_comes_to_is_drawn_when_little_is_left(cx: &mut TestAppContext) {
-    let (mut all, each) = heavy(6);
-    let left = DRAW_COST - all.len() * each;
-    let line = cost::PART + cost::TEXT + 2 * LINE_COST + 2;
+    let (heavy, each) = heavy(129);
+    let left = VIEW_COST - 2 * cost::PART - cost::STACK - cost::SCROLL - heavy.len() * each;
+    let line = cost::PART + cost::TEXT_AGAIN;
     // The lines in view of the `scroll`, which is 192 high, are more than is left.
     assert!(left < 10 * line, "{left}");
+    let heavy: Vec<&str> = heavy.iter().map(String::as_str).collect();
+    let mut all = vec![row("", &heavy)];
     let mut inside = lines(100);
     inside.push(button("far", ""));
     let inside: Vec<&str> = inside.iter().map(String::as_str).collect();
@@ -315,11 +318,12 @@ fn a_focus_on_its_way_is_not_lost(cx: &mut TestAppContext) {
     let is_on = |on: bool| set(&Values::default(), &[("on", a_flag(on))]);
     type Act<'a> = &'a dyn Fn(&mut Host, &mut Window, &mut App);
     let goes: Act<'_> = &|host, _, cx| {
-        drop(host.surface.set(std::sync::Arc::new(is_on(false)), cx));
+        let off = std::sync::Arc::new(is_on(false));
+        host.surface.set(off, cx);
     };
     let comes: Act<'_> = &|host, _, cx| {
         let few = column("", &[&first, &text("t", "x", "")]);
-        drop(host.surface.show(Some(prepared(&few)), cx));
+        host.surface.show(Some(prepared(&few)), cx);
     };
     for (view, from, act) in [
         (&long, "first", comes),

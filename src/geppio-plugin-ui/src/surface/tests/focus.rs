@@ -10,8 +10,8 @@ use gpui::{App, EntityInputHandler, InteractiveElement, IntoElement, TestAppCont
 
 use super::lists::scroll_to;
 use super::{
-    Host, application, draws, focus_on, give, heard, in_surface, on_surface, open, pressed, resize,
-    show, show_nothing, shown, turned, typed,
+    Host, application, draws, fill, focus_on, give, heard, in_surface, on_surface, open, pressed,
+    resize, show, show_nothing, shown, turned, typed,
 };
 use crate::testkit::{
     a_flag, button, column, field, key, list, node, row, scroll, segmented, select, set, switch,
@@ -294,20 +294,18 @@ fn a_focus_on_a_control_in_a_row_brings_the_row(cx: &mut TestAppContext) {
     assert_eq!(heard(&mut host), [activated]);
 }
 
-/// A row that the budget of the draw has no room for is empty: its list keeps the focus that was to
+/// A row that the view has no room for is empty: its list keeps the focus that was to
 /// go into it, and shows it.
 #[gpui::test]
 fn a_focus_into_a_row_that_is_not_drawn_stays_with_the_list(cx: &mut TestAppContext) {
-    let long = text("t", &"\u{4e00}".repeat(100), "");
+    let long = vec![r#"{"kind":"text","text":{"text":"long"}}"#; 140];
     let go = button("go", "");
-    let all = [
-        ("r0", "", &[long.as_str()][..]),
-        ("r1", "", &[go.as_str()][..]),
-    ];
+    let all = [("r0", "", &long[..]), ("r1", "", &[go.as_str()][..])];
     let mut host = open(
         cx,
         &column("", &[&button("go", ""), &list("rows", &all, "")]),
     );
+    fill(&mut host);
     host.click("area-go");
     host.press("shift");
     let before = draws(&host);

@@ -267,7 +267,7 @@ impl Areas {
         if area.surface.is_none() {
             let name = files.name.get(self.locale).to_owned();
             let own = events::surface(name, key.clone(), edition, cx);
-            self.left.add(own.set(owner.values.clone(), cx));
+            own.set(owner.values.clone(), cx);
             area.surface = Some(own);
             // Whoever draws the window has something to put in the area's place.
             cx.notify();

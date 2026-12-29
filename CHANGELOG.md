@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.123
+
+- What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and no window shows an area of one. This version changes how such an area shows much content.
+- **A view of a plugin's area that is more than one drawing is there whole after some frames.** It fills from the top down. Before, an ellipsis stood for all that one drawing had no room for. Most views are there in the first frame or in the second, and what waits for its turn has an empty place as large as it is taken to be. The ellipsis stands only past what a view may hold in all, some 200 short lines one below the other, and at the end of a single text that is more than a whole drawing.
+- Text in a script with thousands of signs is there whole too. A sign costs much only the first time that the area draws it, so a page of 43 lines takes 23 frames the first time, some 0.4 seconds, and three when the area comes back on screen.
+- What the plugin sends while a view fills waits for that, 30 frames at the most, and only the latest of it is shown. The answer to something that you do in the area does not wait.
+- Where so many texts change in the same moment that they are more than one drawing, some 130 to 170 short ones, the lower ones are an empty place for a frame or more. A table of four columns with up to 24 Latin letters in each, and a conversation whose last paragraph is no more than one drawing, have none.
+- With a screen reader, what is past the edges of the view comes once all in view is there, also when it takes some frames.
+- In the plugin API, a text that was drawn takes fewer units when it is drawn again, whatever its letters are, and another tree or other values take 2 units for each node. The documentation says how a view fills, what waits and what each thing takes.
+- GeppIO builds with GeppUI 0.1.17 now, up from 0.1.16.
+
 ## 0.2.0-beta.122
 
 - Nothing visible changes, and every stored file is read and written as before.

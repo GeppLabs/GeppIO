@@ -5,13 +5,15 @@ use geppio_plugin_api::view::Target;
 use geppui::testing::ViewTest;
 use gpui::{Role, TestAppContext};
 
+use super::budget::once_drawn;
 use super::{
-    Host, data, focus_on, give, heard, in_surface, name, on_surface, open, show, shown, typed,
+    Host, data, fill, focus_on, give, heard, in_surface, name, on_surface, open, show, shown, typed,
 };
-use crate::draw::cost::{self, DRAW_COST};
+use crate::draw::cost;
+use crate::draw::fill::VIEW_COST;
 use crate::testkit::{a_text, button, column, field, key, list, node, row, set, tabs, text};
 use crate::values::Values;
-use crate::words::{IN_A_LINE, LINE_COST, SIGN_COST};
+use crate::words::{AGAIN_COST, IN_A_LINE, LINE_COST};
 
 /// The node `own` in the row `row` of the list `rows`.
 fn in_row(row: &str, own: &str) -> Target {
@@ -81,7 +83,7 @@ fn a_correction_is_written_in_the_field(cx: &mut TestAppContext) {
 #[gpui::test]
 fn what_a_person_writes_is_drawn_whatever_it_costs(cx: &mut TestAppContext) {
     const SIGN: &str = "\u{4e00}";
-    let fits = (DRAW_COST - cost::FIELD - LINE_COST) / SIGN_COST;
+    let fits = (VIEW_COST - cost::FIELD - LINE_COST) / AGAIN_COST;
     let value = |count: usize| format!(r#""value":"{}","revision":1"#, SIGN.repeat(count));
     let mut host = open(cx, &field("f", &value(fits)));
     host.click("area-f");
@@ -96,9 +98,10 @@ fn what_a_person_writes_is_drawn_whatever_it_costs(cx: &mut TestAppContext) {
     focus_on(&mut host, None);
     show(&mut host, &field("f", r#""revision":1"#));
     assert!(on_surface(&mut host) && host.exists("area-f"));
-    // The same from the plugin is more than a draw takes.
+    // The same from the plugin is more than a view takes.
     let given = field("g", &value(fits + 1));
     show(&mut host, &given);
+    fill(&mut host);
     assert!(!host.exists("area-g") && host.exists("area-not-shown"));
 }
 
@@ -106,7 +109,7 @@ fn what_a_person_writes_is_drawn_whatever_it_costs(cx: &mut TestAppContext) {
 /// value would look like all of it. It costs what is after it nothing.
 #[gpui::test]
 fn the_field_that_the_person_is_in_stays_whatever_is_written_in_it(cx: &mut TestAppContext) {
-    let fits = (DRAW_COST - cost::STACK - cost::FIELD - LINE_COST) / SIGN_COST;
+    let fits = (VIEW_COST - cost::STACK - cost::FIELD - LINE_COST) / AGAIN_COST;
     let long = "\u{4e00}".repeat(fits + 9);
     let view = |more: &str| column("", &[&field("f", more), &button("after", "")]);
     let mut host = open(cx, &view(""));
@@ -124,25 +127,32 @@ fn the_field_that_the_person_is_in_stays_whatever_is_written_in_it(cx: &mut Test
     assert_eq!(heard(&mut host), [typed("f", &format!("{long}b"))]);
 }
 
-/// Nor does anything before it take its place: a text that grows is cut, what is after it is not
-/// drawn, and the field stays with its focus, in a stack and in the row of a list.
+/// Nor does anything before it take its place: where texts grow, the one that the view ends in is cut,
+/// what is after it is not drawn, and the field stays with its focus, in a stack and in the row of a
+/// list.
 #[gpui::test]
 fn what_grows_before_the_field_does_not_take_it_away(cx: &mut TestAppContext) {
-    let bound = r#"{"kind":"text","key":"t","text":{"bind":"status.text"}}"#;
-    let long = "\u{4e00}".repeat(DRAW_COST / SIGN_COST + 1);
+    const LETTERS: usize = 4_000;
+    let each = once_drawn(LETTERS);
+    let texts: Vec<String> = (0..=VIEW_COST / each)
+        .map(|n| format!(r#"{{"kind":"text","key":"t{n}","text":{{"bind":"status.text"}}}}"#))
+        .collect();
+    let texts: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let long = "x".repeat(LETTERS);
     let long = set(&Values::default(), &[("text", a_text(&long))]);
     let (own, after) = (field("f", ""), text("after", "x", ""));
     let stacked = column(
         "",
         &[
-            bound,
+            &row("", &texts),
             &column("", &[&own, &after]),
             &after.replace("after", "last"),
         ],
     );
     let listed = |rows: &[(&str, &str, &[&str])]| column("", &[&list("rows", rows, "")]);
-    let beside = listed(&[("r", "", &[bound, &own, &after])]);
-    let above = listed(&[("a", "", &[bound]), ("r", "", &[&own, &after])]);
+    let beside = [&texts[..], &[&own, &after]].concat();
+    let beside = listed(&[("r", "", &beside)]);
+    let above = listed(&[("a", "", &texts), ("r", "", &[&own, &after])]);
     let in_rows = ["area-rows-r-f", "area-rows-r-after"];
     for (view, target, ids) in [
         (stacked, node("f"), ["area-f", "area-after"]),
@@ -155,6 +165,7 @@ fn what_grows_before_the_field_does_not_take_it_away(cx: &mut TestAppContext) {
         heard(&mut host);
         assert!(ids.iter().all(|id| host.exists(id)), "{ids:?}");
         give(&mut host, &long);
+        fill(&mut host);
         assert!(host.exists(ids[0]) && !host.exists(ids[1]), "{ids:?}");
         assert!(in_surface(&mut host) && !on_surface(&mut host), "{ids:?}");
         host.type_text("b");
@@ -166,8 +177,8 @@ fn what_grows_before_the_field_does_not_take_it_away(cx: &mut TestAppContext) {
     }
 }
 
-/// Only the field is free. What it is in is paid for like the rest, and past the budget there is no
-/// more of it than the way to the field: of all the titles of a `tabs`, the open one with a sign.
+/// Only the field is free. What it is in is paid for like the rest, and past the end of the view there
+/// is no more of it than the way to the field: of all the titles of a `tabs`, the open one with a sign.
 /// So new titles in each tree cost a draw nothing, one `tabs` in another as deep as a tree goes: laid
 /// out as a whole, in a row, and laid flat, where those in view alone are drawn.
 #[gpui::test]
@@ -192,10 +203,12 @@ fn the_way_to_the_field_has_nothing_that_is_not_paid_for(cx: &mut TestAppContext
     };
     for is_flat in [false, true] {
         let mut host = open(cx, &view("x", is_flat));
+        fill(&mut host);
         assert_eq!(titles(&mut host).len(), 3 * DEEP);
         focus_on(&mut host, Some(node("f")));
         for sign in ["\u{4e00}", "\u{4e01}"] {
             show(&mut host, &view(&sign.repeat(IN_A_LINE), is_flat));
+            fill(&mut host);
             let left = titles(&mut host);
             let there = if is_flat { 1..DEEP } else { DEEP..DEEP + 1 };
             assert!(there.contains(&left.len()), "{is_flat}: {left:?}");

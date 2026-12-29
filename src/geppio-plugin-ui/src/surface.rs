@@ -69,20 +69,22 @@ impl Surface {
         Surface { area }
     }
 
-    /// Draws `prepared` from now on, or nothing. The one that it drew comes back, and nothing here
-    /// keeps a node of it: letting go of a large one takes time, which is not the interface's. What
-    /// is on screen keeps the texts that it shows until the next draw, and of a menu, also one that
-    /// is closed, the id, the key and the text of every option: those are let go here.
-    #[must_use = "the thread that prepares trees is to let go of it"]
-    pub fn show(&self, prepared: Option<Arc<Prepared>>, cx: &mut App) -> Option<Arc<Prepared>> {
-        self.area.update(cx, |area, cx| area.show(prepared, cx))
+    /// Draws `prepared` from its turn on, or nothing. That is the next frame, unless the tree that is
+    /// there takes more than one to fill the view: then this one waits for that, 30 frames at the most,
+    /// and one that comes meanwhile takes its place.
+    ///
+    /// The one that is drawn no more is let go of on a thread that is not the interface's, for a large
+    /// one takes time. What is on screen keeps the texts that it shows until the next draw, and of a
+    /// menu, also one that is closed, the id, the key and the text of every option: those are let go
+    /// here.
+    pub fn show(&self, prepared: Option<Arc<Prepared>>, cx: &mut App) {
+        self.area.update(cx, |area, cx| area.show(prepared, cx));
     }
 
-    /// The plugin's values are `values` from now on. The area is drawn again only when its tree
-    /// shows one that changed. The values before come back, as in [`Surface::show`].
-    #[must_use = "the thread that makes the values is to let go of them"]
-    pub fn set(&self, values: Arc<Values>, cx: &mut App) -> Arc<Values> {
-        self.area.update(cx, |area, cx| area.set(values, cx))
+    /// The plugin's values are `values` from their turn on, as in [`Surface::show`]. The area is drawn
+    /// again only when its tree shows one that changed.
+    pub fn set(&self, values: Arc<Values>, cx: &mut App) {
+        self.area.update(cx, |area, cx| area.set(values, cx));
     }
 
     /// Moves the focus to the node `target` of the tree, or to the area itself, for the plugin's

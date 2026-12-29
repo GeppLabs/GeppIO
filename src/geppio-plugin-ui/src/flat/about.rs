@@ -91,7 +91,7 @@ impl Height {
 }
 
 /// About how high `piece` is, which shows, and how wide where it has all the room that it wants.
-pub(super) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
+pub(crate) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
     let values = now.values;
     let wide = |text: &Worded, size: f32| text.now(values).map_or(0.0, |own| own.wide(size));
     let (height, width) = match piece.what() {
@@ -146,8 +146,13 @@ pub(super) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
             let (inside, width) = inside.unwrap_or_default();
             return (Height::fixed(CONTROL).above(inside), width.max(200.0));
         }
-        // Their list and their tabs say it.
-        What::ListItem { .. } | What::Tab { .. } => (0.0, 0.0),
+        // Not less than a row has: what draws it sees to that.
+        What::ListItem { .. } => {
+            let (inside, width, _) = side_by_side(piece, 8.0, now);
+            return (Height::fixed(10.0).above(inside), width + 18.0);
+        }
+        // Its `tabs` say it.
+        What::Tab { .. } => (0.0, 0.0),
     };
     (Height::fixed(height), width)
 }
@@ -157,7 +162,7 @@ fn text_of(text: &Worded, (size, line): (f32, f32), wrap: bool, values: &Values)
     let Some(words) = text.now(values) else {
         return (Height::fixed(line), 0.0);
     };
-    let (lines, wide) = (words.lines(), words.wide(size));
+    let (lines, wide) = (words.lines() as f32, words.wide(size));
     let height = if wrap {
         Height {
             fixed: 0.0,
@@ -190,15 +195,7 @@ fn stack_of(piece: &Piece, style: Option<&Stack>, now: Now<'_>) -> (Height, f32)
 /// The same of what is in `piece`, one beside the other, in several lines when it wraps.
 fn row_of(piece: &Piece, style: &Stack, now: Now<'_>) -> (Height, f32) {
     let (gap, padding) = (style.gap.pixels() as f32, style.padding.pixels() as f32);
-    let mut all = Height::default();
-    let (mut width, mut highest) = (0.0, 0.0_f32);
-    let there = piece.children().iter();
-    for child in there.filter(|own| own.is_there(now.values)) {
-        let (height, wide) = room_of(child, now);
-        all = all.beside(height);
-        width += wide + gap;
-        highest = highest.max(height.at(wide.max(1.0)));
-    }
+    let (mut all, width, highest) = side_by_side(piece, gap, now);
     if style.wrap && width > 0.0 {
         all = Height {
             fixed: -gap,
@@ -209,6 +206,21 @@ fn row_of(piece: &Piece, style: &Stack, now: Now<'_>) -> (Height, f32) {
     }
     all.fixed += padding * 2.0;
     (all, width + padding * 2.0)
+}
+
+/// The same of what is in `piece` alone, on one line, each followed by the `gap`; and the height of the
+/// highest where each has all the room that it wants.
+fn side_by_side(piece: &Piece, gap: f32, now: Now<'_>) -> (Height, f32, f32) {
+    let mut all = Height::default();
+    let (mut width, mut highest) = (0.0, 0.0_f32);
+    let there = piece.children().iter();
+    for child in there.filter(|own| own.is_there(now.values)) {
+        let (height, wide) = room_of(child, now);
+        all = all.beside(height);
+        width += wide + gap;
+        highest = highest.max(height.at(wide.max(1.0)));
+    }
+    (all, width, highest)
 }
 
 /// Whether a part that is `piece` has the titles of `tabs` alone: what is in the open one is parts of

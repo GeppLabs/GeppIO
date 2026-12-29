@@ -12,6 +12,8 @@ use gpui::{
     Window, div, prelude::FluentBuilder, transparent_black,
 };
 
+use super::place::Room;
+use super::turn::Turn;
 use super::{Drawn, InView, Pen, id, not_shown, ring, stack, wide};
 use crate::act::Did;
 use crate::kept::Shown;
@@ -72,6 +74,9 @@ pub(super) fn list(
     let same = own.same()?;
     let name = pen.name(label, Kind::List);
     let (state, shown) = pen.kept.list(own, same, pen.values);
+    if pen.kept.list_moves(same) {
+        pen.fill.moved();
+    }
     let count = shown.count();
     let focus = pen.focus(same, None);
     // The row that the keys are on shows the focus; without one, the list does.
@@ -113,21 +118,33 @@ pub(super) fn list(
 /// `listItem`: its children side by side. Tab goes from the list only to what is in the row that
 /// the keys are on.
 ///
-/// The first row that the draw does not pay for shows that there is more, and those after it are
-/// empty: the list has a place for each, and scrolls to them.
-pub(crate) fn row(own: &Arc<Piece>, state: &RowState, pen: &mut Pen<'_>) -> AnyElement {
+/// A row that waits is empty, and as high as it was, or as what is in it is taken to be. The first one
+/// that the view has no room for shows that there is more, and those after it are empty for good: the
+/// list has a place for each, and scrolls to them.
+pub(crate) fn row(
+    own: &Arc<Piece>,
+    rows: &Shown,
+    state: &RowState,
+    pen: &mut Pen<'_>,
+) -> AnyElement {
     let look = pen.look;
     let (t, m) = (&look.theme, look.metrics);
-    if pen.spent && !pen.is_on_way(own) {
-        return div().h(m.px(ROW)).into_any_element();
-    }
     (pen.aside, pen.within) = (!state.cursor, id(own));
-    let children = if pen.takes(own) {
-        stack::children(own, Axis::Horizontal, pen).elements
-    } else {
-        pen.said_more = true;
-        vec![not_shown(pen).element]
+    let children = match pen.turn(own) {
+        Turn::Drawn | Turn::Bare => stack::children(own, Axis::Horizontal, pen).elements,
+        Turn::Over if !std::mem::replace(&mut pen.said_more, true) => {
+            vec![not_shown(pen).element]
+        }
+        Turn::Waits | Turn::Letters => {
+            let had = rows.height(state.index);
+            let height = had.unwrap_or_else(|| Room::of(own, pen).height.max(m.px(ROW)));
+            return div().h(height).into_any_element();
+        }
+        Turn::Over => return div().h(m.px(ROW)).into_any_element(),
     };
+    // One that the view ends in is less than all of it.
+    let saw = (!pen.over).then(|| rows.sees(state.index));
+    let (least, around) = (m.px(ROW), (m.px(4.0) + m.border(1.0)) * 2.0);
     let keys = state.cursor && state.focused && pen.window.last_input_was_keyboard();
     let (chosen, hover) = (t.surface.blend(t.accent.opacity(0.18)), t.border);
     div()
@@ -145,6 +162,12 @@ pub(crate) fn row(own: &Arc<Piece>, state: &RowState, pen: &mut Pen<'_>) -> AnyE
                 row.bg(chosen)
             } else {
                 row.hover(move |row| row.bg(hover))
+            }
+        })
+        .on_children_prepainted(move |inside, _, _| {
+            let highest = inside.iter().map(|own| own.size.height).max();
+            if let Some(saw) = &saw {
+                saw(least.max(highest.unwrap_or_default() + around));
             }
         })
         .children(children)

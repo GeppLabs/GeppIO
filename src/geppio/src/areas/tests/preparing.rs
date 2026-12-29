@@ -72,6 +72,10 @@ fn told(held: &mut Held) -> Report {
 fn three(cx: &mut TestAppContext) -> (Held, Report) {
     let mut held = Held::new(cx);
     held.shows(&["one", "three", "five"]);
+    // Their view files were read side by side, in any order. The turns go on after the last of these.
+    for widget in ["one", "three", "five"] {
+        held.drawn(widget, &view_file());
+    }
     held.click("five", "send");
     held.follow();
     for widget in ["one", "three", "five"] {

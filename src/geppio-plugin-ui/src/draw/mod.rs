@@ -6,11 +6,16 @@ mod content;
 mod controls;
 pub(crate) mod cost;
 mod field;
+pub(crate) mod fill;
 pub(crate) mod flow;
+mod known;
 mod list;
+mod order;
+mod place;
 mod scroller;
 mod stack;
 mod tabs;
+mod turn;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -22,7 +27,7 @@ use geppui::focus::ControlFocus;
 use geppui::{Accessible, AutomationId, GroupKey, RowState, TabWay};
 use gpui::{
     AnyElement, App, Axis, Div, FocusHandle, IntoElement, ParentElement, Pixels, Role,
-    ScrollHandle, SharedString, Stateful, Styled, Window, div,
+    ScrollHandle, SharedString, Stateful, Styled, Window, div, px,
 };
 
 use crate::act::{Seen, Tell, Teller};
@@ -33,10 +38,14 @@ use crate::prepared::{Piece, Prepared, Same, What, Worded};
 use crate::surface::Application;
 use crate::values::Values;
 use crate::words::MORE;
+use turn::Turn;
 
-pub(crate) use cost::Purse;
+#[cfg(test)]
+pub(crate) use fill::Told;
+pub(crate) use fill::{Fill, Looks, PATIENCE, Taken};
 pub(crate) use flow::{Flowing, Why};
 pub(crate) use list::row;
+pub(crate) use order::Within;
 pub(crate) use scroller::Scroller;
 
 /// The corner of a control.
@@ -79,6 +88,30 @@ pub(crate) trait InView {
     fn tab(&self, laid: &Laid, tab: GroupKey, window: &mut Window, cx: &mut App) -> Stateful<Div>;
 }
 
+/// Where a person is, or is to be.
+#[derive(Default)]
+pub(crate) struct Way {
+    /// The field that they are in, or the node that has the focus, and what it is in, from the root
+    /// on; and then the same of a node that is to have the focus.
+    pub(crate) nodes: Vec<Arc<Piece>>,
+    /// So many of these are drawn past the end of the view too: those to a field that the person is in,
+    /// or to a node of something laid flat.
+    pub(crate) past_the_end: usize,
+}
+
+impl Way {
+    /// Whether `piece` is on it, past the end of the view or not.
+    fn has(&self, piece: &Piece, is_past_the_end: bool) -> bool {
+        let end = if is_past_the_end {
+            self.past_the_end
+        } else {
+            self.nodes.len()
+        };
+        let mut nodes = self.nodes[..end].iter();
+        nodes.any(|own| std::ptr::eq(&**own, piece))
+    }
+}
+
 /// What a draw goes by.
 pub(crate) struct Pen<'a> {
     pub(crate) tree: Option<&'a Arc<Prepared>>,
@@ -94,18 +127,18 @@ pub(crate) struct Pen<'a> {
     pub(crate) area: &'a Rc<dyn InView>,
     pub(crate) window: &'a Window,
     pub(crate) cx: &'a mut App,
-    /// What this draw may still cost, and what it did.
-    pub(crate) purse: Purse,
-    /// Whether something was more than was left: nothing else is drawn.
-    pub(crate) spent: bool,
+    /// What this frame may still cost, and what it leaves for the next one.
+    pub(crate) fill: &'a mut Fill,
+    /// What the place of a part costs that is not paid yet: its node pays for it.
+    pub(crate) part: usize,
+    /// Whether the view has no room for more: nothing else is drawn.
+    pub(crate) over: bool,
     /// Whether what is drawn says already that there is more.
     pub(crate) said_more: bool,
-    /// The field that the person is in, or the node of something laid flat that has the focus or is
-    /// to have it, and what it is in, from the root on. They are drawn whatever is left: nothing
-    /// goes from under a person's hands, and no focus to what is not there. Only a field that the
-    /// person is in is free: the rest is paid for like anything else, and past the budget there is
-    /// no more of it than the way to the node.
-    pub(crate) way: &'a [Arc<Piece>],
+    /// Where the person is, or is to be. It is drawn whatever is left: nothing goes from under a
+    /// person's hands, and no focus to what is not there. Only a field that the person is in is free:
+    /// the rest is paid for like anything else.
+    pub(crate) way: &'a Way,
     /// The id of the area, or of the row, that is drawn.
     pub(crate) within: SharedString,
     /// What is drawn, by the number that changes with its height, and the size of the area
@@ -125,27 +158,16 @@ impl Pen<'_> {
         flag.is_on(|bind| self.values.flag(bind))
     }
 
-    /// Takes `cost` from what is left. If that is less, the draw is over.
-    fn pay(&mut self, cost: usize) -> bool {
-        let left = self.purse.left.checked_sub(cost);
-        let left = left.filter(|_| !self.spent);
-        self.spent |= left.is_none();
-        self.purse.left = left.unwrap_or(self.purse.left);
-        left.is_some()
-    }
-
     /// Whether `piece` is what the person is in, or holds it.
     fn is_on_way(&self, piece: &Piece) -> bool {
-        self.way.iter().any(|own| std::ptr::eq(&**own, piece))
+        self.way.has(piece, self.over)
     }
 
-    /// Whether `piece`, which shows, is drawn: it is paid for, or it is on the way to the person.
-    fn takes(&mut self, piece: &Piece) -> bool {
-        let paid = !self.spent && {
-            let cost = cost::of(piece, self);
-            self.pay(cost)
-        };
-        paid || self.is_on_way(piece)
+    /// How wide the area is, CSS pixels: the window, before its first layout.
+    fn width(&self) -> f32 {
+        let own = Some(self.stay.1.width).filter(|own| *own > px(0.0));
+        let own = own.unwrap_or(self.window.viewport_size().width);
+        own / self.look.metrics.px(1.0)
     }
 
     /// The focus of a node that can have it now, or of its option `part`.
@@ -226,21 +248,45 @@ impl Drawn {
     }
 }
 
-/// What is drawn of `piece` in a stack that goes `along`; nothing for a node that is hidden, which
-/// takes no room, nor past what the draw may cost, but one sign for all of that.
+/// What is drawn of a node, or why nothing is.
+pub(crate) enum Shows {
+    This(Drawn),
+    /// Nothing: it is hidden, or has nothing to show, or the view ends before it.
+    Nothing,
+    /// Its turn comes in a later frame.
+    Waits,
+}
+
+/// What is drawn of `piece` in a stack that goes `along`: an empty place while it waits, and nothing
+/// for a node that is hidden, which takes no room, nor past the end of the view, but one sign for all
+/// of that.
 pub(crate) fn piece(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<Drawn> {
+    match shows(piece, along, pen) {
+        Shows::This(drawn) => Some(drawn),
+        Shows::Nothing => None,
+        Shows::Waits => Some(place::empty(piece, along, pen)),
+    }
+}
+
+/// The same, but for the empty place.
+fn shows(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
     if !piece.is_shown(pen.values) {
-        return None;
+        return Shows::Nothing;
     }
-    if let Err(instead) = paid(piece, pen) {
-        return instead;
+    if matches!(piece.what(), What::Text { .. }) {
+        return content::text(piece, along, pen);
     }
-    match piece.what() {
+    match pen.turn(piece) {
+        Turn::Drawn | Turn::Bare => {}
+        Turn::Waits => return Shows::Waits,
+        Turn::Letters => return Shows::This(place::letters(piece, along, pen)),
+        Turn::Over => return ends(pen),
+    }
+    let drawn = match piece.what() {
         What::Column(style) => Some(stack::stack(piece, style, Axis::Vertical, along, pen)),
         What::Row(style) => Some(stack::stack(piece, style, Axis::Horizontal, along, pen)),
         What::Scroll => stack::scroll(piece, along, pen),
         What::Divider => Some(stack::divider(along, pen)),
-        What::Text { .. } => content::text(piece, along, pen),
         What::Icon { icon, color, label } => {
             Some(content::icon(piece, *icon, *color, label.as_ref(), pen))
         }
@@ -256,21 +302,22 @@ pub(crate) fn piece(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Optio
         What::Segmented(own) => choice::segmented(piece, own, along, pen),
         What::List { label, .. } => list::list(piece, label, along, pen),
         What::Tabs { label, .. } => tabs::tabs(piece, label, along, pen),
-        // Their list and their tabs draw them.
-        What::ListItem { .. } | What::Tab { .. } => None,
+        // A text was drawn above, and a list and `tabs` draw these.
+        What::Text { .. } | What::ListItem { .. } | What::Tab { .. } => None,
+    };
+    drawn.map_or(Shows::Nothing, Shows::This)
+}
+
+/// The view has no room for a node: one sign stands for it and for all that comes after it.
+fn ends(pen: &mut Pen<'_>) -> Shows {
+    if std::mem::replace(&mut pen.said_more, true) {
+        Shows::Nothing
+    } else {
+        Shows::This(not_shown(pen))
     }
 }
 
-/// Takes what `piece` costs, which shows, or gives what is drawn instead of it.
-fn paid(piece: &Piece, pen: &mut Pen<'_>) -> Result<(), Option<Drawn>> {
-    if pen.takes(piece) {
-        return Ok(());
-    }
-    let said = std::mem::replace(&mut pen.said_more, true);
-    Err((!said).then(|| not_shown(pen)))
-}
-
-/// What stands for the node that a draw does not pay for, and for all that comes after it: a person
+/// What stands for the node that the view has no room for, and for all that comes after it: a person
 /// sees that there is more.
 fn not_shown(pen: &Pen<'_>) -> Drawn {
     let own = div()

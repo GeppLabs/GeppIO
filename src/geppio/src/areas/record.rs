@@ -168,9 +168,8 @@ impl Area {
         if let Some(latest) = self.latest.take() {
             left.add(latest.tree);
         }
-        let shown = self.surface.as_ref();
-        if let Some(shown) = shown.and_then(|surface| surface.show(None, cx)) {
-            left.add(shown);
+        if let Some(surface) = &self.surface {
+            surface.show(None, cx);
         }
     }
 
@@ -182,7 +181,7 @@ impl Area {
         }
         self.lost = 0;
         if let Some(surface) = self.surface.take() {
-            left.add(surface.set(Arc::default(), cx));
+            surface.set(Arc::default(), cx);
         }
     }
 
@@ -299,7 +298,7 @@ impl Owner {
         for area in self.areas.values_mut() {
             area.empties(left, cx);
             if let Some(surface) = &area.surface {
-                left.add(surface.set(Arc::default(), cx));
+                surface.set(Arc::default(), cx);
             }
         }
         let open: Vec<_> = self.areas.keys().cloned().collect();

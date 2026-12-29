@@ -78,7 +78,7 @@ fn what_is_chosen_is_the_option_that_was_drawn(cx: &mut TestAppContext) {
         let position = host.bounds(id).center();
         host.update(|host, window, cx| {
             let next = prepared(&of(&["a b", "a.b"]));
-            drop(host.surface.show(Some(next), cx));
+            host.surface.show(Some(next), cx);
             let (button, modifiers) = (MouseButton::Left, Modifiers::none());
             let down = MouseDownEvent {
                 button,

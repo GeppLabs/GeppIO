@@ -189,7 +189,7 @@ impl Areas {
                 .values()
                 .filter_map(|area| area.surface.as_ref())
             {
-                self.left.add(surface.set(values.clone(), cx));
+                surface.set(values.clone(), cx);
             }
             self.left.add(std::mem::replace(&mut owner.values, values));
         }
@@ -204,7 +204,7 @@ impl Areas {
         match area {
             Some((surface, area, number)) => {
                 area.shown = number;
-                self.left.add(surface.show(done.tree, cx));
+                surface.show(done.tree, cx);
             }
             None => self.left.add(done.tree),
         }

@@ -11,7 +11,8 @@ use gpui::{
 
 use super::places::rect;
 use super::{
-    AREA, Host, draws, focus_on, give, on_surface, open, open_with, prepared, resize, show, shown,
+    AREA, Host, draws, focus_on, give, on_surface, open, open_with, prepared, resize, show,
+    show_nothing, shown,
 };
 use crate::prepared::FEW;
 use crate::testkit::{
@@ -469,7 +470,7 @@ fn who_leaves_the_start_is_not_held_there(cx: &mut TestAppContext) {
                 host.cx().update(|window, cx| {
                     act(window, cx);
                     if comes {
-                        drop(surface.set(value, cx));
+                        surface.set(value, cx);
                     }
                 });
                 host.settle();
@@ -508,15 +509,13 @@ fn nothing_is_kept_of_a_tree_that_was_laid_flat(cx: &mut TestAppContext) {
     let first = first.each_ref().map(String::as_str);
     for view in [before_lines(&first, 200), in_a_scroll(&first, 200)] {
         let tree = prepared(&view);
-        let mut host = open_with(cx, move |surface, cx| {
-            assert!(surface.show(Some(tree), cx).is_none());
-        });
+        let kept = std::sync::Arc::downgrade(&tree);
+        let mut host = open_with(cx, move |surface, cx| surface.show(Some(tree), cx));
         focus_on(&mut host, Some(node("f")));
         wheel(&mut host, -900.0);
-        host.update(|host, _, cx| {
-            let before = host.surface.show(None, cx).expect("it showed a tree");
-            assert_eq!(std::sync::Arc::strong_count(&before), 1);
-        });
+        assert_eq!(kept.strong_count(), 1);
+        show_nothing(&mut host);
+        assert_eq!(kept.strong_count(), 0);
     }
 }
 

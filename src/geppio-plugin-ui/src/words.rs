@@ -1,7 +1,9 @@
-//! A text as an area draws and announces it, worked out once: what draws it reads it no more. It is
+//! A text as an area draws and announces it, worked out once, off the interface's thread. It is
 //! counted twice: by how much there is of it, which is what a tree and its fields hold, and by what
-//! it costs to draw.
+//! it costs to draw, which goes by where it is and by the signs that were drawn before.
 
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use geppio_plugin_api::text::{combining, invisible};
@@ -21,23 +23,25 @@ pub(crate) const LETTER_COST: usize = 4;
 /// them.
 pub(crate) const CLUSTER_COST: usize = 28;
 /// A sign of the east of Asia or a symbol: there are thousands of them, and this is the cost of one
-/// that the window never drew. One that it did costs a fifteenth of it, but nothing says which
-/// those are. The letters of an alphabet are few, so they are counted as drawn.
+/// that was not drawn yet. The letters of an alphabet are few, so they are counted as drawn.
 pub(crate) const SIGN_COST: usize = 600;
 /// The same of an emoji, which has colors.
 pub(crate) const EMOJI_COST: usize = 900;
-/// What it costs at most to shape a letter again that this draw has shaped already.
+/// What a letter or a sign costs at most once it was drawn, and to shape it once more.
 pub(crate) const AGAIN_COST: usize = 40;
 
 /// At how many widths a stack tries a text that goes on in other lines.
 pub(crate) const WIDTHS: usize = 2;
+/// What a text that goes on in other lines costs besides, and half as much again for each letter:
+/// the stacks that it is in try it at several widths.
+pub(crate) const WRAP: usize = 40;
 
 /// The most that a place of one line shows of a text, in UTF-16 units: the option of a menu, a
 /// title, a tooltip. Nobody sees more of it.
 pub(crate) const IN_A_LINE: usize = 256;
 
 /// The last character of a text that was cut, as the contract cuts one.
-const CUT: char = '\u{2026}';
+pub(crate) const CUT: char = '\u{2026}';
 /// The same alone: it stands for all that is not shown.
 pub(crate) const MORE: &str = "\u{2026}";
 /// What the contract puts around each line of an argument, so that its direction is its own.
@@ -50,18 +54,68 @@ const AFTER: char = '\u{200e}';
 /// there is of it, what it costs to draw and whether there is anything to see in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Words {
-    text: Arc<str>,
+    letters: Letters,
     size: usize,
-    cost: usize,
     lines: u32,
+    /// How many of its units its lines show where each is cut at its end.
+    cut: usize,
     /// How wide its lines are together, about, in hundredths of the size of the letters.
     wide: u32,
     seen: bool,
-    /// What it costs besides where it goes on in other lines.
-    its_lines: usize,
+    /// Whether a letter in it is written from the right.
+    turns: bool,
     /// What a place of one line shows of it, when that is less than all: cut once, by the thread
     /// that worked the text out, however many draws show it.
     line: Option<Arc<Words>>,
+}
+
+/// The letters of a text, to find the same ones by: another text that has them is the same.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Letters {
+    /// Worked out with the text, so that looking for a long one is no more work than for a short one.
+    number: u64,
+    text: Arc<str>,
+}
+
+impl Hash for Letters {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.number);
+    }
+}
+
+impl From<String> for Letters {
+    fn from(text: String) -> Letters {
+        let mut number = DefaultHasher::new();
+        text.hash(&mut number);
+        Letters {
+            number: number.finish(),
+            text: text.into(),
+        }
+    }
+}
+
+/// How the lines of a text are laid out where it is, for what that costs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Laying {
+    /// Each once: what is cut of it is cut where it is laid out.
+    Once,
+    /// What fits of a line that has less room than it needs is shaped once more, with the ellipsis.
+    /// Whether it does comes out of the layout, after the price: so it pays for that, also when it
+    /// does.
+    Cut,
+    /// They go on in other lines, and the stacks that it is in try it at several widths.
+    Wraps,
+}
+
+/// How far a text is paid for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Far {
+    /// So many bytes of it.
+    pub(crate) end: usize,
+    /// What they cost.
+    pub(crate) cost: usize,
+    /// So much of that is for signs that were not drawn yet: once they are, they cost as much less.
+    pub(crate) of_signs: usize,
 }
 
 impl Words {
@@ -87,7 +141,7 @@ impl Words {
     fn counted(text: String, seen: bool) -> Words {
         let mut own = Words::of_one_draw(text, seen);
         if own.size > LINE_SIZE + IN_A_LINE {
-            let line = own.part(LINE_SIZE + IN_A_LINE, LINE_SIZE, size);
+            let line = own.part(LINE_SIZE + IN_A_LINE);
             own.line = Some(Arc::new(Words::of_one_draw(line, seen)));
         }
         own
@@ -97,23 +151,24 @@ impl Words {
     fn of_one_draw(text: String, seen: bool) -> Words {
         Words {
             size: size_of(&text),
-            cost: cost_of(&text),
             lines: 1 + text.chars().filter(|own| *own == '\n').count() as u32,
+            cut: text.split('\n').map(in_a_line).sum(),
             wide: text.chars().map(wide).sum(),
             seen,
-            its_lines: if text.contains(turns) {
-                WIDTHS * cost_again(&text, usize::MAX)
-            } else {
-                0
-            },
-            text: text.into(),
+            turns: text.contains(turns),
+            letters: text.into(),
             line: None,
         }
     }
 
     /// The text.
     pub(crate) fn text(&self) -> &Arc<str> {
-        &self.text
+        &self.letters.text
+    }
+
+    /// The same, to find it by.
+    pub(crate) fn letters(&self) -> &Letters {
+        &self.letters
     }
 
     /// How much there is of it: its UTF-16 units, and [`LINE_SIZE`] for each of its lines.
@@ -121,14 +176,19 @@ impl Words {
         self.size
     }
 
-    /// What it costs to draw, all of it.
-    pub(crate) fn cost(&self) -> usize {
-        self.cost
+    /// How many UTF-16 units there are to draw of it: all of them where a line `wraps`, and of each no
+    /// more than [`IN_A_LINE`] where it is cut at its end.
+    pub(crate) fn drawn(&self, wraps: bool) -> usize {
+        if wraps {
+            self.size - LINE_SIZE * self.lines()
+        } else {
+            self.cut
+        }
     }
 
     /// How many lines it has where none goes on in another.
-    pub(crate) fn lines(&self) -> f32 {
-        self.lines as f32
+    pub(crate) fn lines(&self) -> usize {
+        self.lines as usize
     }
 
     /// How wide its lines are together, about, in letters of this size: what is drawn tells.
@@ -141,17 +201,25 @@ impl Words {
         self.line.as_deref().unwrap_or(self)
     }
 
-    /// What it costs besides when its place is narrower than its lines: what fits of each is shaped
-    /// once more, with the ellipsis.
-    pub(crate) fn cost_of_a_cut(&self) -> usize {
-        cost_again(&self.text, IN_A_LINE)
+    /// How its lines are laid out in a place of one line each that lays out each once: one that is
+    /// written from the right is cut by laying it out again.
+    pub(crate) fn on_a_line(&self) -> Laying {
+        if self.turns {
+            Laying::Cut
+        } else {
+            Laying::Once
+        }
     }
 
-    /// What it costs besides where it goes on in other lines: nothing, for the line that was shaped
-    /// is only cut. One that is written from the right is cut first and shaped line by line then,
-    /// at each of the [`WIDTHS`] that the stacks it is in try it at.
-    pub(crate) fn cost_of_its_lines(&self) -> usize {
-        self.its_lines
+    /// As far as `most` pays for drawing it where it is laid out so ([`far`]).
+    pub(crate) fn far(
+        &self,
+        laying: Laying,
+        most: usize,
+        known: impl Fn(char) -> bool,
+        signs: &mut HashSet<char>,
+    ) -> Far {
+        far(&self.letters.text, (laying, self.turns), most, known, signs)
     }
 
     /// Whether it has anything to see. A name that has nothing is not one: what it would name is
@@ -160,13 +228,17 @@ impl Words {
         self.seen
     }
 
-    /// These, if `left` pays for drawing them; if not, as much of them as it pays for, cut as every
-    /// text that is too long. A cut always shows: with nothing left, it is all there is.
-    pub(crate) fn cut_to(self, left: usize) -> Words {
-        if self.cost <= left {
-            return self;
-        }
-        Words::of_one_draw(self.part(left, LINE_COST, cost), self.seen)
+    /// The first `end` bytes of them, a place between two characters: cut as every text that is too
+    /// long, or without a sign of it.
+    pub(crate) fn beginning(&self, end: usize, sign: bool) -> Words {
+        let text = &self.letters.text[..end];
+        let mark = text.chars().rev().find(|own| [OPEN, CLOSE].contains(own));
+        let inside = mark == Some(OPEN);
+        let mut own = String::with_capacity(end + CUT.len_utf8() + CLOSE.len_utf8());
+        own.push_str(text);
+        own.extend(sign.then_some(CUT));
+        own.extend(inside.then_some(CLOSE));
+        Words::of_one_draw(own, self.seen)
     }
 
     /// These, if they are no more than `most` ([`Words::size`]); if not, that much of them, cut the
@@ -175,7 +247,7 @@ impl Words {
         if self.size <= most {
             return self;
         }
-        Words::counted(self.part(most, LINE_SIZE, size), self.seen)
+        Words::counted(self.part(most), self.seen)
     }
 
     /// These in a place that shows no more than `units` of them, fewer than [`IN_A_LINE`].
@@ -183,29 +255,17 @@ impl Words {
         self.in_a_line().clone().held_to(LINE_SIZE + units)
     }
 
-    /// As much of them as `most` has room for, when a line counts as `line` and a character as
-    /// `each` says.
-    fn part(&self, most: usize, line: usize, each: fn(char) -> usize) -> String {
-        let (mut spent, mut end, mut inside) = (line + each(CUT), 0, false);
-        for (at, character) in self.text.char_indices() {
-            let next = spent + each(character);
-            if next > most {
+    /// As much of them as `most` has room for ([`Words::size`]), with the ellipsis.
+    fn part(&self, most: usize) -> String {
+        let (mut spent, mut end) = (LINE_SIZE + size(CUT), 0);
+        for (at, character) in self.letters.text.char_indices() {
+            spent += size(character);
+            if spent > most {
                 break;
             }
-            (spent, end) = (next, at + character.len_utf8());
-            inside = match character {
-                OPEN => true,
-                CLOSE => false,
-                _ => inside,
-            };
+            end = at + character.len_utf8();
         }
-        let mut text = String::with_capacity(end + CUT.len_utf8() + CLOSE.len_utf8());
-        text.push_str(&self.text[..end]);
-        text.push(CUT);
-        if inside {
-            text.push(CLOSE);
-        }
-        text
+        self.beginning(end, true).letters.text.as_ref().to_owned()
     }
 }
 
@@ -221,22 +281,72 @@ pub(crate) fn size_of(text: &str) -> usize {
     LINE_SIZE + text.chars().map(size).sum::<usize>()
 }
 
-/// What `text` costs to draw, whatever it holds ([`Words::cost`]).
+/// How many units a place of one line shows of `line`, which is one.
+fn in_a_line(line: &str) -> usize {
+    (size_of(line) - LINE_SIZE).min(IN_A_LINE)
+}
+
+/// About what `text` costs to draw, whatever it holds, when none of its signs was drawn yet.
 pub(crate) fn cost_of(text: &str) -> usize {
     LINE_COST + text.chars().map(cost).sum::<usize>()
 }
 
-/// What it costs to shape `most` letters of each line of `text` once more.
-fn cost_again(text: &str, most: usize) -> usize {
-    let line = |line: &str| {
-        let letters = line.chars().take(most);
-        LINE_COST + letters.map(|own| cost(own).min(AGAIN_COST)).sum::<usize>()
+/// As far as `most` pays for drawing `text` where it is laid out so and a letter in it is written from
+/// the right or not. The signs that were not drawn yet, neither by what is `known` nor in `signs`,
+/// go into `signs`.
+pub(crate) fn far(
+    text: &str,
+    (laying, turns): (Laying, bool),
+    most: usize,
+    known: impl Fn(char) -> bool,
+    signs: &mut HashSet<char>,
+) -> Far {
+    // A line that is written from the right is cut first and shaped line by line then, at each of the
+    // widths. Of any other one the line that was shaped is only cut.
+    let again = match laying {
+        Laying::Once => 0,
+        Laying::Cut => 1,
+        Laying::Wraps => WIDTHS * usize::from(turns),
     };
-    text.split('\n').map(line).sum()
+    let a_line = LINE_COST * (1 + again);
+    let mut own = Far {
+        cost: a_line + if laying == Laying::Wraps { WRAP } else { 0 },
+        ..Far::default()
+    };
+    let mut in_the_line = 0;
+    for (nth, (at, character)) in text.char_indices().enumerate() {
+        let full = cost(character);
+        let is_new = full >= SIGN_COST && !known(character) && !signs.contains(&character);
+        // Every second letter costs one more for those widths.
+        let tried = usize::from(laying == Laying::Wraps && nth % 2 == 1);
+        let price = if character == '\n' {
+            in_the_line = 0;
+            a_line
+        } else {
+            in_the_line += 1;
+            let (shaped, is_cut) = (full.min(AGAIN_COST), in_the_line > IN_A_LINE);
+            let once_more = if laying == Laying::Cut && is_cut {
+                0
+            } else {
+                again * shaped
+            };
+            once_more + if is_new { full } else { shaped }
+        };
+        let next = own.cost + price + tried;
+        if next > most {
+            break;
+        }
+        (own.cost, own.end) = (next, at + character.len_utf8());
+        if is_new {
+            own.of_signs += full - AGAIN_COST;
+            signs.insert(character);
+        }
+    }
+    own
 }
 
 /// What a character counts for; a line feed starts another line.
-fn size(character: char) -> usize {
+pub(crate) fn size(character: char) -> usize {
     match character {
         '\n' => LINE_SIZE,
         AFTER => 0,

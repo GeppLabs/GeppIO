@@ -7,21 +7,22 @@ use std::sync::Arc;
 use geppio_plugin_api::icon::Icon;
 use geppio_plugin_api::view::Color;
 use geppio_plugin_api::view::kind::TextVariant;
-use geppui::{Accessible, AutomationId, empty_state, wrapped_text};
+use geppui::{Accessible, AutomationId, empty_state, kept_text, wrapped_text};
 use gpui::{
     App, Axis, Bounds, Div, ParentElement, Pixels, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
-use super::cost::{self, on_a_line, on_many_lines};
-use super::{Drawn, Pen, id, piece, placed};
+use super::turn::Says;
+use super::{Drawn, Pen, Shows, ends, id, piece, place, placed};
 use crate::look::{BADGE, ICON, glyph};
 use crate::prepared::{Piece, What, Worded};
 
 /// `text`: its lines, each cut at its end or going on in others. It is drawn inside its own box, so
-/// marks stacked over a letter cover nothing beside it. One that is more than the draw has left is
-/// cut there, and is the last thing that is drawn.
-pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<Drawn> {
+/// marks stacked over a letter cover nothing beside it. One that is more than there is for it goes as
+/// far as that, in the room of the whole, and on from there in the next frame; one that is more than a
+/// whole draw is cut where that ends.
+pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
     let What::Text {
         text,
         variant,
@@ -29,18 +30,16 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<D
         wrap,
     } = own.what()
     else {
-        return None;
+        return Shows::Nothing;
     };
     let words = text.now(pen.values).cloned().unwrap_or_default();
-    let on_its_lines = if *wrap { on_many_lines } else { on_a_line };
-    let words = if pen.pay(on_its_lines(&words)) {
-        words
-    } else {
-        // What is left is spent on the part that is drawn, or each list would have it again.
-        pen.said_more = true;
-        let times = cost::times(&words, *wrap);
-        words.cut_to(std::mem::take(&mut pen.purse.left) / times)
+    let (words, goes_on) = match pen.says(own, words, (*variant, *wrap)) {
+        Says::All(words) => (words, false),
+        Says::First(words) => (words, true),
+        Says::Waits => return Shows::Waits,
+        Says::Over => return ends(pen),
     };
+    let room = goes_on.then(|| place::Room::of(own, pen));
     let words = SharedString::from(words.text());
     let look = pen.look;
     let letters = look.letters(*variant);
@@ -50,8 +49,10 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<D
     // How many lines a text has that goes on in others depends on the width.
     let height = (*wrap && pen.beside).then(|| pen.kept.height(own.id(), least));
     let least = height.as_ref().map_or(least, |height| height.get());
+    let least = room.as_ref().map_or(least, |room| room.height.max(least));
     let element = placed(div(), along, None, false)
         .overflow_hidden()
+        .when_some(room.as_ref(), |el, room| el.min_h(room.height))
         .text_size(m.px(letters.size))
         .line_height(line)
         .font_weight(letters.weight)
@@ -60,17 +61,23 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<D
         .when_some(height, |el, height| el.on_children_prepainted(sees(height)));
     let element = said(element, own, *variant, words.clone());
     let element = if *wrap {
-        element.child(wrapped_text(words))
+        element.child(wrapped_text(words).kept())
     } else if lines == 1 {
-        element.truncate().child(words)
+        element.truncate().child(kept_text(0_usize, words))
     } else {
         // Each line is cut by itself, so each is a text of its own; an empty one has its height.
-        let lines = words
-            .split('\n')
-            .map(|line| div().truncate().child(SharedString::from(line.to_owned())));
+        let lines = words.split('\n').enumerate();
+        let lines = lines.map(|(at, line)| {
+            let line = kept_text(at, SharedString::from(line.to_owned()));
+            div().truncate().child(line)
+        });
         element.flex().flex_col().children(lines)
     };
-    Some(Drawn::whole(element, least))
+    // As wide as the whole of it asks for, and no wider than there is place: it goes on in other
+    // lines as it will in the end, and nothing beside it moves.
+    let whole = room.map(|room| div().flex_none().h_0().w(room.width));
+    let element = element.children(whole);
+    Shows::This(Drawn::whole(element, least))
 }
 
 /// What sees how high the only child of a node is, and asks for another draw when that is not the

@@ -71,14 +71,14 @@ pub(super) struct Strip {
 
 /// The titles of `tabs` in a line, which scrolls when they do not fit.
 ///
-/// Past the budget they are drawn only when what the person is in is in the open tab: then that one
-/// is there alone, and a sign stands for what the titles say.
+/// Past the end of the view they are drawn only when what the person is in is in the open tab: then
+/// that one is there alone, and a sign stands for what the titles say.
 pub(super) fn titles(own: &Arc<Piece>, label: &Worded, pen: &mut Pen<'_>) -> Option<Strip> {
     let same = own.same()?;
     let name = pen.name(label, Kind::Tabs);
     let (state, numbers) = pen.kept.strip(own, same);
     let chosen = pen.kept.chosen(same);
-    let unpaid = pen.spent;
+    let is_bare = pen.over;
     let mut titles = Vec::with_capacity(numbers.len());
     let mut open = None;
     for (tab, number) in std::iter::zip(own.children(), numbers) {
@@ -89,14 +89,14 @@ pub(super) fn titles(own: &Arc<Piece>, label: &Worded, pen: &mut Pen<'_>) -> Opt
             continue;
         }
         let is_open = tab.key() == chosen;
-        if unpaid && !is_open {
+        if is_bare && !is_open {
             continue;
         }
         let name = pen.name(label, Kind::Tab);
         if is_open {
             open = Some((number, tab.clone(), name.clone()));
         }
-        let text = if unpaid {
+        let text = if is_bare {
             MORE.into()
         } else {
             pen.line(label).unwrap_or_default()

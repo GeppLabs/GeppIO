@@ -8,9 +8,16 @@ use geppui::ScrollTo;
 use geppui::testing::ViewTest;
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext};
 
-use super::{Host, chose, draws, focus_on, give, heard, name, open, show, shown, turned};
+use super::filling::tall;
+use super::places::rect;
+use super::{
+    Host, chose, draws, fill, focus_on, give, heard, name, next_frame, one_frame, open, show,
+    shown, turned,
+};
 use crate::act::{Did, Seen};
-use crate::testkit::{a_flag, a_text, button, column, field, key, list, node, scroll, set, text};
+use crate::testkit::{
+    a_flag, a_text, button, column, field, key, list, node, prepared, row, scroll, set, text,
+};
 use crate::values::Values;
 
 /// The list `rows` of these rows, each with these nodes in it.
@@ -351,4 +358,108 @@ fn only_the_row_that_is_chosen_is_activated(cx: &mut TestAppContext) {
     assert_eq!(activate(&mut host, 1), []);
     assert_eq!(activate(&mut host, 2), [activated("rm-all")]);
     assert_eq!(activate(&mut host, 3), [], "no row has this number");
+}
+
+/// Draws the first frame alone in which the row at `index` is the first one in view.
+fn comes_to(host: &mut ViewTest<Host>, index: usize) {
+    one_frame(host, |surface, cx| {
+        surface.area.update(cx, |area, cx| {
+            let state = area.kept.state_of("rows").expect("it is drawn");
+            state.scroll_to(index, ScrollTo::Top);
+            cx.notify();
+        });
+    });
+}
+
+/// A row that waits for its turn has the room that what is in it is taken to need, and one that was
+/// drawn before the height that it had: nothing under it goes up and down as it comes and goes.
+#[gpui::test]
+fn a_row_that_waits_keeps_its_place(cx: &mut TestAppContext) {
+    // A few of these are a frame. The signs are taken to be wider than the letters of a test are, so
+    // there are fewer lines than one knows before they are laid out. No two are the same text, which
+    // would be there at once.
+    let (word, signs) = ("a".repeat(50), "\u{4e00}".repeat(110));
+    let own = |n: usize| {
+        text(
+            "t",
+            &format!("{n:02} {word} {signs} {word}"),
+            r#""wrap":true"#,
+        )
+    };
+    let texts: Vec<String> = (0..60).map(own).collect();
+    let keys: Vec<String> = (0..60).map(|n| format!("r{n}")).collect();
+    let inside: Vec<[&str; 1]> = texts.iter().map(|own| [own.as_str()]).collect();
+    let rows = std::iter::zip(&keys, &inside).map(|(key, own)| (key.as_str(), "", &own[..]));
+    let next = prepared(&list("rows", &rows.collect::<Vec<_>>(), ""));
+    let mut host = tall(cx, 43);
+    let (row, inside) = ("area-rows-row-9", "area-rows-r8-t");
+    // While it waits, and once it is there.
+    let heights = |host: &mut ViewTest<Host>| {
+        let (mut waits, mut is_there) = (Vec::new(), Vec::new());
+        loop {
+            if host.exists(row) {
+                let height = rect(host, row).3;
+                if host.exists(inside) {
+                    is_there.push(height);
+                } else {
+                    waits.push(height);
+                }
+            }
+            if !next_frame(host) {
+                return (waits, is_there);
+            }
+        }
+    };
+    one_frame(&mut host, |surface, cx| surface.show(Some(next), cx));
+    let (taken, had) = heights(&mut host);
+    assert!(!taken.is_empty() && !had.is_empty(), "{taken:?}, {had:?}");
+    let (taken, had) = (taken[taken.len() - 1], had[0]);
+    assert!(
+        taken > 28.0 && (taken - had).abs() < 40.0 && taken != had,
+        "{taken}, {had}"
+    );
+    scroll_to(&mut host, 59);
+    fill(&mut host);
+    assert!(!host.exists(row));
+    comes_to(&mut host, 0);
+    let (waits, is_there) = heights(&mut host);
+    assert!(!waits.is_empty() && !is_there.is_empty(), "{waits:?}");
+    assert!(
+        waits.iter().chain(&is_there).all(|own| *own == had),
+        "{waits:?}, {is_there:?}, {had}"
+    );
+}
+
+/// A row that the view ended in was never there whole, so nothing is known of how high it is.
+#[gpui::test]
+fn a_row_that_the_view_ends_in_tells_no_height(cx: &mut TestAppContext) {
+    let line = |n: usize| {
+        let own = (0..30).map(|at| text(&format!("t{n}x{at}"), &format!("{n}x{at}"), ""));
+        let own: Vec<String> = own.collect();
+        row("", &own.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let inside = |n: usize| {
+        let lines = [line(3 * n), line(3 * n + 1), line(3 * n + 2)];
+        column("", &lines.each_ref().map(String::as_str))
+    };
+    let inside: Vec<String> = (0..40).map(inside).collect();
+    let keys: Vec<String> = (0..40).map(|n| format!("r{n}")).collect();
+    let inside: Vec<[&str; 1]> = inside.iter().map(|own| [own.as_str()]).collect();
+    let rows = std::iter::zip(&keys, &inside).map(|(key, own)| (key.as_str(), "", &own[..]));
+    let mut host = tall(cx, 43);
+    show(&mut host, &list("rows", &rows.collect::<Vec<_>>(), ""));
+    fill(&mut host);
+    let height =
+        |host: &mut ViewTest<Host>, n: usize| rect(host, &format!("area-rows-row-{}", n + 1)).3;
+    let whole = height(&mut host, 0);
+    let end = (1..12).find(|n| height(&mut host, *n) < whole);
+    let end = end.expect("the view ends in view");
+    assert!(end > 4 && whole > 56.0, "{end}, {whole}");
+    scroll_to(&mut host, 39);
+    fill(&mut host);
+    // Both wait, and nobody ever saw the next one.
+    comes_to(&mut host, end - 3);
+    assert!(!host.exists(&format!("area-rows-r{end}-t{}x0", 3 * end)));
+    let both = [end, end + 1].map(|n| height(&mut host, n));
+    assert!(both[0] == both[1] && both[0] > 56.0, "{both:?}, {whole}");
 }

@@ -10,7 +10,7 @@ use gpui::{
 };
 
 use super::Area;
-use crate::draw::{self, Flowing, InView, Pen, Why, flow};
+use crate::draw::{self, Flowing, InView, Pen, Why, Within, flow};
 use crate::flat::Laid;
 use crate::kept::Shown;
 use crate::look::Look;
@@ -97,19 +97,18 @@ impl Area {
             area: &self.drawer,
             window,
             cx,
-            purse: self.purse,
+            fill: &mut self.fill,
+            part: 0,
             within: self.id.clone().unwrap_or_default(),
             stay: (self.contents, self.size),
             place: self.bar.handle(),
-            spent: false,
+            over: false,
             said_more: false,
             way: &self.way,
             beside,
             aside: false,
         };
-        let drawn = draw(&mut pen);
-        self.purse = pen.purse;
-        drawn
+        draw(&mut pen)
     }
 
     /// What all that it shows costs, worked out as far as `most`.
@@ -122,7 +121,11 @@ impl Area {
     ) -> usize {
         self.draw(false, window, cx, |pen| {
             let root = pen.tree.map(|tree| tree.root().clone());
-            root.map_or(0, |root| draw::cost::price(&root, most, pen))
+            root.map_or(0, |root| {
+                let (again, _) = draw::cost::whole(&root, most, pen);
+                assert_eq!(draw::cost::whole_again(&root, most, pen), again);
+                again
+            })
         })
     }
 
@@ -152,12 +155,12 @@ impl Area {
         let Some(own) = list.list() else {
             return Vec::new();
         };
+        if let Some(tree) = &self.shown {
+            self.fill.goes_into(Within::of(tree, &own));
+        }
         let drawn = self.draw(false, window, cx, |pen| {
-            let before = pen.purse.left;
-            let row = |state: &RowState| draw::row(list.row(&own, state.index), state, pen);
-            let drawn = rows.iter().map(row).collect();
-            pen.purse.drew_rows(before - pen.purse.left, pen.spent);
-            drawn
+            let row = |state: &RowState| draw::row(list.row(&own, state.index), list, state, pen);
+            rows.iter().map(row).collect()
         });
         if let Some(key) = own.key() {
             let are_there = |key: &NodeKey| {

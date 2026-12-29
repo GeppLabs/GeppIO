@@ -331,9 +331,20 @@ impl Prepared {
         self.flat
     }
 
+    /// Every node, shown or not.
+    pub(crate) fn nodes(&self) -> impl ExactSizeIterator<Item = &Arc<Piece>> {
+        self.nodes.iter().map(|(own, _)| own)
+    }
+
     /// The node at `place` ([`Piece::place`]).
     pub(crate) fn node(&self, place: u32) -> Option<&Arc<Piece>> {
         Some(&self.nodes.get(place as usize)?.0)
+    }
+
+    /// What the node `own` of it is in; none of the root.
+    pub(crate) fn around(&self, own: &Piece) -> Option<&Piece> {
+        let (_, around) = self.nodes.get(own.place as usize)?;
+        self.node((*around)?).map(|own| &**own)
     }
 
     /// The values it shows, each once.

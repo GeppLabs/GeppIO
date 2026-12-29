@@ -28,7 +28,7 @@ use geppui::{GroupKey, PartKey, TabWay};
 
 use crate::prepared::{Piece, Prepared, What};
 use about::{Height, stops};
-pub(crate) use about::{Now, is_titles, stop_in};
+pub(crate) use about::{Now, is_titles, room_of, stop_in};
 
 /// The parts of something that is laid flat, in order, as they show.
 pub(crate) struct Laid {

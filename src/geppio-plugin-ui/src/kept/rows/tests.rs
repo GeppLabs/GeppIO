@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use gpui::px;
+
 use super::*;
 use crate::testkit::{a_flag, key, list, prepared, set};
 
@@ -49,6 +51,29 @@ fn the_revision_changes_with_the_rows_that_show() {
     assert_eq!(of(&rows(&["a", "b"]), &more), (2, 1), "the same rows");
     assert_eq!(of(&rows(&["b", "a"]), &more), (2, 2));
     assert_eq!(of(&rows(&["b"]), &more), (1, 3));
+}
+
+/// A row keeps the height that it had, wherever it is and whether it is drawn; one that goes takes it
+/// along.
+#[test]
+fn the_heights_are_of_the_rows_that_there_are() {
+    let values = Arc::new(Values::default());
+    let piece = rows(&["a", "b", "c"]);
+    let mut lines = Lines::new(&piece, &values, Present::default());
+    for index in 0..2 {
+        lines.shown(&piece, &values).sees(index)(px(30.0 + index as f32));
+    }
+    let mut of = |keys: &[&str]| {
+        let shown = lines.shown(&rows(keys), &values).clone();
+        let all: Vec<Option<Pixels>> = (0..keys.len()).map(|at| shown.height(at)).collect();
+        (all, shown.highs.0.borrow().len())
+    };
+    assert_eq!(
+        of(&["c", "b", "a"]),
+        (vec![None, Some(px(31.0)), Some(px(30.0))], 2)
+    );
+    assert_eq!(of(&["b"]), (vec![Some(px(31.0))], 1));
+    assert_eq!(of(&["a", "b"]), (vec![None, Some(px(31.0))], 1));
 }
 
 /// The rows are worked out once for a tree and its values, not once for each draw.

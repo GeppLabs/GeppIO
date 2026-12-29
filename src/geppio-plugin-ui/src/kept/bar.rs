@@ -1,5 +1,5 @@
 //! What goes on from draw to draw of something that scrolls: how far it was scrolled, whether its bar
-//! shows, and, while it is laid flat, its parts and what those in view paid.
+//! shows, and, while it is laid flat, its parts.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -28,7 +28,8 @@ pub(crate) struct Bar {
     /// before has its first layout.
     before: Rc<Cell<Option<Pixels>>>,
     of: Rc<Cell<Of>>,
-    paid: Rc<Cell<usize>>,
+    /// How far it was scrolled in the last draw that had it laid flat.
+    was_at: Rc<Cell<f64>>,
 }
 
 struct Flat {
@@ -95,9 +96,9 @@ impl Bar {
             .map(|flat| (flat.state.clone(), flat.laid.clone()))
     }
 
-    /// What the draw under way, or the last one, paid for what was in view of what is laid flat.
-    pub(crate) fn paid(&self) -> Rc<Cell<usize>> {
-        self.paid.clone()
+    /// Whether it is scrolled to another place than in the last draw that had it laid flat.
+    pub(crate) fn moves(&self, top: f64) -> bool {
+        (self.was_at.replace(top) - top).abs() > f64::EPSILON
     }
 
     /// Where it is when it is laid out as a whole.

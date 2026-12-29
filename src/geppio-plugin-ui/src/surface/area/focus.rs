@@ -13,7 +13,7 @@ use geppui::{ScrollTo, TabWay, layers};
 use gpui::{App, Context, FocusHandle, Pixels, Size, Window, px};
 
 use super::Area;
-use crate::draw::flow;
+use crate::draw::{Way, flow};
 use crate::flat::{self, Laid, Now};
 use crate::kept::Place;
 use crate::prepared::{Piece, Prepared, Same};
@@ -28,6 +28,10 @@ pub(super) struct Asked {
     /// The act of the person that it answers.
     pub(super) act: u64,
     pub(super) number: u64,
+    /// Whether the tree that it was asked for in is still to come.
+    pub(super) waits: bool,
+    /// Whether a draw since then left that tree waiting: it is not given up meanwhile.
+    pub(super) is_held: bool,
 }
 
 /// Where the focus is going, or stays until what is in view is drawn.
@@ -51,28 +55,35 @@ impl Area {
             && !layers::behind_exclusive(&self.focus, window, cx)
     }
 
-    /// What the draw goes by of where the person is ([`crate::draw::Pen::way`]).
-    pub(super) fn way(&self, window: &Window, cx: &App) -> Vec<Arc<Piece>> {
+    /// What the draw goes by of where the person is and is to be ([`crate::draw::Way`]).
+    pub(super) fn way(&self, window: &Window, cx: &App) -> Way {
+        let mut way = Way::default();
         let Some(shown) = &self.shown else {
-            return Vec::new();
+            return way;
         };
         if let Some(field) = self.kept.is_writing_in(window, cx) {
-            return shown.way_to(field);
+            way.nodes = shown.way_to(field);
+            way.past_the_end = way.nodes.len();
+        } else if let Some((same, _)) = self.kept.focused(window) {
+            way.nodes = shown.way_to(same);
+            if is_laid_flat(shown, &way.nodes) {
+                way.past_the_end = way.nodes.len();
+            }
         }
-        let focused = self.kept.focused(window);
-        let way = focused.map_or_else(Vec::new, |(same, _)| shown.way_to(same));
-        if is_laid_flat(shown, &way) {
-            way
-        } else {
-            Vec::new()
-        }
+        // What is laid flat is built for the focus that comes to it ([`Area::bring`]).
+        let asked = self.asked.as_ref().filter(|asked| !asked.waits);
+        let asked = asked.and_then(|asked| shown.find(asked.target.as_ref()?)?.same());
+        let goes = self.going.to.as_ref().map(|(same, _)| same);
+        let goes = asked.or(goes).map(|same| shown.way_to(same));
+        way.nodes.extend(goes.into_iter().flatten());
+        way
     }
 
     /// Puts the focus where it belongs once the nodes are drawn, but for what is drawn in view.
     pub(super) fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.going.from = None;
         let shown = self.shown.clone();
-        let asked = self.asked.take();
+        let asked = self.asked.take_if(|asked| !asked.waits);
         if let Some(asked) = asked.filter(|asked| self.may_move(asked.act, window, cx)) {
             self.going.to = None;
             let way = asked.target.zip(shown.as_ref());
@@ -230,10 +241,13 @@ impl Area {
         window: &Window,
         cx: &mut App,
     ) {
-        self.way = way;
-        let own = std::mem::take(&mut self.purse);
+        self.way = Way {
+            past_the_end: way.len(),
+            nodes: way,
+        };
+        let own = std::mem::take(&mut self.fill);
         self.draw(false, window, cx, |pen| flow::build(laid, index, pen));
-        self.purse = own;
+        self.fill = own;
     }
 
     /// Coming back to a list, Tab stops first at the last control of the row that its keys are on:
@@ -294,12 +308,19 @@ impl Area {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.size = size;
+        #[cfg(test)]
+        self.told.push(self.fill.told().clone());
+        if std::mem::replace(&mut self.size, size) != size {
+            self.fill.moved();
+        }
+        if !self.fill.waits() {
+            self.next.is_done();
+        }
         // Whether it is higher says whether Tab comes to the area, with the bar or without.
         let now = self.bar.laid_out((self.contents, size));
         let changes = now != shows || self.bar.is_higher() != higher;
         // The row that the focus was to go into was not drawn: its list keeps it, and shows it.
-        if changes || self.going.to.is_some() || self.purse.asks() {
+        if changes || self.going.to.is_some() || self.fill.asks() || self.next.is_there() {
             window.request_animation_frame();
         }
         // In a place without room nothing is drawn, and nobody is anywhere.

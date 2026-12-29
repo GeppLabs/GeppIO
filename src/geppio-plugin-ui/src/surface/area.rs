@@ -8,8 +8,9 @@
 //!
 //! **When it is drawn.** After it was given something that it shows, after the person did something
 //! in it that it keeps, and whenever the whole window is. It has no clock, and asks for another
-//! frame only when the one under way showed something that changes it: where the focus went, or how
-//! high something is.
+//! frame only when the one under way showed something that changes it, where the focus went or how
+//! high something is, or left something of the view for it ([`crate::draw::Fill`]). What it is given
+//! meanwhile waits for that ([`next`]). One that comes back on screen fills its view again.
 //!
 //! **In what order.** Its tree is drawn first ([`in_view`]), then the focus goes where it belongs
 //! ([`focus`]), and once the layout knows what is in view of the lists and of what is laid flat, that
@@ -17,7 +18,9 @@
 
 mod focus;
 mod in_view;
+mod next;
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -34,13 +37,14 @@ use gpui::{
 
 use super::{Application, Happened};
 use crate::act::{Did, Seen, Tell};
-use crate::draw::{self, Drawn, InView, Purse, Scroller, flow};
+use crate::draw::{self, Drawn, Fill, InView, Looks, Scroller, Taken, Way, flow};
 use crate::kept::{Bar, Held, Kept};
 use crate::look::Look;
-use crate::prepared::{Piece, Prepared, Same};
+use crate::prepared::{Prepared, Same};
 use crate::values::Values;
 use focus::{Asked, Going};
 use in_view::Drawer;
+use next::{Begins, Next};
 
 /// The view of an area.
 pub(super) struct Area {
@@ -49,9 +53,8 @@ pub(super) struct Area {
     plugin: SharedString,
     application: Application,
     pub(super) shown: Option<Arc<Prepared>>,
-    /// Whether `shown` was not drawn yet.
-    fresh: bool,
     values: Arc<Values>,
+    next: Next,
     pub(super) kept: Kept,
     pub(super) focus: FocusHandle,
     pub(super) bar: Bar,
@@ -64,7 +67,7 @@ pub(super) struct Area {
     inside: bool,
     inside_at: Option<u64>,
     /// Where the person is, from the root on ([`draw::Pen::way`]), for what is drawn in view.
-    way: Vec<Arc<Piece>>,
+    way: Way,
     /// Where the plugin asked the focus to go; the next draw puts it there.
     asked: Option<Asked>,
     /// How many times it asked.
@@ -73,7 +76,7 @@ pub(super) struct Area {
     /// What the draw under way looks like, and what it still has: what is in view of lists, and of
     /// what is laid flat, comes after the rest.
     look: Option<Rc<Look>>,
-    purse: Purse,
+    pub(super) fill: Fill,
     tell: Tell,
     drawer: Rc<dyn InView>,
     #[cfg(any(test, feature = "test-support"))]
@@ -86,6 +89,9 @@ pub(super) struct Area {
     pub(super) parts: usize,
     #[cfg(test)]
     pub(super) looks: usize,
+    /// What each frame did, one after the other.
+    #[cfg(test)]
+    pub(super) told: Vec<draw::Told>,
 }
 
 /// What is drawn of a tree.
@@ -122,8 +128,8 @@ impl Area {
             plugin,
             application,
             shown: None,
-            fresh: false,
             values,
+            next: Next::default(),
             kept,
             focus: cx.focus_handle(),
             bar: Bar::default(),
@@ -131,12 +137,12 @@ impl Area {
             contents: 0,
             inside: false,
             inside_at: None,
-            way: Vec::new(),
+            way: Way::default(),
             asked: None,
             asks: 0,
             going: Going::default(),
             look: None,
-            purse: Purse::default(),
+            fill: Fill::default(),
             tell,
             drawer: Rc::new(Drawer(cx.weak_entity())),
             #[cfg(any(test, feature = "test-support"))]
@@ -147,26 +153,9 @@ impl Area {
             parts: 0,
             #[cfg(test)]
             looks: 0,
+            #[cfg(test)]
+            told: Vec::new(),
         }
-    }
-
-    /// Draws `prepared` from now on; gives back what it drew.
-    pub(super) fn show(
-        &mut self,
-        prepared: Option<Arc<Prepared>>,
-        cx: &mut Context<Self>,
-    ) -> Option<Arc<Prepared>> {
-        if let Some(prepared) = &prepared {
-            self.id = Some(prepared.area().into());
-        }
-        self.fresh = true;
-        self.contents += 1;
-        self.way.clear();
-        // Nothing in the place of nothing looks as it did.
-        if prepared.is_some() || self.shown.is_some() {
-            cx.notify();
-        }
-        std::mem::replace(&mut self.shown, prepared)
     }
 
     /// Its plugin has another name in the language that the person reads now.
@@ -175,17 +164,6 @@ impl Area {
             self.plugin = plugin;
             cx.notify();
         }
-    }
-
-    /// Goes by `values` from now on; gives back those it went by.
-    pub(super) fn set(&mut self, values: Arc<Values>, cx: &mut Context<Self>) -> Arc<Values> {
-        let reads = self.shown.as_ref().map_or(&[][..], |shown| shown.reads());
-        if self.values.differs(&values, reads) {
-            self.contents += 1;
-            cx.notify();
-        }
-        self.kept.go_by(&values);
-        std::mem::replace(&mut self.values, values)
     }
 
     /// Asks the next draw to move the focus.
@@ -201,19 +179,24 @@ impl Area {
         }
         self.asks += 1;
         let number = self.asks;
+        // It was asked for in the tree that is to come.
+        let waits = self.next.is_there();
         self.asked = Some(Asked {
             target,
             act,
             number,
+            waits,
+            is_held: false,
         });
         cx.notify();
-        // The next frame draws the area, if it is on screen. If it is not, what was asked is over
-        // by the one after: the focus never moves when the area shows again, minutes later.
+        // The next frame draws the area, if it is on screen. If it is not, what was asked is over by
+        // the one after: the focus never moves when the area shows again, minutes later.
         let own = cx.weak_entity();
         window.on_next_frame(move |window, _| {
             window.on_next_frame(move |_, cx| {
                 let _ = own.update(cx, |area, _| {
-                    area.asked.take_if(|asked| asked.number == number);
+                    let is_over = |own: &mut Asked| own.number == number && !own.is_held;
+                    area.asked.take_if(is_over);
                 });
             });
         });
@@ -275,6 +258,7 @@ impl Area {
         if self.inside || typed {
             self.inside_at = Some(act);
         }
+        self.next.answers();
         if let Some(held) = held {
             self.kept.did(same, held, act);
             if same.0 == Kind::Tabs {
@@ -326,6 +310,13 @@ impl Area {
     }
 }
 
+/// Whether the last frame did not have the area that is drawn now. The framework keeps this from one
+/// frame to the next as it keeps the lines of the area's texts.
+fn comes_back(window: &mut Window, cx: &mut App) -> bool {
+    let is_new = window.use_keyed_state("is-new", cx, |_, _| Cell::new(true));
+    is_new.read(cx).replace(false)
+}
+
 impl Render for Area {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         #[cfg(any(test, feature = "test-support"))]
@@ -333,28 +324,25 @@ impl Render for Area {
             self.draws += 1;
         }
         self.inside = self.focus.contains_focused(window, cx);
-        if std::mem::take(&mut self.fresh) {
-            match &self.shown {
-                Some(shown) => self.kept.follow(shown),
-                None => {
-                    // What it kept goes with the tree, but no key is left without a place.
-                    if self.inside {
-                        window.focus(&self.focus, cx);
-                    }
-                    self.bar = Bar::default();
-                    self.kept = Kept::default();
-                    self.kept.go_by(&self.values);
-                }
-            }
+        if comes_back(window, cx) {
+            self.fill.comes_back();
+            self.next.comes_back();
+            self.asked.take_if(|asked| asked.is_held);
         }
+        let begins = self.take(window, cx);
         if self.inside {
             self.inside_at = Some((self.application.last)(cx));
         }
         self.way = self.way(window, cx);
         self.kept.begin(window);
-        self.purse = self.purse.next();
         self.look = None;
         let look = self.look(window, cx);
+        let taken = match (&self.shown, begins) {
+            (None, _) | (_, Begins::AsItWas) => Taken::No,
+            (Some(tree), Begins::Anew) => Taken::Now(tree, &self.values),
+            (Some(tree), Begins::WhereItWas) => Taken::AtLast(tree, &self.values),
+        };
+        self.fill.begin(Looks::of(&look, window, cx), taken);
         // It goes by the last draw, also by one that was laid out in the other way.
         let bar = self.bar.clone();
         let drawn_as = (bar.draw((self.contents, self.size)), bar.is_higher());
