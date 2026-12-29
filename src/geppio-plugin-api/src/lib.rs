@@ -65,7 +65,8 @@ pub use error::{
 };
 pub use icon::Icon;
 pub use id::{
-    DataPath, EntryPath, Fingerprint, Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName,
+    DataPath, EntryPath, Fingerprint, Name, PluginId, PluginRef, ProjectKey, Publisher, StorageKey,
+    SurfaceName,
 };
 pub use level::{ApiLevel, EndpointVersion, PluginVersion};
 pub use manifest::{Activation, Declaration, Manifest};

@@ -713,6 +713,8 @@
  "plugins.capability_memory_grant": "Usa até {1} MiB de memória em vez de 32 MiB.",
  "plugins.capability_panel": "Painéis",
  "plugins.capability_panel_grant": "Adiciona os próprios painéis ao GeppIO Code.",
+ "plugins.capability_projects": "Projetos compartilhados",
+ "plugins.capability_projects_grant": "Vê os nomes dos projetos que você compartilha com ele (de uma unidade inteira, a letra dela) e se você confia neles. Não vê os caminhos nem os arquivos deles.",
  "plugins.capability_shared": "Recurso compartilhado",
  "plugins.capability_shared_grant": "Usa um recurso compartilhado de {1}.",
  "plugins.capability_status_item": "Item da barra de status",

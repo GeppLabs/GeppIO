@@ -14,7 +14,7 @@ fn by_another(tag: &str, folders: &[(&str, u64)]) -> Vec<u8> {
 }
 
 #[test]
-fn nothing_is_read_before_a_folder_is_opened() {
+fn nothing_is_read_before_a_folder_is_opened_or_a_plugin_is_to_run() {
     let run = Run::new("projects-idle");
     run.rewrite(b"damaged");
     run.disk.forget_touched();

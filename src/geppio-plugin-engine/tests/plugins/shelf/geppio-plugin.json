@@ -1,0 +1,24 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.1",
+  "id": "acme.shelf",
+  "name": {
+    "en": "Shelf",
+    "pt-BR": "Estante"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "startup",
+  "capabilities": [
+    {
+      "name": "projects.read",
+      "purpose": {
+        "en": "Lists your projects.",
+        "pt-BR": "Lista seus projetos."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": []
+}

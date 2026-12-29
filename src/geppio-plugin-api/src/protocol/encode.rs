@@ -192,6 +192,8 @@ fn params(call: &MethodCall) -> String {
             ui::with_target(object.text("surface", surface.as_str()), target)
         }
         MethodCall::UiShow { surface } => object.text("surface", surface.as_str()),
+        MethodCall::ProjectsList => object,
+        MethodCall::ProjectsGet { project } => object.text("project", &alloc::format!("{project}")),
     }
     .end()
 }
@@ -291,6 +293,7 @@ fn event(event: &Event) -> Object {
             .raw("payload", &payload.encode())
             .number("dropped", (*dropped).min(limits::DROPPED_MAX)),
         Event::Ui(event) => ui::write_event(object.text("source", "ui"), event),
+        Event::Projects => object.text("source", "projects"),
     }
 }
 

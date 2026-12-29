@@ -12,7 +12,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use geppio_app_core::plugins::Installed;
+use geppio_app_core::plugins::{Installed, Known};
 use geppio_fs::ProfileKind;
 use geppio_plugin_api::{ApiError, Capability, DataPath, PluginRef, Publisher, manifest};
 use geppio_plugin_host::grant::Ask;
@@ -130,18 +130,20 @@ pub(crate) fn had(names: &str) -> Result<Had, Problem> {
         widgets: Some(Allowed(())),
         ..Had::default()
     };
+    let mut known: Vec<Installation> = Vec::new();
     for name in names.split(',') {
         let own = PLUGINS.iter().find(|one| one.name == name);
         let own = own.filter(|one| {
             let id = InstallationId::from_bytes([one.id; 16]);
-            had.known.iter().all(|known| known.id() != id)
+            known.iter().all(|known| known.id() != id)
         });
         let own = own.ok_or_else(|| Problem::Name(name.to_owned()))?;
         let (installed, files) = own.read().map_err(Problem::File)?;
         had.files.insert(installed.installation.id(), files);
-        had.known.push(installed.installation.clone());
+        known.push(installed.installation.clone());
         had.installed.push(installed);
     }
+    had.known = Known::All(known);
     Ok(had)
 }
 
@@ -170,7 +172,8 @@ impl TestPlugin {
 /// Has `file` say that each plugin of `had` may have its widgets, if it declares any.
 fn allow<D: geppio_fs::Disk>(had: &Had, file: &GrantsFile<D>) -> Result<(), HostError> {
     let now = Time::from_millis(crate::crash::now_seconds().saturating_mul(1_000));
-    let mut store: GrantStore = file.load(&had.known, &plugins_start::policy(had), now)?;
+    let known = had.known.all().ok_or(HostError::Unknown)?;
+    let mut store: GrantStore = file.load(known, &plugins_start::policy(had), now)?;
     for one in &had.installed {
         if one.manifest.declaration(Capability::Widget).is_some() {
             let ask = Ask::Capability {

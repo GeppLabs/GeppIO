@@ -1,8 +1,8 @@
 //! The projects GeppIO knows, in one list the core keeps ([`Index`]): which folder each one
 //! is, who created it, who may see it and whether the person trusts it. Its stored form is
 //! `projects.json` in the data folder ([`codec`], `docs/architecture/data.md`). The
-//! application registers in it the folders that the person opens (its `projects_fs`). Nothing
-//! shows the list, gives trust or asks for it yet.
+//! application registers in it the folders that the person opens, and makes of it what each plugin
+//! may see (its `projects_fs`). Nothing shows the list or gives trust yet.
 //!
 //! **A record, never a permission.** An entry holds what was seen when its folder was last
 //! registered. Whoever acts on one (gives a plugin its path, starts a program in it) inspects
@@ -44,13 +44,15 @@
 //! the id.
 //!
 //! **What whoever uses the list has to add**, since this module cannot (the application's
-//! `projects_fs` does the parts on a registration, a copied drive and a restriction for the
-//! folders that the person opens):
+//! `projects_fs` does the parts on a registration, on a copied drive and on a trust that ended,
+//! for the folders that the person opens, and on an installation that is gone, as it reads the
+//! list for the plugins):
 //! - *to register a folder,* only the one that is open is registered: its path is inspected
 //!   again, and nothing is when another folder has taken it meanwhile;
-//! - *to give trust,* the setter takes the [`Inspected`] that the question showed, inspects the
-//!   path again when the person answers, and refuses when either has another chain than the
-//!   entry's: while the question waits the folder can move, and somebody else register it;
+//! - *to give trust,* whoever asked the person keeps the [`Inspected`] that the question showed,
+//!   inspects the path again when the person answers, and gives nothing when the two differ;
+//!   [`Index::allow`] refuses one that is not the entry's: while the question waits the folder can
+//!   move, and somebody else register it. It counts once the file has it;
 //! - *before each decision on trust,* the file is read again, since another running copy of the
 //!   application writes it too; when it cannot be read, nothing is trusted;
 //! - *to start a program that needs trust,* which takes two moments, the check and the start:
@@ -66,14 +68,16 @@
 //!   drive put in during the run can have the same serial number and give a folder the same
 //!   index and creation time;
 //! - *a restriction* (a trust that ended or was taken back, a sharing that was taken back) that
-//!   could not be saved outlives every new reading of the file, and the person is told. With
+//!   could not be saved outlives every new reading of the file, and the person is told. *Nobody
+//!   does it for a sharing yet:* until then one that was taken back, and could not be saved, is
+//!   there again at the next reading. With
 //!   "Remember project" off it is still written to an entry that exists, though neither the path
 //!   nor the moment is;
 //! - *an installation the host does not have* is taken out at its uninstall and when the list is
-//!   loaded ([`PluginInstallation`]): it is no longer among the [`Chosen`], and when it was the
-//!   last of them, or saw a project alone as its creator, the core alone sees it. The projects
-//!   it created count no more among the [`PLUGIN_PROJECTS`], and one that the person never
-//!   opened and decided nothing about may leave;
+//!   loaded ([`PluginInstallation`], [`Index::keep_installations`]): nothing is shared with it any
+//!   more. *Once plugins create projects,* those that it created also count no more among the
+//!   [`PLUGIN_PROJECTS`], and one that the person never opened and decided nothing about may
+//!   leave;
 //! - *a plugin* is not told whether a folder is listed ([`IndexError::Full`]).
 //!
 //! **Paths are personal data.** A path and a project's name stay in this list and in its file:
@@ -83,6 +87,7 @@
 //! Pure: the id and the moment are passed in, and the file is read and written by the caller.
 
 pub mod codec;
+mod decided;
 mod folder;
 mod installation;
 
@@ -93,6 +98,7 @@ use geppio_fs::name::units;
 use crate::explorer::FileId;
 use crate::stored::{FormatError, uuid_v4};
 
+pub use decided::Undecided;
 pub use folder::{CHAIN, Folder, Inspected, PATH_UNITS, Unlisted};
 pub use installation::{CHOSEN, Chosen, PluginInstallation};
 
@@ -279,7 +285,7 @@ impl Project {
     }
 
     /// The plugin installations the entry names: its creator and those it is shared with.
-    fn installations(&self) -> impl Iterator<Item = &PluginInstallation> {
+    pub fn installations(&self) -> impl Iterator<Item = &PluginInstallation> {
         let creator = match &self.creator {
             Creator::GeppioCode => None,
             Creator::Plugin(plugin) => Some(plugin),

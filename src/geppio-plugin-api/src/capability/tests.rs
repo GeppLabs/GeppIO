@@ -86,6 +86,7 @@ fn the_tiers_and_scopes_are_the_design_table() {
         (Capability::Widget, Tier::Standard, ScopeKind::None),
         (Capability::Panel, Tier::Standard, ScopeKind::None),
         (Capability::StatusItem, Tier::Standard, ScopeKind::None),
+        (Capability::ProjectsRead, Tier::Standard, ScopeKind::None),
     ];
     assert_eq!(table.len(), Capability::ALL.len());
     for (capability, tier, scope) in table {
@@ -123,6 +124,21 @@ fn the_interface_capabilities_came_with_1_1_and_were_reserved_before() {
     let first = Capability::ALL.iter().filter(|c| c.since() == 0);
     assert_eq!(first.clone().count(), 6);
     assert!(first.clone().all(|c| !c.once_reserved()));
+}
+
+/// `projects.read` came with 1.1 too, but its name was never kept: a manifest of 1.0 that declares
+/// it has a name nobody knows, as a host of 1.0 says.
+#[test]
+fn reading_projects_came_with_1_1_and_was_never_reserved() {
+    let read = Capability::ProjectsRead;
+    assert_eq!(lookup("projects.read"), Lookup::Known(read));
+    assert_eq!((read.since(), read.once_reserved()), (1, false));
+    // The files of a project are another thing, kept for later under names of their own.
+    assert_eq!(lookup("project.read"), Lookup::Reserved);
+    // Nothing gives a sharing, a trust or the list to a plugin.
+    for name in ["projects.write", "projects.share", "projects.trust"] {
+        assert_eq!(lookup(name), Lookup::Unknown, "{name}");
+    }
 }
 
 #[test]

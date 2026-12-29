@@ -48,6 +48,7 @@ fn taken(outbox: &mut Outbox, started: bool) -> Vec<String> {
             Waiting::Call { ticket, .. } => format!("call {}", ticket.0),
             Waiting::Timer(name, _) => format!("timer {}", name.as_str()),
             Waiting::Happened(happened) => format!("{:?}", happened.what.kind()),
+            Waiting::Projects => "projects".to_owned(),
         })
         .collect()
 }
@@ -162,6 +163,7 @@ fn before_it_started_an_instance_takes_its_init_and_its_answers() {
         call(1, 0),
         timer("tick"),
         shown(),
+        Waiting::Projects,
         Waiting::Init(Vec::new()),
         answer(1, 0),
     ] {
@@ -169,7 +171,7 @@ fn before_it_started_an_instance_takes_its_init_and_its_answers() {
     }
     assert_eq!(taken(&mut outbox, false), ["init", "answer 1"]);
     assert!(!outbox.has_next(false) && outbox.has_next(true));
-    let rest = ["call 1", "timer tick", "Visible"];
+    let rest = ["call 1", "timer tick", "Visible", "projects"];
     assert_eq!(taken(&mut outbox, true), rest);
 }
 

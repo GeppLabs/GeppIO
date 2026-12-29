@@ -6,10 +6,12 @@
 //! - [`identity`]: an installation, the identity grants and modes bind to.
 //! - [`grant`]: the grants the person gives, their lifetimes and expiry, advanced modes, and
 //!   what an update, a load or an uninstall does to them ([`GrantStore`]).
+//! - [`projects`]: what each installation may see of the projects ([`projects::Views`]), and the
+//!   place where the application leaves the latest of it.
 //! - [`authority`]: effective authority as one pure function ([`authority::decide`]):
-//!   declarations ∩ grants ∩ advanced mode ∩ workspace trust ∩ the hosting app's policy, in
-//!   the order the contract fixes, with the scope it allows; [`authority::authorize`] decides
-//!   and spends the grant used in one step.
+//!   declarations ∩ grants ∩ advanced mode ∩ the projects shared with the plugin, and trusted ∩
+//!   the hosting app's policy, in the order the contract fixes, with the scope it allows;
+//!   [`authority::authorize`] decides and spends the grant used in one step.
 //! - [`activity`]: each installation's activity log, two bounded rings (host changes and
 //!   decisions) with no contents.
 //! - [`broker`]: the one door: `Broker::dispatch` (private to the crate) reads what an
@@ -47,6 +49,7 @@ pub mod grant;
 pub mod grants_file;
 pub mod identity;
 mod plugin_host;
+pub mod projects;
 pub mod runtime;
 mod service;
 #[cfg(any(test, feature = "test-support"))]
@@ -61,6 +64,7 @@ pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;
 pub use identity::{Installation, InstallationId};
 pub use plugin_host::{Control, PER_ROUND, PUMP_TURNS, PluginHost, Pumped};
+pub use projects::{ProjectViews, SeenProject, Views};
 pub use runtime::{Bound, Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};
 pub use service::{DataFault, DataStore, LogRecord, MemoryStore, StoreError, StoreProblem, Usage};
 pub use time::{Clock, Monotonic, Now, Time};

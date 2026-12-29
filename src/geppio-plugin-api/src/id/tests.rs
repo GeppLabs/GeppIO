@@ -98,6 +98,29 @@ fn a_publisher_is_local_or_a_key_fingerprint() {
 }
 
 #[test]
+fn a_project_key_is_thirty_two_lowercase_digits() {
+    let text = "00f1".repeat(8);
+    let key = ProjectKey::parse(&text).unwrap();
+    assert_eq!(key.to_string(), text);
+    assert_eq!(serde_json::to_string(&key).unwrap(), format!("\"{text}\""));
+    let bytes: [u8; 16] = core::array::from_fn(|i| if i % 2 == 0 { 0 } else { 0xf1 });
+    assert_eq!(ProjectKey::from_bytes(bytes), key);
+    for refused in [
+        String::new(),
+        text[1..].to_owned(),
+        format!("{text}0"),
+        format!("{text}00"),
+        text.to_uppercase(),
+        format!("{}g", &text[1..]),
+        format!(" {}", &text[1..]),
+        format!("{}\u{e9}", &text[2..]),
+    ] {
+        let read = ProjectKey::parse(&refused);
+        assert_eq!(read, Err(GrammarProblem::Form), "{refused:?}");
+    }
+}
+
+#[test]
 fn a_name_is_one_to_four_segments_and_an_endpoint_name_is_not_the_hosts() {
     for valid in ["a", "notes.search", "a.b.c.d", "x-1"] {
         assert!(Name::parse(valid).is_ok(), "{valid}");

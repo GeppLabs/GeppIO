@@ -13,6 +13,7 @@ mod names;
 mod pace;
 mod packed;
 mod prelude;
+mod projects;
 mod runtime;
 mod ui;
 mod values;

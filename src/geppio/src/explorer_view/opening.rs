@@ -8,8 +8,10 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_app_core::notifications::{Level, Notification};
+use geppio_app_core::plugins::{Plugins, Viewers};
 use geppio_app_core::questions;
 use geppio_core::explorer::ExplorerError;
+use geppio_plugin_host::Views;
 use gpui::{App, Context, Global};
 
 use super::{After, Closing, ExplorerUi};
@@ -143,6 +145,20 @@ impl Workbench {
             drop(registering);
         })
         .detach();
+    }
+
+    /// Has the plugins of `plugins` see the projects that the person shared with each of `viewers`,
+    /// now and as that changes. The views are made and the list is read off the interface's thread:
+    /// until then a plugin that asks is told that there is no list yet.
+    pub(crate) fn show_projects_to(&self, plugins: Plugins, viewers: Viewers, cx: &App) {
+        // What a start before this one had them see is of the plugins of then.
+        plugins.set_projects(Views::default());
+        let projects = self.explorer.projects().clone();
+        let show = async move {
+            projects.show_to(plugins, viewers);
+            projects.load();
+        };
+        cx.background_executor().spawn(show).detach();
     }
 
     /// What the person has to know of the list goes to the bell and nowhere else.

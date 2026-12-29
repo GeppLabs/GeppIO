@@ -16,7 +16,7 @@ use crate::budget::Budget;
 use crate::capability::Capability;
 use crate::endpoint::CallKind;
 use crate::error::Pointer;
-use crate::id::{Name, PluginId, PluginRef, Publisher, StorageKey, SurfaceName};
+use crate::id::{Name, PluginId, PluginRef, ProjectKey, Publisher, StorageKey, SurfaceName};
 use crate::level::{ApiLevel, EndpointVersion, available};
 use crate::limits;
 use crate::view::{Target, Tree};
@@ -48,6 +48,10 @@ pub enum Method {
     UiFocus,
     /// `ui.show`: brings one of its widgets or panels into view.
     UiShow,
+    /// `projects.list`: the projects the person shares with it.
+    ProjectsList,
+    /// `projects.get`: one of them.
+    ProjectsGet,
 }
 
 /// The authority a method needs.
@@ -114,7 +118,7 @@ pub struct MethodSpec {
 pub const METHODS: &[MethodSpec] = &SPECS;
 
 /// The rows, in the order of [`Method::ALL`].
-const SPECS: [MethodSpec; 12] = [
+const SPECS: [MethodSpec; 14] = [
     MethodSpec {
         method: Method::StorageGet,
         name: "storage.get",
@@ -227,6 +231,22 @@ const SPECS: [MethodSpec; 12] = [
         params: &[from(1, required("surface"))],
         declaration: "show(surface: string): Promise<void>;",
     },
+    MethodSpec {
+        method: Method::ProjectsList,
+        name: "projects.list",
+        since: 1,
+        authority: Authority::Capability(Capability::ProjectsRead),
+        params: &[],
+        declaration: "list(): Promise<Project[]>;",
+    },
+    MethodSpec {
+        method: Method::ProjectsGet,
+        name: "projects.get",
+        since: 1,
+        authority: Authority::Capability(Capability::ProjectsRead),
+        params: &[from(1, required("project"))],
+        declaration: "get(project: string): Promise<Project>;",
+    },
 ];
 
 /// Methods kept for later, for this minor while it stays open or for another one: `ui.patch`, a
@@ -256,6 +276,8 @@ impl Method {
         Method::UiValues,
         Method::UiFocus,
         Method::UiShow,
+        Method::ProjectsList,
+        Method::ProjectsGet,
     ];
 
     /// Its row of the vocabulary.
@@ -273,6 +295,8 @@ impl Method {
             Method::UiValues => &SPECS[9],
             Method::UiFocus => &SPECS[10],
             Method::UiShow => &SPECS[11],
+            Method::ProjectsList => &SPECS[12],
+            Method::ProjectsGet => &SPECS[13],
         }
     }
 
@@ -386,6 +410,13 @@ pub enum MethodCall {
         /// The surface.
         surface: SurfaceName,
     },
+    /// `projects.list`.
+    ProjectsList,
+    /// `projects.get`.
+    ProjectsGet {
+        /// The project, by the key this plugin knows it by.
+        project: ProjectKey,
+    },
 }
 
 impl MethodCall {
@@ -404,6 +435,8 @@ impl MethodCall {
             MethodCall::UiValues { .. } => Method::UiValues,
             MethodCall::UiFocus { .. } => Method::UiFocus,
             MethodCall::UiShow { .. } => Method::UiShow,
+            MethodCall::ProjectsList => Method::ProjectsList,
+            MethodCall::ProjectsGet { .. } => Method::ProjectsGet,
         }
     }
 }
@@ -483,6 +516,10 @@ pub(crate) fn read(
         Method::UiFocus => ui::focus(params)?,
         Method::UiShow => MethodCall::UiShow {
             surface: ui::surface(params)?,
+        },
+        Method::ProjectsList => MethodCall::ProjectsList,
+        Method::ProjectsGet => MethodCall::ProjectsGet {
+            project: p.project()?,
         },
     };
     sizes(&call)?;
@@ -565,6 +602,11 @@ impl Params<'_> {
 
     fn endpoint_name(&self) -> Result<Name, ReplyError> {
         Name::parse_endpoint(self.string("name")?).map_err(|_| ReplyError::invalid_params("name"))
+    }
+
+    fn project(&self) -> Result<ProjectKey, ReplyError> {
+        ProjectKey::parse(self.string("project")?)
+            .map_err(|_| ReplyError::invalid_params("project"))
     }
 
     fn version(&self) -> Result<EndpointVersion, ReplyError> {

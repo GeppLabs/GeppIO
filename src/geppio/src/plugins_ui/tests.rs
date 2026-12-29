@@ -7,7 +7,7 @@ use std::pin::pin;
 use std::sync::mpsc::{Receiver, channel};
 use std::task::{Context as Task, Waker};
 
-use geppio_app_core::plugins::Installed;
+use geppio_app_core::plugins::{Installed, Known};
 use geppio_plugin_api::Locale;
 use geppio_plugin_engine::EngineError;
 use geppui::testing::ViewTest;
@@ -15,8 +15,10 @@ use gpui::TestAppContext;
 
 use super::*;
 use crate::options::Options;
-use crate::plugins_start::tests::{NOWHERE, PATIENCE, alone, had, ticker};
+use crate::plugins_start::tests::{NOWHERE, PATIENCE, alone, had, known, ticker};
 use crate::plugins_start::{run, start_of};
+use crate::projects_fs::FILE;
+use crate::projects_fs::tests::plugins::Reader;
 use crate::testkit;
 use crate::writes::Writes;
 
@@ -110,9 +112,23 @@ fn fails(plugins: &Plugins, held: Receiver<()>) {
 
 const UNPACK: &str = "No plugin runs: the embedded engine module could not be unpacked.\n";
 
+/// A data folder whose list of projects is [`SHARED`].
+fn sharing() -> testkit::Profile {
+    let root = testkit::Profile::create();
+    std::fs::write(root.0.join(FILE), SHARED).expect("the list's file");
+    root
+}
+
+/// The list's file.
+fn list(root: &testkit::Profile) -> String {
+    std::fs::read_to_string(root.0.join(FILE)).expect("the list's file")
+}
+
+/// Which plugins there are was not read, and the engine cannot be loaded. Neither takes back what
+/// the person shared.
 #[gpui::test]
 fn why_no_plugin_runs_is_noted(cx: &mut TestAppContext) {
-    let root = testkit::Profile::create();
+    let root = sharing();
     let (mut app, plugins) = opened(cx, &root, true, Had::default());
     assert!(
         !plugins.running() && !followed(&plugins),
@@ -128,11 +144,14 @@ fn why_no_plugin_runs_is_noted(cx: &mut TestAppContext) {
     app.settle();
     assert_eq!(notes(&root.0), [UNPACK]);
     assert!(!followed(&plugins), "nothing more comes");
+    assert_eq!(list(&root), SHARED);
 }
 
+/// The list was read for the plugin, which is installed, and then no engine ran it: what was shared
+/// with it stays.
 #[gpui::test]
 fn a_start_that_is_refused_is_noted(cx: &mut TestAppContext) {
-    let root = testkit::Profile::create();
+    let root = sharing();
     let (mut app, plugins) = opened(cx, &root, true, Had::default());
     let (release, held) = channel();
     fails(&plugins, held);
@@ -142,6 +161,10 @@ fn a_start_that_is_refused_is_noted(cx: &mut TestAppContext) {
     assert_eq!(notes(&root.0), [why]);
     drop(release);
     assert!(plugins.end(PATIENCE));
+    app.settle();
+    let read = app.read(|wb, _| wb.explorer.projects().readable());
+    assert_eq!(read.expect("the list was read").projects().len(), 1);
+    assert_eq!(list(&root), SHARED);
 }
 
 /// Without the writer what plugins were allowed is not read and what they keep is lost, so none
@@ -170,14 +193,31 @@ fn without_a_data_folder_no_plugin_starts(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn disabled_plugins_alone_start_nothing_in_the_window(cx: &mut TestAppContext) {
-    let root = testkit::Profile::create();
+    let root = sharing();
     let disabled = Installed {
         enabled: false,
         ..ticker()
     };
-    let (_app, plugins) = opened(cx, &root, true, had(vec![disabled]));
+    let (app, plugins) = opened(cx, &root, true, had(vec![disabled]));
     assert!(!plugins.running() && !followed(&plugins));
     assert!(notes(&root.0).is_empty(), "which is as it should be");
+    let read = app.read(|wb, _| wb.explorer.projects().readable());
+    assert_eq!(read, None, "nobody needs the list of projects");
+    assert_eq!(list(&root), SHARED);
+}
+
+/// It could run, but nobody read whether it is the one that the files mean.
+#[gpui::test]
+fn no_plugin_starts_while_the_record_of_them_is_unread(cx: &mut TestAppContext) {
+    let root = sharing();
+    let unread = Had {
+        known: Known::Unread,
+        ..had(vec![ticker()])
+    };
+    let (mut app, plugins) = opened(cx, &root, true, unread);
+    app.settle();
+    assert!(!plugins.running() && !followed(&plugins));
+    assert_eq!(list(&root), SHARED);
 }
 
 /// What the thread tells as it ends is noted without the window, which is gone then; so is what the
@@ -228,6 +268,64 @@ fn an_end_that_did_not_wait_for_all_is_noted_when_there_is_time() {
                 changed last may be missing.\n";
     assert_eq!(notes(&root.0), [late]);
     drop(release);
+}
+
+/// A list with one project, which the plugin of [`ticker`] sees.
+const SHARED: &str = r#"{"kind":"geppio-projects","version":1,"projects":[{
+    "id":"00000000-0000-4000-8000-000000000001",
+    "folders":[{"path":"C:\\work\\site","chain":"7:11:1000/7:6:1000/7:5:1000"}],
+    "creator":{"app":"geppio-code"},
+    "visibility":{"plugins":[{"publisher":"local","id":"acme.ticker",
+        "installation":"01010101010101010101010101010101"}]},
+    "trust":"trusted","created":1000}]}"#;
+
+/// The list of projects is read as the plugins start, though no folder was opened, and what it
+/// shares with one of them waits for it where its host looks. The application lets no plugin ask
+/// yet, so the next host of the same handle does, which lets the same one.
+#[gpui::test]
+fn the_plugins_see_the_projects_that_were_shared_with_them(cx: &mut TestAppContext) {
+    let _alone = alone();
+    let root = sharing();
+    let ticker = ticker();
+    let (mut app, plugins) = opened(cx, &root, true, had(vec![ticker.clone()]));
+    app.settle();
+    let read = app.read(|wb, _| wb.explorer.projects().readable());
+    assert_eq!(read.expect("the list was read").projects().len(), 1);
+    assert!(plugins.end(PATIENCE));
+    let mut reader = Reader::on(&plugins, &ticker.installation);
+    let site = Some(vec![("site".to_owned(), true)]);
+    assert_eq!(reader.sees(), site);
+
+    // As the plugins start again, the views of before are gone at once, and the new ones are made
+    // elsewhere: the interface's thread waits neither for the list nor for them.
+    app.update(|wb, _, cx| {
+        let one = &ticker.installation;
+        let viewers = Viewers::new([one], &known([one]));
+        wb.show_projects_to(plugins.clone(), viewers, cx);
+        assert_eq!(reader.sees(), None);
+    });
+    app.settle();
+    assert_eq!(reader.sees(), site);
+}
+
+/// The list shares its project with one that was uninstalled, whose id and number the plugin has
+/// that is new at this start.
+#[gpui::test]
+fn a_plugin_that_is_new_sees_nothing_of_the_one_before_it(cx: &mut TestAppContext) {
+    let _alone = alone();
+    let root = sharing();
+    let ticker = ticker();
+    let new = Had {
+        known: known([]),
+        ..had(vec![ticker.clone()])
+    };
+    let (mut app, plugins) = opened(cx, &root, true, new);
+    app.settle();
+    assert!(plugins.end(PATIENCE));
+    let mut reader = Reader::on(&plugins, &ticker.installation);
+    assert_eq!(reader.sees(), Some(vec![]));
+    let left = list(&root);
+    assert!(left.contains("site") && !left.contains("acme.ticker"));
 }
 
 /// The whole way, from the options to the disk: the plugins the application has start with its

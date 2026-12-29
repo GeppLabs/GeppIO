@@ -20,7 +20,7 @@
 //! [`QUEUED_BYTES`] for all. A handler keeps its input as long as it runs, so counting only what
 //! waits would let callers fill a provider's memory with calls that it took one by one.
 //!
-//! **Revocation is immediate:** after any change of grants, modes, the policy, trust or the
+//! **Revocation is immediate:** after any change of grants, modes, the policy or the
 //! installed plugins, every call in flight is decided again as if it were made now: the
 //! caller's edge (for a call made with a grant for once, every step but the grant itself,
 //! which the call spent, and the call also ends when any grant of the caller for that edge
@@ -459,6 +459,7 @@ impl<D: Disk> Broker<D> {
             manifest: &plugin.manifest,
             need: &need,
             provider: Some(provider),
+            project: None,
         };
         let conditions = self.conditions(now);
         let mut through = None;

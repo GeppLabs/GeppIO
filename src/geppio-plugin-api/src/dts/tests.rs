@@ -236,7 +236,12 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
 
 /// The lines of the API's `ui`, without the braces that hold them.
 fn interface_lines(text: &str) -> Vec<&str> {
-    let open = "      readonly ui: {";
+    namespace_lines(text, "ui")
+}
+
+/// The lines of one namespace of the API.
+fn namespace_lines<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    let open = alloc::format!("      readonly {name}: {{");
     let inside = text.lines().skip_while(|line| *line != open).skip(1);
     inside.take_while(|line| *line != "      };").collect()
 }
@@ -317,6 +322,39 @@ fn the_declaration_file_matches_the_contract() {
             .any(|l| l.contains("Event {") && l.contains(&member));
         assert!(!found, "{reserved}");
     }
+}
+
+/// What a plugin is told of projects: the two methods, the one event without details, and the
+/// three members of a project. Nothing of where one is, of who made it or of who else sees it.
+#[test]
+fn the_declaration_file_says_three_things_of_a_project() {
+    let text = render();
+    let declared: Vec<&str> = namespace_lines(&text, "projects")
+        .into_iter()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with("/**"))
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            "list(): Promise<Project[]>;",
+            "get(project: string): Promise<Project>;",
+            "on(event: \"changed\", handler: () => void | Promise<void>): void;",
+        ]
+    );
+    let since = namespace_lines(&text, "projects")
+        .into_iter()
+        .filter(|line| line.ends_with("@since 1.1 */"));
+    assert_eq!(since.count(), declared.len());
+    let project = "    interface Project { readonly key: string; readonly name: string; \
+                   readonly trusted: boolean }";
+    assert_eq!(text.lines().filter(|line| *line == project).count(), 1);
+    assert!(above(&text, project.trim_start()).ends_with("@since 1.1 */"));
+    // The reason of the one refusal never says which of the two it is.
+    let denied = text.lines().filter(|line| line.contains("/** project: "));
+    let denied: Vec<&str> = denied.collect();
+    assert_eq!(denied.len(), 1);
+    assert!(denied[0].contains("not shared with this plugin, or not there; nothing says which"));
 }
 
 #[test]

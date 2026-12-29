@@ -343,7 +343,8 @@ fn a_request_that_is_not_valid_is_answered_at_its_place_and_ends_nothing() {
 }
 
 /// A plugin of 1.0 has every capability that needs no declaration, and none of what came later:
-/// its level refuses each request of the interface before its authority is asked.
+/// its level refuses each request of the interface and about projects before its authority is
+/// asked.
 #[test]
 fn a_plugin_of_1_0_has_no_request_of_the_interface() {
     let mut w = world(false);
@@ -361,7 +362,7 @@ fn a_plugin_of_1_0_has_no_request_of_the_interface() {
         .decisions()
         .map(|d| (d.about.clone(), d.verdict, d.count))
         .collect();
-    assert_eq!(decided, [(About::Request, Verdict::Invalid, 4)]);
+    assert_eq!(decided, [(About::Request, Verdict::Invalid, 6)]);
 }
 
 /// The requests of the interface count toward the pace of all the others.

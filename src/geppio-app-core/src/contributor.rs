@@ -32,7 +32,7 @@ pub struct Owner {
 }
 
 /// Half of the hash of `parts`, none of which can have the byte that ends each.
-fn half_hash(parts: &[&[u8]]) -> [u8; 16] {
+pub(crate) fn half_hash(parts: &[&[u8]]) -> [u8; 16] {
     let mut hash = Sha256::new();
     for part in parts {
         hash.update(part);

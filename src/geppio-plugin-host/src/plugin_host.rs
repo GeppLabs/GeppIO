@@ -50,7 +50,7 @@ use geppio_fs::Disk;
 use geppio_plugin_api::protocol::UiEvent;
 use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
 
-use crate::authority::{Policy, Trust};
+use crate::authority::Policy;
 use crate::broker::{
     Act, Broker, DataChoice, Due, Edition, Give, InstanceId, InterfaceChange, Measure, Next,
     Placement, Saved,
@@ -519,11 +519,6 @@ impl<D: Disk> Control<'_, D> {
     /// [`Broker::set_policy`].
     pub fn set_policy(&mut self, policy: Policy) {
         self.broker.set_policy(policy, self.now);
-    }
-
-    /// [`Broker::set_trust`].
-    pub fn set_trust(&mut self, trust: Trust) {
-        self.broker.set_trust(trust, self.now);
     }
 
     /// [`Broker::stop`].

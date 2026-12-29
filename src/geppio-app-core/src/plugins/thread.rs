@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use geppio_fs::Disk;
 use geppio_plugin_host::broker::Numbers;
-use geppio_plugin_host::{Clock, PluginRuntime, Wake};
+use geppio_plugin_host::{Clock, PluginRuntime, ProjectViews, Wake};
 
 use super::cycle::{Cycle, Next};
 use super::message::Installed;
@@ -34,7 +34,8 @@ use super::{LOAD_BOUND, RuntimeProblem, Start};
 pub(super) enum Letter {
     /// A message of the application.
     Message(Asked),
-    /// Look again: the end was asked, a write failed, or what changed in the interface can be told.
+    /// Look again: the end was asked, a write failed, what changed in the interface can be told, or
+    /// what a plugin may see of the projects is not what it was.
     Wake,
 }
 
@@ -87,6 +88,8 @@ pub(super) struct Seat {
     pub(super) fate: Arc<Fate>,
     /// Where its host's numbers come from: no two hosts of one handle give the same.
     pub(super) numbers: Arc<Numbers>,
+    /// Where its host reads what each plugin may see of the projects.
+    pub(super) projects: ProjectViews,
 }
 
 /// The thread's body: does `work`, which leaves nothing of the host behind, and says how it
@@ -116,8 +119,7 @@ pub(super) fn host<R: PluginRuntime, D: Disk>(
     match runtime() {
         Ok(_) if leaves(seat, &mut came) => Over::Ended,
         Ok((runtime, clock)) => {
-            let numbers = Arc::clone(&seat.numbers);
-            let (cycle, installed) = Cycle::open(start, (wake, numbers), runtime, clock);
+            let (cycle, installed) = Cycle::open(start, (wake, seat), runtime, clock);
             seat.out.follow(cycle.lists());
             drive(cycle, installed, came, seat)
         }

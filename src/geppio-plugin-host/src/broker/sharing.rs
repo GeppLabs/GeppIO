@@ -123,6 +123,7 @@ impl<D: Disk> Broker<D> {
                 installation: &target.installation,
                 manifest: &target.manifest,
             }),
+            project: None,
         };
         Some(answer(&question))
     }
@@ -181,9 +182,9 @@ impl<D: Disk> Broker<D> {
                 installation: &target.installation,
                 manifest: &target.manifest,
             }),
+            project: None,
         };
         let conditions = crate::authority::Conditions {
-            trust: self.trust,
             policy: &self.policy,
             now: now.wall,
         };

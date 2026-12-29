@@ -61,7 +61,7 @@ fn global(level: &str) -> Vec<String> {
 
 /// A plugin asks for a level in its manifest, and finds what that level has and nothing more.
 #[test]
-fn a_plugin_of_the_first_level_has_no_ui() {
+fn a_plugin_of_the_first_level_has_no_ui_and_no_projects() {
     assert_eq!(
         global("1.0"),
         ["cancel endpoints instance log storage timer"]
@@ -69,7 +69,7 @@ fn a_plugin_of_the_first_level_has_no_ui() {
     assert_eq!(
         global("1.1"),
         [
-            "cancel endpoints instance log storage timer ui",
+            "cancel endpoints instance log projects storage timer ui",
             "focus on render show values",
             "true",
         ]

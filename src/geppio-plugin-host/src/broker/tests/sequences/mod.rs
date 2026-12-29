@@ -1,5 +1,5 @@
 //! Generated sequences of turns and host changes, against the pure decision and an independent
-//! model of chains: grants given and revoked, advanced modes, policies and trust changed,
+//! model of chains: grants given and revoked, advanced modes, policies and the projects changed,
 //! plugins stopped, paused, resumed and reinstalled, time moving (the time of day also set
 //! forward and back on its own), and four plugins taking what
 //! waits for them in turns, as the runtime's driver hands them over (`Broker::turn`), each turn
@@ -37,17 +37,18 @@ use geppio_plugin_api::protocol::{
     CallId, DenyReason, Event, HeldId, MethodCall, ReplyError, RequestId, StartReason, ToGuest,
     ToHost,
 };
-use geppio_plugin_api::{CallKind, Capability, EndpointKey, EndpointKind, Name};
+use geppio_plugin_api::{CallKind, Capability, EndpointKey, EndpointKind, Name, ProjectKey};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::authority::Need;
 use crate::authority::tests::Lcg;
-use crate::authority::{Need, Trust};
 use crate::broker::Run as Running;
 use crate::broker::instance::Ticket;
 use crate::broker::waiting::Waiting;
 use crate::broker::{Measure, Next, PROVIDER_CALLS};
 use crate::grant::Subject;
+use crate::projects::{SeenProject, Views};
 use crate::runtime::{Breach, Frames, Turn, TurnEnd};
 use crate::time::DAY;
 use model::{Chains, Made, allowed, chain_refuses, need_of, without_grant};
@@ -273,9 +274,21 @@ impl Run {
                 self.broker
                     .set_policy(policies[rng.below(policies.len())].clone(), now);
             }
+            // None of the four may read projects, so none is ever told of this.
             7 => {
-                let trust = [Trust::Trusted, Trust::NotTrusted][rng.below(2)];
-                self.broker.set_trust(trust, now);
+                let target = self.pick_plugin(rng);
+                let owner = self.broker.registry.get(target);
+                let owner = owner.map(|plugin| plugin.installation.clone());
+                let mut views = Views::default();
+                if let Some(owner) = owner {
+                    let seen = SeenProject {
+                        key: ProjectKey::from_bytes([1; 16]),
+                        name: String::from("Notes"),
+                        trusted: rng.below(2) == 0,
+                    };
+                    views.give(owner, vec![seen]);
+                }
+                self.broker.projects.set(views);
             }
             8 => {
                 let target = self.pick_plugin(rng);
@@ -335,7 +348,8 @@ impl Run {
                     Waiting::Init(_)
                     | Waiting::Cancel(_)
                     | Waiting::Timer(..)
-                    | Waiting::Happened(_) => {}
+                    | Waiting::Happened(_)
+                    | Waiting::Projects => {}
                 }
             }
             assert_eq!(instance.outbox.bytes(), bytes, "{id:?}");
@@ -658,6 +672,7 @@ impl Run {
             ToGuest::Event(Event::Ui(event)) => {
                 panic!("nobody opened a surface or did anything here: {event:?}")
             }
+            ToGuest::Event(Event::Projects) => panic!("{me} may not read projects"),
             ToGuest::Event(Event::Endpoint {
                 provider,
                 name,

@@ -53,7 +53,7 @@ impl<D: Disk> Broker<D> {
     /// When this broker has something to do, read at `now`, if nothing reaches it before (see
     /// the module documentation).
     pub(crate) fn next_due(&self, now: Now) -> Due {
-        if self.events.has_emits() || self.grants.has_spent() {
+        if self.events.has_emits() || self.grants.has_spent() || self.projects_moved() {
             return Due::Now;
         }
         self.instances_due(now)

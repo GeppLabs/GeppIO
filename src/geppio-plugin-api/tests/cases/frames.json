@@ -430,6 +430,22 @@
       "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.show\",\"params\":{\"surface\":\"agents\",\"project\":\"notes\"}}"
     },
     {
+      "name": "projects-list",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.list\",\"params\":{}}"
+    },
+    {
+      "name": "projects-get",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.get\",\"params\":{\"project\":\"00112233445566778899aabbccddeeff\"}}"
+    },
+    {
+      "name": "projects-get-by-a-path",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.get\",\"params\":{\"project\":\"D:/work/notes\"}}"
+    },
+    {
+      "name": "projects-get-of-another-installation",
+      "text": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.get\",\"params\":{\"project\":\"00112233445566778899aabbccddeeff\",\"installation\":\"1f0c1cba7f6f5a3e\"}}"
+    },
+    {
       "name": "ui-method-of-a-later-minor",
       "text": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.patch\",\"params\":{\"surface\":\"agents\",\"key\":\"draft\"}}"
     }
@@ -741,6 +757,10 @@
       "name": "denied",
       "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}"
     },
+    {
+      "name": "denied-a-project",
+      "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"project\"}}"
+    },
     {"name": "revoked", "text": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"revoked\"}}"},
     {
       "name": "budget-exceeded",
@@ -799,6 +819,11 @@
   ],
   "event": [
     {"name": "timer", "text": "{\"type\":\"event\",\"source\":\"timer\",\"name\":\"tick\"}"},
+    {"name": "projects", "text": "{\"type\":\"event\",\"source\":\"projects\"}"},
+    {
+      "name": "projects-says-nothing-else",
+      "text": "{\"type\":\"event\",\"source\":\"projects\",\"project\":\"00112233445566778899aabbccddeeff\"}"
+    },
     {"name": "endpoint", "base": "endpointEvent"},
     {
       "name": "endpoint-with-drops",

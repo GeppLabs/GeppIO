@@ -103,6 +103,7 @@ pub(crate) fn check(
                 manifest: &plugin.manifest,
                 need: &need,
                 provider: Some(provider),
+                project: None,
             };
             let grant = decide(grants, &question, conditions).allowed()?.grant()?;
             let lasting = grants

@@ -132,6 +132,7 @@ fn deciding_spends_nothing_and_authorizing_spends_a_grant_for_once() {
             installation: &s.provider,
             manifest: &s.provider_manifest,
         }),
+        project: None,
     };
     let first = authorize(&mut s.store, &question, &conditions(&OPEN, t(1))).unwrap();
     assert_eq!((first.caller(), first.need()), (&s.reader, &need));
@@ -155,6 +156,7 @@ fn authorizing_records_the_use_and_never_revives_an_expired_grant() {
                 installation: &s.provider,
                 manifest: &s.provider_manifest,
             }),
+            project: None,
         };
         assert!(authorize(&mut s.store, &question, &conditions(&OPEN, t(5))).is_ok());
         assert_eq!(

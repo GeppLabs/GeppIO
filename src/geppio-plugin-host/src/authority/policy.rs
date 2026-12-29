@@ -1,31 +1,19 @@
-//! The two conditions the host sets for every decision: whether the workspace is trusted
-//! ([`Trust`], what a need requires of it: [`trust_need`]) and the hosting app's policy
+//! What the host holds every decision to beside the person's grants: whether a capability requires
+//! that the person trusts the project it reaches ([`trust_need`]), and the hosting app's policy
 //! ([`Policy`]), which can only take authority away.
 
-use geppio_plugin_api::protocol::DenyReason;
 use geppio_plugin_api::{Capability, Tier};
 
-use super::Need;
 use crate::grant::Subject;
 
-/// Whether the open workspace is trusted. The trust model itself is a later version's; until
-/// then nothing is trusted unless the host says so.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Trust {
-    /// Not trusted: what needs trust is refused.
-    #[default]
-    NotTrusted,
-    /// Trusted.
-    Trusted,
-}
-
-/// What a need requires of workspace trust.
+/// What a capability requires of the person's trust. Trust is each project's own: there is none of
+/// GeppIO as a whole.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TrustNeed {
-    /// Nothing: it reveals no workspace content.
+    /// None: it reveals nothing of what is in a project.
     None,
-    /// A trusted workspace: it reveals or changes the workspace's content.
-    Workspace,
+    /// A project the person trusts: it reveals where one is or what is in it, or changes that.
+    Project,
 }
 
 /// The hosting app's policy: it can only take authority away. There is no default: whoever makes
@@ -103,32 +91,22 @@ impl Policy {
     }
 }
 
-/// What `need` requires of workspace trust. No capability of API 1.1 reveals the
-/// workspace's content (the project capabilities are reserved, and a surface shows only what
-/// its plugin puts in it), so none needs it yet; each one is listed, so a new capability does
-/// not compile until it says.
-pub fn trust_need(need: &Need) -> TrustNeed {
-    match need {
-        Need::Capability { capability, .. } => match capability {
-            Capability::Storage
-            | Capability::Log
-            | Capability::Timer
-            | Capability::BackgroundPersistent
-            | Capability::BudgetMemory
-            | Capability::BudgetTime
-            | Capability::Surface
-            | Capability::Widget
-            | Capability::Panel
-            | Capability::StatusItem => TrustNeed::None,
-        },
-        Need::Edge { .. } | Need::Emit { .. } => TrustNeed::None,
-    }
-}
-
-/// The trust step: a need that requires a trusted workspace is refused in one that is not.
-pub fn trusted(need: TrustNeed, trust: Trust) -> Result<(), DenyReason> {
-    match (need, trust) {
-        (TrustNeed::Workspace, Trust::NotTrusted) => Err(DenyReason::Trust),
-        _ => Ok(()),
+/// What `capability` requires of trust. No capability of API 1.1 needs it: `projects.read` says a
+/// project's name and whether it is trusted, which a plugin may know of one that is not, and never
+/// where it is or what is in it. Each one is listed, so a new capability does not compile until it
+/// says.
+pub fn trust_need(capability: Capability) -> TrustNeed {
+    match capability {
+        Capability::Storage
+        | Capability::Log
+        | Capability::Timer
+        | Capability::BackgroundPersistent
+        | Capability::BudgetMemory
+        | Capability::BudgetTime
+        | Capability::Surface
+        | Capability::Widget
+        | Capability::Panel
+        | Capability::StatusItem
+        | Capability::ProjectsRead => TrustNeed::None,
     }
 }

@@ -20,7 +20,17 @@
 //!   in memory only; the writer is not used while a drive is asked. What waits for the job on the
 //!   writer is what comes after it: the session's save as the next folder opens, a layout's save,
 //!   the copies of drafts, and the flush as the application closes. Nothing is read before the
-//!   first folder is opened.
+//!   first folder is opened or the first plugin is to run.
+//! - **Each plugin has its own part of the list** ([`Projects::show_to`]): the projects that the
+//!   person shared with it, each as a key, a name and whether it is trusted. It is made anew when
+//!   the list changes, and it is all that leaves this module for them. A trust that ended is gone
+//!   from it at once, whether or not the file could be written, and so is one that is not decided
+//!   where the folder was found. Without a list there are no views, which a plugin is told apart
+//!   from an empty one. What the list shares with a plugin that is not installed any more goes
+//!   out of the file as the list is read for the plugins, and with each registration.
+//!   *Limits:* what another running copy takes back is seen until this one reads the file again;
+//!   and a sharing that was taken back, but not written, is there again with the next reading
+//!   (nothing in the application takes one back yet).
 //! - **A copied drive** repeats the identities of its folders. So a project found at another path
 //!   and still trusted has the path it had looked at before anything is saved ([`copied`]). Until
 //!   that was done its trust is not decided ([`Projects::trust`]).
@@ -38,6 +48,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::Duration;
 
+use geppio_app_core::plugins::{Plugins, Viewers};
 use geppio_core::explorer::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
@@ -51,7 +62,8 @@ use list::{List, Moved, Opening, Seat};
 pub use list::Problem;
 
 /// How many times one registration reads the file, at most, when it could not be read or
-/// written, or changed meanwhile. The reading that follows a look is not among them.
+/// written, or changed meanwhile. The reading that follows a look is not among them. So many
+/// times at most is it also read for the plugins.
 const READINGS: u32 = 4;
 /// How many old paths one registration looks at, at most: a second one when the list has the
 /// project at yet another path by then.
@@ -130,15 +142,47 @@ impl<D: Disk> Projects<D> {
         }
     }
 
-    /// The projects as this run knows them, for what decides who may see one: a copy of the whole
-    /// list. `None` until a folder was opened, and while the file cannot be read: nothing is
-    /// shared then. What it says of trust is no answer: that is [`Self::trust`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the plugin host is the first to ask")
-    )]
+    /// The projects as this run knows them: `None` until the list was read, and while the file
+    /// cannot be read. What it says of trust is no answer: that is [`Self::trust`].
+    #[cfg(test)]
     pub fn readable(&self) -> Option<Index> {
         lock(&self.list).index().cloned()
+    }
+
+    /// Has the plugins of `plugins` see of the list what the person shared with each of `viewers`,
+    /// from here on and as it changes: there are no views until the list was read
+    /// ([`Self::load`]). They are made here, once for each plugin and project: never on the
+    /// interface's thread.
+    pub fn show_to(&self, plugins: Plugins, viewers: Viewers) {
+        lock(&self.list).show_to(plugins, viewers);
+    }
+
+    /// Reads the list for the plugins, which may run before any folder is opened. It waits for the
+    /// writer: never on the interface's thread. A list that was read since stays, and the file is
+    /// written only to take out of it what it shares with a plugin that is not installed any more,
+    /// by a record of them that was read, whatever the person chose to remember: a file that still
+    /// cannot be written then is cleaned at the next start. One that cannot be read shows nobody
+    /// anything, and the person is told as the next folder opens.
+    pub fn load(&self) {
+        let Some(profile) = &self.profile else {
+            return;
+        };
+        for reading in 1..=READINGS {
+            let list = Arc::clone(&self.list);
+            let job = move |profile: &Profile<D>| {
+                let done = read(Some(profile)).and_then(|(saved, expect)| {
+                    let instead = lock(&list).loaded(&saved);
+                    instead.map_or(Ok(()), |file| write(profile, &file, &expect))
+                });
+                done != Err(Failed::ForNow)
+            };
+            let done =
+                crate::writes::run(profile, self.writer.as_ref(), ProfileFile::Projects, job);
+            if done.unwrap_or(true) || reading == READINGS {
+                return;
+            }
+            std::thread::sleep(PAUSE);
+        }
     }
 
     /// Whether the person trusts the folder `now`. `None` is "not decided", and counts as no:
@@ -495,4 +539,4 @@ fn lock(list: &Mutex<List>) -> MutexGuard<'_, List> {
 pub const FILE: &str = "projects.json";
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

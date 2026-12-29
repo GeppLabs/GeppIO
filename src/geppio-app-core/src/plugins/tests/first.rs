@@ -27,7 +27,7 @@ fn order(messages: Vec<Message>) -> (usize, Vec<u64>) {
 
 #[test]
 fn what_takes_away_goes_first_with_all_it_is_about() {
-    use Message::{Disable, Install, Pause, Resume, Show, Stop, Trust as Trusted, Uninstall};
+    use Message::{Disable, Install, Locale as Speak, Pause, Resume, Show, Stop, Uninstall};
     let install = |n| Install(Box::new(plugin(STORE, n, false)));
     assert_eq!(order(vec![Resume(id(1)), Show(id(2))]), (0, vec![1, 2]));
     // Past the messages of others, among themselves in order.
@@ -44,14 +44,9 @@ fn what_takes_away_goes_first_with_all_it_is_about() {
         install(1),
     ];
     assert_eq!(order(same), (4, vec![2, 3, 4, 5, 1, 6, 7]));
-    // Trust is about no plugin, and given back it takes nothing away.
-    let trust = vec![
-        Show(id(1)),
-        Trusted(Trust::Trusted),
-        Trusted(Trust::NotTrusted),
-        Trusted(Trust::Trusted),
-    ];
-    assert_eq!(order(trust), (2, vec![2, 3, 1, 4]));
+    // What is about no plugin waits behind what stops one, and holds nothing of it back.
+    let speak = vec![Speak(Locale::PtBr), Stop(id(1)), Speak(Locale::En)];
+    assert_eq!(order(speak), (1, vec![2, 1, 3]));
 }
 
 #[test]

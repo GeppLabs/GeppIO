@@ -29,6 +29,11 @@ pub const BUDGET: &str = "    /** uiValues: what ui.values holds for the plugin,
                           it (enforced by the host). \
                           @since 1.1 */";
 
+/// Above the union of the reasons of `denied`: what those of a later minor say. The others are in
+/// `docs/architecture/plugin-api.md`, "Error codes".
+pub const DENIED: &str = "    /** project: the project is not shared with this plugin, or not \
+                          there; nothing says which (enforced by the host). @since 1.1 */";
+
 /// After the unions, up to the budgets.
 pub const INTERFACES: &str = "    interface PluginRef { readonly publisher: string; readonly id: string }
     interface Target { readonly provider: PluginRef; readonly kind: CallKind; readonly name: string; readonly version: number }
@@ -49,6 +54,13 @@ pub const INSTANCE: &str = "    interface Instance {
 given; some may be newer than this one; those lost among more than 64 emits at one moment are not \
 counted (enforced by the host). */
     interface EventInfo { readonly provider: PluginRef; readonly dropped: number }
+    /** key: what geppio.projects.get takes, the same after GeppIO starts again while it \
+remembers the project; another plugin has another one for the same project, and a project that was \
+removed and added again is a new one. name: its folder's, or the letter of a whole drive (D:), \
+until the person gives it another; to show and not to compare. trusted: what GeppIO's list \
+records of the person's trust in what is in it; a request that needs trust can still be refused, \
+with \"trust\" (enforced by the host). @since 1.1 */
+    interface Project { readonly key: string; readonly name: string; readonly trusted: boolean }
     interface Api {
       readonly instance: Instance;";
 
@@ -75,6 +87,16 @@ pub const UI_LOCAL: &[&str] = &[
      fails writes the event, the surface and the error's name in the log, not its message, \
      which may quote what the person wrote. @since 1.1 */",
     "on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;",
+];
+
+/// `projects`' local member, after its methods.
+pub const PROJECTS_LOCAL: &[&str] = &[
+    "/** The list is no longer what it was: a project was shared, or is not any more, its name or \
+     its trust changed, there is a list again or none any more, or this plugin may read it now. It \
+     comes without saying what, once for several changes; ask for the list again. One handler: a \
+     later one takes its place. A plugin that does not run is not started for it: ask for the list \
+     while the module starts too (enforced by the host). @since 1.1 */",
+    "on(event: \"changed\", handler: () => void | Promise<void>): void;",
 ];
 
 /// The end of the API, after its namespaces.

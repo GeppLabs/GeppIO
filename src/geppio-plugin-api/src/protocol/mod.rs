@@ -277,6 +277,9 @@ pub enum Event {
     },
     /// Something happened in one of its surfaces.
     Ui(UiEvent),
+    /// What it may see of the projects is no longer what it was (`projects.changed`). It says
+    /// nothing else: the plugin asks again.
+    Projects,
 }
 
 /// A frame from the host to an instance.

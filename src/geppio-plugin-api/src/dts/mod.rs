@@ -4,8 +4,9 @@
 //! [`CallKind::ALL`], [`StartReason::ALL`]), the log's members from [`LogLevel::ALL`], the
 //! budgets from [`Budgets`](crate::budget::Budgets), the nodes of a tree from the vocabulary
 //! ([`Kind::ALL`](crate::view::Kind::ALL)), the events of the interface from
-//! [`UI_EVENTS`](crate::protocol::UI_EVENTS), the methods of `storage`, `timer`, `endpoints` and
-//! `ui` from [`METHODS`], the limits in its comments from [`limits`]; the rest is typed by hand
+//! [`UI_EVENTS`](crate::protocol::UI_EVENTS), the methods of `storage`, `timer`, `endpoints`,
+//! `ui` and `projects` from [`METHODS`], the limits in its comments from [`limits`]; the rest is
+//! typed by hand
 //! from those unions. A method, a kind of node, a member or a budget that a later minor adds
 //! carries `@since 1.<minor>`; any other word of a union, such as an icon, does not. The output is
 //! deterministic: the tables' order, LF, a final newline, no time stamp. The repository tracks
@@ -80,8 +81,10 @@ pub fn render() -> String {
     line(&fixed::HEADER.replace("{level}", &ApiLevel::CURRENT.to_string()));
     line(fixed::OPENING);
     for (name, members) in unions() {
-        if name == "Budget" {
-            line(fixed::BUDGET);
+        match name {
+            "Budget" => line(fixed::BUDGET),
+            "DenyReason" => line(fixed::DENIED),
+            _ => {}
         }
         line(&union(name, &members));
     }
@@ -111,6 +114,7 @@ pub fn render() -> String {
     namespace(&mut line, "timer", &[fixed::TIMER_ON]);
     namespace(&mut line, "endpoints", fixed::ENDPOINTS_LOCAL);
     namespace(&mut line, "ui", fixed::UI_LOCAL);
+    namespace(&mut line, "projects", fixed::PROJECTS_LOCAL);
     line(fixed::CLOSING);
     out
 }
@@ -269,6 +273,20 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              host chooses, and takes a tree and a focus at once. Accepted does not say that it \
              opened, and GeppIO opens none yet (enforced by the host).",
             after_an_act(),
+        )),
+        Method::ProjectsList => Some(String::from(
+            "The projects that the person shares with this plugin, in the order they were added; \
+             none, an empty list, until they share one. \"unavailable\" while GeppIO has no list, \
+             not read yet or not readable: changed comes once it has. One that is not in it may be \
+             shared again, with the same key: do not delete what you keep for it. Of a project \
+             that is not shared nothing is said, and never where one is (enforced by the host).",
+        )),
+        Method::ProjectsGet => Some(format!(
+            "The project with that key, as the list has it; otherwise \"denied\", with the reason \
+             \"{}\". A text that is no key is \"invalid\", with the reason \"{}\", and without a \
+             list it is \"unavailable\", as list says (enforced by the host).",
+            DenyReason::Project.name(),
+            InvalidReason::Params.name(),
         )),
         Method::StorageDelete | Method::StorageKeys => None,
     }

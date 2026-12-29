@@ -25,6 +25,8 @@
       "case": "timer",
       "result": {"frame": "{\"type\":\"event\",\"source\":\"timer\",\"name\":\"tick\"}"}
     },
+    {"case": "projects", "result": {"frame": "{\"type\":\"event\",\"source\":\"projects\"}"}},
+    {"case": "projects-says-nothing-else", "result": {"fatal": "Shape"}},
     {
       "case": "endpoint",
       "result": {
@@ -124,6 +126,12 @@
       "case": "denied",
       "result": {
         "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"noGrant\"}}"
+      }
+    },
+    {
+      "case": "denied-a-project",
+      "result": {
+        "frame": "{\"type\":\"reply\",\"id\":3,\"error\":{\"code\":\"denied\",\"reason\":\"project\"}}"
       }
     },
     {
@@ -775,6 +783,28 @@
     },
     {
       "case": "ui-show-in-a-project",
+      "result": {"refused": {"error": {"code": "invalid", "reason": "params"}, "id": 1}}
+    },
+    {
+      "case": "projects-list",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.list\",\"params\":{}}"
+      }
+    },
+    {
+      "case": "projects-get",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"projects.get\",\"params\":{\"project\":\"00112233445566778899aabbccddeeff\"}}"
+      }
+    },
+    {
+      "case": "projects-get-by-a-path",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/project", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "projects-get-of-another-installation",
       "result": {"refused": {"error": {"code": "invalid", "reason": "params"}, "id": 1}}
     },
     {

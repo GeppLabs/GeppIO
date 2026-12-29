@@ -9,6 +9,9 @@
 //!   [`SAVE_BOUND`] each time: for the install that is being done, for each uninstall before it and
 //!   for an install of the same plugin. Past [`INBOX`] messages out, `send` answers `Full`; they
 //!   have [`RESERVED`] places more.
+//! - **What each plugin may see of the projects** is no message: [`Plugins::set_projects`] leaves
+//!   the latest of it in one place, which the host reads for each answer. So a full inbox, a busy
+//!   thread or one that panicked keeps nothing of what was taken back, and nobody waits for it.
 //! - **Out:** what happened is one [`Report`], taken with [`Plugins::take`] when
 //!   [`Plugins::changed`] says so, at most twice per cycle: once for the answers, once for the
 //!   rest. What the plugins draw and set waits with the host, the latest of each, until the last
@@ -39,6 +42,7 @@
 
 mod cycle;
 mod message;
+mod projects;
 mod report;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
@@ -57,11 +61,12 @@ use std::time::{Duration, Instant};
 
 use geppio_fs::{Disk, Profile, Writer};
 use geppio_plugin_api::Locale;
-use geppio_plugin_host::authority::{Policy, Trust};
+use geppio_plugin_host::authority::Policy;
 use geppio_plugin_host::broker::Numbers;
-use geppio_plugin_host::{Clock, Installation, PluginRuntime, Wake};
+use geppio_plugin_host::{Clock, Installation, PluginRuntime, ProjectViews, Views, Wake};
 
 pub use message::{Answer, Did, Installed, Message, RequestNo, Shown};
+pub use projects::{Known, Viewers};
 pub use report::{Over, Report};
 
 use crate::signal::Signal;
@@ -117,21 +122,21 @@ pub struct Start<D: Disk> {
     /// them. Only these keep their stored grants. One of `installed` that is not here is new, and
     /// starts with none, whatever one with its id left; one that is in neither list was
     /// uninstalled, and what the file holds of it goes as the host starts. One that is only here
-    /// can be uninstalled, and its number is given to no other.
+    /// can be uninstalled, and its number is given to no other. Whoever could not read which
+    /// plugins there are has no list to give here, and starts none ([`Known`]).
     ///
     /// One that was new stays new, and out of this list, until the file holds nothing of an
     /// earlier one: the answer to its [`Message::Install`] says so, or [`Report::started`] when it
     /// was new at a start ([`Saved::Written`](geppio_plugin_host::broker::Saved::Written) or
     /// [`Saved::Unchanged`](geppio_plugin_host::broker::Saved::Unchanged), and nothing else, no
-    /// answer included).
+    /// answer included). The same goes for the list of projects, which may still share one with
+    /// the earlier: whoever keeps this list has to know that it does not ([`Viewers::gone`]).
     pub known: Vec<Installation>,
     /// Where the grants and plugins' own data are kept, and what writes there; `None` keeps
     /// both for the run only.
     pub folder: Option<(Profile<D>, Writer<D>)>,
     /// What the application allows, whatever the person grants.
     pub policy: Policy,
-    /// Whether the open workspace is trusted.
-    pub trust: Trust,
     /// The interface's language.
     pub locale: Locale,
     /// Whether the interface shows plugins. Where it does, what one draws and sets in view wakes who
@@ -202,6 +207,8 @@ struct Inner {
     asked: AtomicU64,
     /// Those of every host this handle starts.
     numbers: Arc<Numbers>,
+    /// What the plugins may see of the projects, whichever host runs.
+    projects: ProjectViews,
 }
 
 impl Inner {
@@ -291,6 +298,7 @@ impl Plugins {
             out: Arc::clone(&self.inner.out),
             fate: Arc::clone(&fate),
             numbers: Arc::clone(&self.inner.numbers),
+            projects: self.inner.projects.clone(),
         };
         let bell = inbox.clone();
         let wake = Wake::new(move || {
@@ -328,6 +336,26 @@ impl Plugins {
             }
         })?;
         Ok(no)
+    }
+
+    /// Each plugin sees what `views` has for it and nothing else, from here on: every answer that
+    /// is made after this returned goes by them, whatever the thread does and however much waits.
+    /// A project that left a plugin's view is not in an answer any more, but for one that already
+    /// waited for the plugin. `Views::default()` are those of no list, and until the first call
+    /// there is none: a plugin that asks is told so.
+    ///
+    /// A plugin that was uninstalled in this process sees nothing, whatever is given for it here,
+    /// and nor does one that comes back under its whole identity.
+    ///
+    /// The last call counts, also for a host that starts later. The plugins whose own view changed
+    /// are told once the thread looks, which this wakes. It waits for nothing the thread does.
+    /// Whoever makes views on more than one thread puts them here in the order they were made.
+    pub fn set_projects(&self, views: Views) {
+        self.inner.projects.set(views);
+        if let Some(running) = self.inner.run().as_ref() {
+            // Full: the thread has letters to read, so it looks again without this one.
+            let _ = running.inbox.try_send(Letter::Wake);
+        }
     }
 
     /// Takes what happened since the last time.

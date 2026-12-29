@@ -9,6 +9,7 @@ mod end;
 mod first;
 mod handle;
 mod interface;
+mod projects;
 mod rest;
 mod restarts;
 mod stored;
@@ -25,7 +26,7 @@ use geppio_fs::profile::locate;
 use geppio_fs::{Profile, Writer};
 use geppio_plugin_api::protocol::{MethodCall, ToGuest};
 use geppio_plugin_api::{Json, Locale, PluginId, PluginRef, Publisher, StorageKey, manifest};
-use geppio_plugin_host::authority::{Policy, Trust};
+use geppio_plugin_host::authority::Policy;
 use geppio_plugin_host::testing::{Guest, ManualClock, MemoryRuntime, Script};
 use geppio_plugin_host::{Clock, Installation, InstallationId, Monotonic, Now, Time};
 
@@ -88,7 +89,6 @@ fn only(installed: Vec<Installed>) -> Start<MemoryDisk> {
         installed,
         folder: None,
         policy: Policy::open(),
-        trust: Trust::NotTrusted,
         locale: Locale::En,
         shown: true,
     }

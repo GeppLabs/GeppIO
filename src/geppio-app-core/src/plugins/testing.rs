@@ -34,8 +34,7 @@ impl<R: PluginRuntime, D: Disk> ByHand<R, D> {
         *run = Some(running);
         // Its handle is as free as with a thread: the cycles below take none of its locks.
         drop(run);
-        let numbers = seat.numbers.clone();
-        let (mut cycle, installed) = Cycle::open(start, (wake, numbers), runtime, clock);
+        let (mut cycle, installed) = Cycle::open(start, (wake, &seat), runtime, clock);
         seat.out.follow(cycle.lists());
         cycle.install(installed, &seat);
         Ok(ByHand { cycle, seat })

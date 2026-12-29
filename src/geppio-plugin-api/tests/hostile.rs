@@ -312,12 +312,14 @@ fn the_marker_is_an_unknown_field_in_a_frame_and_data_in_a_value() {
     );
 }
 
-/// A request of each method of the interface, with `EXTRA` as one more member of its params.
-const INTERFACE: [&str; 4] = [
+/// A request of each method of the interface and of projects, with `EXTRA` as one more member of
+/// its params.
+const INTERFACE: [&str; 5] = [
     r#"{"type":"request","id":1,"method":"ui.render","params":{"surface":"agents","tree":{"kind":"divider"}EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.values","params":{"source":"agents","values":{"busy":true}EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.focus","params":{"surface":"agents","key":"send"EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.show","params":{"surface":"agents"EXTRA}}"#,
+    r#"{"type":"request","id":1,"method":"projects.get","params":{"project":"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"EXTRA}}"#,
 ];
 
 /// Each event of the interface, with `EXTRA` as one more member.
@@ -328,6 +330,9 @@ const HAPPENED: [&str; 5] = [
     r#"{"type":"event","source":"ui","event":"submit","surface":"agents","key":"draft","value":"x","dropped":0EXTRA}"#,
     r#"{"type":"event","source":"ui","event":"visible","surface":"agents","shown":true,"dropped":0EXTRA}"#,
 ];
+
+/// The event of projects, with `EXTRA` as one more member.
+const CHANGED: &str = r#"{"type":"event","source":"projects"EXTRA}"#;
 
 #[test]
 fn a_hostile_member_of_an_interface_frame_is_refused() {
@@ -375,6 +380,11 @@ fn a_hostile_member_of_an_interface_frame_is_refused() {
             let read = decode(event.replace("EXTRA", extra));
             assert_eq!(read, Err(FrameProblem::Shape), "{}: {extra}", spec.name);
         }
+    }
+    assert_eq!(decode(CHANGED.replace("EXTRA", "")), Ok(()));
+    for extra in extras {
+        let read = decode(CHANGED.replace("EXTRA", extra));
+        assert_eq!(read, Err(FrameProblem::Shape), "projects: {extra}");
     }
     // A value, a tree and a field's name hidden in the marker's string are not read as such.
     let hidden = |text: &str| format!(r#"{{"{MARKER}":{}}}"#, quoted(text));

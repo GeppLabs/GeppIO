@@ -11,15 +11,15 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geppio_app_core::plugins::{
-    Installed, Plugins, RuntimeProblem, Start, StartProblem, THREAD_NAME,
+    Installed, Known, Plugins, RuntimeProblem, Start, StartProblem, THREAD_NAME,
 };
 use geppio_fs::{Disk, Profile, Writer};
 use geppio_plugin_api::{DataPath, Locale};
 use geppio_plugin_engine::{
     Engine, EngineError, EngineRuntime, SystemClock, TICKER_THREAD, host_thread,
 };
-use geppio_plugin_host::authority::{Policy, Trust};
-use geppio_plugin_host::{Clock, Installation, InstallationId};
+use geppio_plugin_host::authority::Policy;
+use geppio_plugin_host::{Clock, InstallationId};
 
 /// The threads whose panic ends the plugins and not the application: their own, and the one that
 /// makes their deadlines come.
@@ -34,14 +34,15 @@ pub(crate) fn on_panic() {
 /// The data files of a plugin, by their paths in its folder: its text tables and its view files.
 pub type DataFiles = Arc<BTreeMap<DataPath, Vec<u8>>>;
 
-/// The plugins the application has, by its own record of them. When that record cannot be read it
-/// has none here: nothing starts then, and the file of their grants is left as it is.
+/// The plugins the application has, by its own record of them. While that record was not read
+/// ([`Known::Unread`]) nothing starts, whatever is here, and the files that say what plugins were
+/// allowed and which projects were shared with them are left as they are.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Had {
     /// Those whose files could be read, the disabled ones with them ([`Start::installed`]).
     pub installed: Vec<Installed>,
     /// Every one that was installed before this start ([`Start::known`]).
-    pub known: Vec<Installation>,
+    pub known: Known,
     /// The data files of each.
     pub files: BTreeMap<InstallationId, DataFiles>,
     /// They are of the test build, which allows them their widgets.
@@ -52,7 +53,7 @@ pub struct Had {
 impl Had {
     /// Whether one of them is to run. Disabled ones alone start nothing.
     pub fn runs(&self) -> bool {
-        self.installed.iter().any(|one| one.enabled)
+        self.known.all().is_some() && self.installed.iter().any(|one| one.enabled)
     }
 }
 
@@ -98,13 +99,17 @@ pub(crate) fn start_of<D: Disk>(
     folder: Option<(Profile<D>, Writer<D>)>,
     locale: Locale,
 ) -> Start<D> {
+    let policy = policy(&had);
+    let (installed, known) = match had.known {
+        Known::All(known) => (had.installed, known),
+        // As new ones they would take out of the file what each was allowed.
+        Known::Unread => (Vec::new(), Vec::new()),
+    };
     Start {
-        policy: policy(&had),
-        installed: had.installed,
-        known: had.known,
+        policy,
+        installed,
+        known,
         folder,
-        // Nothing says yet that a workspace is trusted.
-        trust: Trust::NotTrusted,
         locale,
         shown: true,
     }

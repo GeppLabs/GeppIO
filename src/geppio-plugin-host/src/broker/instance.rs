@@ -68,6 +68,8 @@ pub enum Handling {
     /// What happened in one of its surfaces, or on its status item: the person did it, or the
     /// surface came into view or left it.
     Interface,
+    /// What it may see of the projects changed.
+    Projects,
 }
 
 /// What a delivery carries until the next delivery to the same instance: its chain, what it
@@ -319,6 +321,14 @@ impl Instance {
         }
     }
 
+    /// Queues that what it may see of the projects changed, unless that waits already: it says
+    /// nothing of what changed, so one stands for all.
+    pub(crate) fn queue_projects(&mut self) {
+        if !self.outbox.has_projects() {
+            self.outbox.push(Waiting::Projects);
+        }
+    }
+
     /// The event its timer `name` fired leaves, if it waits.
     pub(crate) fn drop_timer(&mut self, name: &Name) {
         if let Some(place) = self.outbox.timer(name) {
@@ -393,9 +403,10 @@ impl Instance {
     }
 
     /// Whether it has work at `now`: something its last turn left, a frame waiting (a timer's event
-    /// aside), a call to answer, a call whose caller stopped waiting until that call's deadline, or
-    /// a request waiting for an answer. Its own timers never keep it alive: it is suspended without
-    /// other work and started again when one fires.
+    /// and a change of its projects aside), a call to answer, a call whose caller stopped waiting
+    /// until that call's deadline, or a request waiting for an answer. Its own timers never keep it
+    /// alive: it is suspended without other work and started again when one fires. Nor do its
+    /// projects: what it runs again for reads them anew.
     pub(crate) fn busy(&self, now: Monotonic) -> bool {
         self.unfinished
             || self.owed()

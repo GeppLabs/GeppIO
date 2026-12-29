@@ -25,7 +25,7 @@ use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{
     ApiLevel, DataPath, FieldName, Manifest, Name, PluginId, PluginRef, Publisher, Tree, manifest,
 };
-use geppio_plugin_host::authority::{Policy, Trust};
+use geppio_plugin_host::authority::Policy;
 use geppio_plugin_host::broker::Give;
 use geppio_plugin_host::testing::{self, Counted, Counts, Guest, ManualClock, MemoryRuntime};
 use geppio_plugin_host::{Installation, Lifetime, Monotonic, Now, Subject, Time};
@@ -650,7 +650,6 @@ fn hosted(
         installed: all,
         folder: None,
         policy: Policy::open(),
-        trust: Trust::NotTrusted,
         locale: Locale::En,
         shown: true,
     };

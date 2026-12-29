@@ -1,7 +1,8 @@
 //! What the host sends an instance: what waits in its outbox ([`Outbox`](super::waiting::Outbox),
 //! which says the order), taken one at a time by the runtime's driver, then the events queued for
 //! it, those of each endpoint it consumes in turn. A call, a timer's event, what happened in a
-//! surface and an endpoint event are each authorized again as they are taken.
+//! surface, that its projects changed and an endpoint event are each authorized again as they are
+//! taken.
 //!
 //! **A frame's slice** (a call's caller and the caller's chain, an endpoint event's provider and
 //! the provider's chain, or for a reply, the chain of the request it answers) opens when the
@@ -71,6 +72,12 @@ impl<D: Disk> Broker<D> {
                     }
                     continue;
                 }
+                Waiting::Projects => {
+                    if let Some(frame) = self.deliver_projects(instance, now) {
+                        return Some(frame.encode().into_bytes());
+                    }
+                    continue;
+                }
             };
             let timer = carried
                 .as_ref()
@@ -98,7 +105,8 @@ impl<D: Disk> Broker<D> {
     /// Whether `instance` has a turn it could take now, its time share and its pace aside: for what
     /// its last one left, for a frame waiting in its outbox it may take, or, when it may begin
     /// something, for an event queued for it. A waiting item the broker drops as it is taken (a
-    /// timer the policy now refuses, an act on a node that is gone) counts, once.
+    /// timer the policy now refuses, an act on a node that is gone, a change of projects it may no
+    /// longer read) counts, once.
     pub(crate) fn has_work(&self, instance: InstanceId) -> bool {
         let Some(current) = self.instances.get(&instance) else {
             return false;

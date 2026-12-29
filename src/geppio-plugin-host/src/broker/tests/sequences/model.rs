@@ -32,6 +32,7 @@ fn question<'a>(
         manifest: &plugin.manifest,
         need,
         provider,
+        project: None,
     })
 }
 

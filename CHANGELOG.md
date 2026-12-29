@@ -2,6 +2,13 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.126
+
+- Nothing visible changes, and every stored file is read and written as before.
+- Inside GeppIO, a plugin can now ask for the projects that you share with it, with a permission of its own, "Shared projects". Of each one it is told the name, whether you trust it and a key that no other plugin has, never its path (a whole drive is named by its letter), nor that there are others: a project that you did not share and one that does not exist get the same answer. It hears when that list changes. When a project leaves what a plugin may see, every answer that this running GeppIO makes from then on is without it, however busy the plugin is. A trust that ends stays ended until GeppIO closes, also when the file cannot be saved.
+- What was shared with one plugin ends when it is uninstalled: installed again, it sees only what every plugin may see.
+- No plugin sees a project yet: none can be installed, and there is no screen to trust or to share one.
+
 ## 0.2.0-beta.125
 
 - What the application shows does not change, and every stored file is read and written as before. There is still no way to install a plugin: what follows is of the area of one, which only GeppIO's test build shows.

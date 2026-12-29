@@ -459,6 +459,79 @@ fn params_are_exactly_the_methods_record() {
     ));
 }
 
+/// A plugin names a project by its key and by nothing else: no path, no name, no installation.
+#[test]
+fn a_project_is_asked_for_by_a_key_alone() {
+    let key = "0f".repeat(16);
+    let mut c = channel();
+    let read = accepted(take(&mut c, &request(1, "projects.list", "{}")));
+    assert_eq!(read.encode(), request(1, "projects.list", "{}"));
+    let params = format!(r#"{{"project":"{key}"}}"#);
+    let read = accepted(take(&mut c, &request(2, "projects.get", &params)));
+    assert_eq!(read.encode(), request(2, "projects.get", &params));
+
+    let invalid = |field: Option<&str>| ReplyError::Invalid {
+        reason: InvalidReason::Params,
+        field: field.map(|name| Pointer::root().key(name)),
+    };
+    let at = Some("project");
+    for (id, (method, params, field)) in [
+        ("projects.list", format!(r#"{{"project":"{key}"}}"#), None),
+        ("projects.list", String::from(r#"{"all":true}"#), None),
+        ("projects.get", String::from("{}"), at),
+        ("projects.get", String::from(r#"{"project":7}"#), at),
+        ("projects.get", String::from(r#"{"project":""}"#), at),
+        ("projects.get", format!(r#"{{"project":"{key}0"}}"#), at),
+        ("projects.get", String::from(r#"{"project":"C:/a"}"#), at),
+        (
+            "projects.get",
+            format!(r#"{{"project":"{}"}}"#, key.to_uppercase()),
+            at,
+        ),
+        (
+            "projects.get",
+            format!(r#"{{"project":"{key}","installation":"x"}}"#),
+            None,
+        ),
+        (
+            "projects.get",
+            format!(r#"{{"project":"{key}","name":"Notes"}}"#),
+            None,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        match take(&mut c, &request(id as u64 + 3, method, &params)) {
+            Ok(Received::Refused { error, .. }) => {
+                assert_eq!(error, invalid(field), "{method} {params}");
+            }
+            other => panic!("{method} {params}: {other:?}"),
+        }
+    }
+    // A plugin of 1.0 has no such method.
+    for method in ["projects.list", "projects.get"] {
+        assert_eq!(Method::lookup(method, ApiLevel::new(1, 0)), None);
+    }
+}
+
+/// The contract has no method that adds a project, shares one, trusts one or says where it is.
+#[test]
+fn a_plugin_has_no_way_to_change_who_can_see() {
+    let of_projects: Vec<&str> = METHODS
+        .iter()
+        .map(|spec| spec.name)
+        .filter(|name| name.contains("project"))
+        .collect();
+    assert_eq!(of_projects, ["projects.list", "projects.get"]);
+    let of_a_project: Vec<(&str, &str)> = METHODS
+        .iter()
+        .flat_map(|spec| spec.params.iter().map(move |param| (spec.name, param.name)))
+        .filter(|(_, param)| param.contains("project") || param.contains("path"))
+        .collect();
+    assert_eq!(of_a_project, [("projects.get", "project")]);
+}
+
 #[test]
 fn a_value_is_bounded_in_depth_then_in_size() {
     let mut c = channel();
@@ -550,6 +623,11 @@ fn host_frames_round_trip() {
             id: RequestId::new(5).unwrap(),
             outcome: Err(ReplyError::Failed(Failure::Host(HostFailure::Storage))),
         },
+        ToGuest::Reply {
+            id: RequestId::new(7).unwrap(),
+            outcome: Err(ReplyError::Denied(DenyReason::Project)),
+        },
+        ToGuest::Event(Event::Projects),
         ToGuest::Cancel(CallId::new(limits::ID_MAX).unwrap()),
     ];
     let budgets = crate::Budget::ALL.iter().map(|budget| ToGuest::Reply {

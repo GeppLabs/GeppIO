@@ -2,8 +2,8 @@
 //! its arrival until it leaves, whichever way it leaves, by what it is, so what is given back is
 //! what was counted. While the instance may begin nothing
 //! ([`may_begin`](super::instance::Instance::may_begin)), as before it started, calls, timers'
-//! events and what happened in its surfaces stay, and it takes what it may wait for: its `init`,
-//! its answers and each `cancel`.
+//! events, what happened in its surfaces and that its projects changed stay, and it takes what it
+//! may wait for: its `init`, its answers and each `cancel`.
 //!
 //! **What happened in its surfaces** ([`Happened`]) waits among the rest, in the order it
 //! happened. At most [`UI_ACTS`](limits::UI_ACTS) acts of the person wait in one surface, and one
@@ -61,6 +61,8 @@ pub(crate) enum Waiting {
     /// Something that happened in one of its surfaces, authorized as the instance takes it. It
     /// has a place of its own, or each item would be as large as it.
     Happened(Box<Happened>),
+    /// What it may see of the projects changed: at most one waits, decided again as it is taken.
+    Projects,
 }
 
 impl Waiting {
@@ -69,7 +71,7 @@ impl Waiting {
     fn begins(&self) -> bool {
         matches!(
             self,
-            Waiting::Call { .. } | Waiting::Timer(..) | Waiting::Happened(_)
+            Waiting::Call { .. } | Waiting::Timer(..) | Waiting::Happened(_) | Waiting::Projects
         )
     }
 
@@ -81,6 +83,7 @@ impl Waiting {
             Waiting::Call { weight, .. } => *weight,
             Waiting::Timer(name, _) => name.as_str().len(),
             Waiting::Happened(happened) => happened.bytes(),
+            Waiting::Projects => 0,
         })
     }
 }
@@ -180,6 +183,12 @@ impl Outbox {
         let mut items = self.items.iter();
         let event = items.find(|(_, item)| matches!(item, Waiting::Timer(n, _) if n == name));
         event.map(|(place, _)| *place)
+    }
+
+    /// Whether it is to be told that its projects changed.
+    pub(crate) fn has_projects(&self) -> bool {
+        let mut items = self.items.values();
+        items.any(|item| matches!(item, Waiting::Projects))
     }
 
     /// How many answers wait, refusals included.

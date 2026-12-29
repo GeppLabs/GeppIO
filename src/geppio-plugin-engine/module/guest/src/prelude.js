@@ -37,7 +37,7 @@ const toWellFormed = String.prototype.toWellFormed;
 const isInteger = Number.isInteger;
 const globalObject = globalThis;
 
-// The level of the API without `ui`, as `init` has it.
+// The level of the API without `ui` and `projects`, as `init` has it.
 const FIRST_LEVEL = "1.0";
 
 // The most log lines one delivery sends; later ones are dropped here (the host drops them too).
@@ -457,6 +457,8 @@ export function setup(send, write) {
   const timers = new MapCtor();
   // The name of a surface -> what hears of it.
   const surfaces = new MapCtor();
+  // What hears that the projects the plugin sees changed.
+  let projectsHeard;
   let declared = null;
 
   // Sends `frame`, a prototype-free record; whether the host admitted it.
@@ -597,6 +599,7 @@ export function setup(send, write) {
       heard(get(surfaces, frame.surface), [happened(frame)], (thrown) =>
         logError("The handler of " + frame.event + " in " + frame.surface + " failed: " +
           nameOf(thrown))),
+    "projects", () => heard(projectsHeard, []),
   );
 
   function declaresExposure(kind, name, version) {
@@ -740,9 +743,20 @@ export function setup(send, write) {
     },
   );
 
+  // The projects that the person shares with the plugin: from level 1.1 on.
+  const projects = frozen(
+    "list", () => request("projects.list", () => "{}", false),
+    "get", (project) => request("projects.get", () => params("project", text(project)), false),
+    "on", (event, handler) => {
+      if (event !== "changed" || typeof handler !== "function") throw local("invalid", "params");
+      projectsHeard = handler;
+    },
+  );
+
   // The `geppio` global, frozen, from the `init` frame.
   function install(init) {
     declared = init;
+    const first = init.api === FIRST_LEVEL;
     const instance = freeze(fields(
       "plugin", plainRef(init.plugin),
       "reason", init.reason,
@@ -752,8 +766,8 @@ export function setup(send, write) {
     ));
     const api = frozen(
       "instance", instance, "storage", storage, "log", logApi, "timer", timer,
-      "endpoints", endpoints, "ui", init.api === FIRST_LEVEL ? undefined : ui,
-      "cancel", pace.cancel,
+      "endpoints", endpoints, "ui", first ? undefined : ui,
+      "projects", first ? undefined : projects, "cancel", pace.cancel,
     );
     defineProperty(globalObject, "geppio", fields(
       "value", api, "writable", false, "enumerable", false, "configurable", false,

@@ -212,6 +212,7 @@ Tab and `ui.focus` come to what is out of view too, and bring it into view; what
 | `budget.time` | 3 | `{"eventMs": 2001..=10000}` | API 1.0 |
 | `ui.surface` | 0, built in, never declared: its own content in the widgets and panels it adds, each of which needs the capability of its kind too | | API 1.1 |
 | `ui.widget`, `ui.panel`, `status.item` | 1 | | API 1.1 |
+| `projects.read` | 1: the names of the projects the person shares with the plugin, and whether they trust them | | API 1.1 |
 | consuming another plugin's exposure | 2 | the `consumes` entry | API 1.0 |
 | `budget.storage` (3), `notifications`, `clipboard.write`, `theme.read`, `ui.command`, `ui.template`, `ui.app`, `files.pick`, `project.read`, `project.write`, `project.open`, `project.list`, `net.fetch`, `net.fetch.unlisted`, `secrets.own`, `folders.read`, `folders.write` | as designed | `files.pick`: `{"access"}`; `project.*`: `{"paths"}`; `net.fetch`: `{"origins"}` | reserved |
 | `documents.view`, `documents.read`, `documents.write`, `git.read`, `git.write`, `terminal.session`, `search.project`, `search.replace`, `reports.read`, `viewer.open` | the engines offered to plugins later | | reserved |
@@ -257,10 +258,12 @@ JSON frames, read strictly by one `Channel` per instance; only the channel build
 | `ui.values` | `{source, values}`, 1 to 64 fields | `ui.surface` |
 | `ui.focus` | `{surface, list?, row?, key?}`, which name [a node](#the-interfaces-messages) | as `ui.render` |
 | `ui.show` | `{surface}` | as `ui.render` |
+| `projects.list` | `{}` | `projects.read` |
+| `projects.get` | `{project}`, [the key](#the-projects-messages) of one | `projects.read` |
 
 `messageSize` in the answer to `endpoints.call` may be said of three things: the input, the provider's result, and, whatever the call holds, more waiting for the plugin itself than its share. `pendingCalls` is said of 32 calls under way as of 1 MiB of inputs at one provider.
 
-Error codes: `denied` (`notDeclared`, `noGrant`, `tier`, `trust`, `policy`, `chain`), `revoked`, `budgetExceeded` (`messageSize`, `storage`, `timers`, `pendingRequests`, `pendingCalls`; from 1.1 `uiValues`, what `ui.values` holds for the plugin, its fields and their bytes, and `uiTrees`, the latest trees of all its surfaces together, and those it asks for in one delivery), `invalid` (`method`, `params`), `unavailable`, `timeout`, `cancelled` (the prelude's, never on the wire), `failed` (a provider's `message`, or the host's `failure`: `storage`, also while the host cannot read the plugin's kept data; the plugin goes on). A plugin's own data belongs to its installation and outlives its instances and the host's runs; uninstalling keeps it unless the person removes it ([data](data.md#a-plugins-own-data)). Plugin values are data: the host re-encodes them compactly with object members in the bytes' order of their keys.
+Error codes: `denied` (`notDeclared`, `noGrant`, `tier`, `trust`, `policy`, `chain`; from 1.1 `project`: not shared with this plugin, or not there), `revoked`, `budgetExceeded` (`messageSize`, `storage`, `timers`, `pendingRequests`, `pendingCalls`; from 1.1 `uiValues`, what `ui.values` holds for the plugin, its fields and their bytes, and `uiTrees`, the latest trees of all its surfaces together, and those it asks for in one delivery), `invalid` (`method`, `params`), `unavailable`, `timeout`, `cancelled` (the prelude's, never on the wire), `failed` (a provider's `message`, or the host's `failure`: `storage`, also while the host cannot read the plugin's kept data; the plugin goes on). A plugin's own data belongs to its installation and outlives its instances and the host's runs; uninstalling keeps it unless the person removes it ([data](data.md#a-plugins-own-data)). Plugin values are data: the host re-encodes them compactly with object members in the bytes' order of their keys.
 
 Budgets, as minimum guarantees: memory 32 MiB (to 128 with `budget.memory`), 2,000 ms per delivery, or per turn of one with very much to answer (to 10,000 with `budget.time`), a time share of 15,000 ms per minute, a pace of 60 requests per second after 120 at once (`callsPerSecond`, `callBurst`), own data 1 MiB in 1,024 keys, 16 timers, 64 pending requests of which 32 calls (a request is pending until it is answered, though its answer may still wait to be taken: only calls stay so, and no more than 32 go out at a time, so no plugin meets `pendingRequests`, and `pendingCalls` only at a provider still at work on calls it gave up, or that holds 1 MiB of its inputs), a 5,000 ms call deadline; from 1.1, values for 1,024 fields, 1 MiB with their names (`uiValues`), and 1 MiB for the latest trees of all surfaces, each as the request that brought it, and for those asked for in one delivery (`uiTrees`). An instance's effective budgets lie from these defaults to their caps: nothing outside them is built or read.
 
@@ -347,6 +350,24 @@ An event names its node by keys alone: when a button comes to act on something e
 **The interface's language can change while a plugin runs**, and the plugin goes on: restarting it would end the work it has under way. A text of its tables changes at once, since the host resolves the key; a text it wrote itself, in a tree or in `ui.values`, stays as it was written. `instance.locale` is the language the instance started with, and the next one starts with the new one. So what should follow the language belongs in the tables, with the parts that vary as `args`.
 
 **Names kept for later**, refused today like any unknown one: the methods `ui.patch` (a part of a tree, by its key), `ui.append` (more text at the end of a value), `ui.source` and `ui.rows` (a list's rows kept by the host, in pages) and `notifications.post`; the events `pointer`, `keyboard` and `resize` (a drawn area), `expand` and `menu` (a row), `fetch` (rows the host does not have), `command` and `language` (the interface's language changed); the members `region` (a part of a drawn area), `project` and `copy` (which of several copies of a widget). The event is `keyboard` and not `key`, since `key` is the member that names a node.
+
+## The projects' messages
+
+The projects that the person shares with a plugin, since `1.1` and with `projects.read`: two methods and one event. A plugin of level `1.1` has them as `geppio.projects`. A project is told as `{key, name, trusted}`:
+
+- **`key`**: 32 lowercase hexadecimal digits, by which this plugin knows the project. It is the same after GeppIO starts again, while GeppIO remembers the project, so a plugin can keep it in its `storage`; another plugin has another one for the same project, so a key sent to one means nothing there. A project that was removed and added again is a new one, with a new key.
+- **`name`**: the name of the project's folder until the person gives it another; a project that is a whole drive has its letter (`D:`). It is to be shown, never to be compared: two projects may have one name, and the person can change it.
+- **`trusted`**: whether the person trusts what is in the project, as GeppIO's list records it. One that is `false` is shared all the same. It is to be shown, never to be relied on: a request that needs trust is judged by the folder as it is then, and can be refused, `denied`/`trust`, for a project that is told as trusted. No request of `1.1` needs it.
+
+Where a project is (but for the letter that names a whole drive), its files and who else sees it are in no answer.
+
+- **`projects.list`** answers all the projects the plugin sees, in the order they were added, none being an empty list. The fullest one there can be fits an answer.
+- **`projects.get`** answers one of them. A key that is not 32 lowercase hexadecimal digits is `invalid` (`params`); one of no project that the plugin sees is `denied`/`project`: not shared with this plugin, or not there. No answer says which.
+- **The event `projects`**, `geppio.projects.on("changed", handler)`: the list is no longer what it was, or the plugin may read it now. It says nothing else: ask for the list again. Several changes may come as one event, and one may come for a list that the plugin has read already. It takes one handler, the last one given.
+
+**While GeppIO has no list**, because it was not read yet or cannot be, both methods answer `unavailable` to a plugin that may read projects, and the event comes once there is one. As GeppIO starts this can be so for a moment, so a module that asks while it starts has to expect it: catch it, and ask again at the event. **A project that is absent says nothing about what a plugin keeps for it:** the person may share it again, with the same key. Delete nothing because of it.
+
+Each request is judged as it is answered: what the person took back meanwhile is not in it. A plugin that does not run is not started because its projects changed, and hears nothing of it later: one that keeps something about its projects asks for the list while its module starts too.
 
 ## The environment of a plugin's code
 

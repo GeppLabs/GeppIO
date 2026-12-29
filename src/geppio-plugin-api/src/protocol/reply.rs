@@ -73,7 +73,10 @@ pub enum DenyReason {
     NoGrant,
     /// Tier 3 while advanced mode is off.
     Tier,
-    /// Refused by workspace trust (no capability needs it yet).
+    /// The project named is not shared with this plugin, or not there: the two are one answer,
+    /// and never told apart.
+    Project,
+    /// The person does not trust the project named (no capability needs that yet).
     Trust,
     /// Refused by the hosting app's policy.
     Policy,
@@ -88,6 +91,7 @@ impl DenyReason {
         DenyReason::NotDeclared,
         DenyReason::NoGrant,
         DenyReason::Tier,
+        DenyReason::Project,
         DenyReason::Trust,
         DenyReason::Policy,
         DenyReason::Chain,
@@ -99,6 +103,7 @@ impl DenyReason {
             DenyReason::NotDeclared => "notDeclared",
             DenyReason::NoGrant => "noGrant",
             DenyReason::Tier => "tier",
+            DenyReason::Project => "project",
             DenyReason::Trust => "trust",
             DenyReason::Policy => "policy",
             DenyReason::Chain => "chain",
@@ -107,7 +112,15 @@ impl DenyReason {
 
     /// The minor that introduced it.
     pub fn since(self) -> u16 {
-        0
+        match self {
+            DenyReason::NotDeclared
+            | DenyReason::NoGrant
+            | DenyReason::Tier
+            | DenyReason::Trust
+            | DenyReason::Policy
+            | DenyReason::Chain => 0,
+            DenyReason::Project => 1,
+        }
     }
 
     pub(crate) fn parse(name: &str) -> Option<DenyReason> {

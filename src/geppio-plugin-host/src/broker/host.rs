@@ -1,7 +1,10 @@
 //! The host's API on the broker: installing, updating and uninstalling plugins, the person's
-//! choices on grants and advanced modes, the hosting app's policy and workspace trust (the
-//! person's controls over running plugins are `lifecycle.rs`'s, the tick `tick.rs`'s). No frame
+//! choices on grants and advanced modes, and the hosting app's policy (the
+//! person's controls over running plugins are `lifecycle.rs`'s, the tick `tick.rs`'s; which
+//! projects a plugin may see comes by a place of its own, [`ProjectViews`]). No frame
 //! reaches any of it: `Broker::dispatch` only spends grants.
+//!
+//! [`ProjectViews`]: crate::projects::ProjectViews
 //!
 //! Every change is followed at once by a check of the calls and subscriptions in flight (what
 //! no longer counts ends with `revoked`), then by a save of the grants file. The saves the
@@ -17,7 +20,7 @@ use geppio_fs::Disk;
 use geppio_plugin_api::{Capability, EndpointKey, Manifest, Scope, limits};
 
 use super::{Broker, EndCause};
-use crate::authority::{Policy, Trust};
+use crate::authority::Policy;
 use crate::error::HostError;
 use crate::grant::{Ask, Lifetime, Subject, Update};
 use crate::identity::{Installation, InstallationId};
@@ -194,6 +197,7 @@ impl<D: Disk> Broker<D> {
         // Its data stays where it is kept: another plugin never finds it, and only an uninstall
         // the person asked to remove it removes it.
         if before.plugin() != after.plugin() {
+            self.projects.forget(&before);
             self.logs.forget(&before);
             self.known.insert(installation, after.plugin().clone());
         }
@@ -213,7 +217,8 @@ impl<D: Disk> Broker<D> {
 
     /// Uninstalls `installation`: its instance ends, every grant it holds or provides ends,
     /// with its advanced mode ([`GrantStore::uninstall`](crate::GrantStore::uninstall)); its
-    /// log, timers, events and the list of its ended instances are dropped, and its own data is
+    /// log, timers, events and the list of its ended instances are dropped, it sees no project any
+    /// more, nor does one that comes back in its place, and its own data is
     /// kept or removed as `data` says. One that was installed before and is not here now, since its
     /// files cannot be read, is uninstalled the same way. The removal of its data is queued after
     /// the save of the grants without it, so a process that ends in between leaves data nobody
@@ -238,6 +243,7 @@ impl<D: Disk> Broker<D> {
                 .ok_or(HostError::Unknown)?,
         };
         let ended = self.grants.uninstall(&owner, now.wall);
+        self.projects.forget(&owner);
         self.events.forget(installation);
         self.surfaces.forget(installation);
         self.timers.forget(&owner);
@@ -265,6 +271,7 @@ impl<D: Disk> Broker<D> {
         give: Give,
         now: Now,
     ) -> Result<Saved, HostError> {
+        let readers = self.readers(now);
         let plugin = self.registry.get(holder).ok_or(HostError::Unknown)?;
         let ask = match give {
             Give::Capability {
@@ -294,6 +301,7 @@ impl<D: Disk> Broker<D> {
             .grants
             .give(&plugin.installation, &plugin.manifest, ask, now.wall)?;
         self.recheck(now, &ended);
+        self.now_read_projects(&readers, now);
         Ok(self.save(false, now))
     }
 
@@ -317,6 +325,7 @@ impl<D: Disk> Broker<D> {
         subject: &Subject,
         now: Now,
     ) -> Result<Saved, HostError> {
+        let readers = self.readers(now);
         let plugin = self.registry.get(holder).ok_or(HostError::Unknown)?;
         let provider = match subject {
             Subject::Edge(edge) => Some(
@@ -336,6 +345,7 @@ impl<D: Disk> Broker<D> {
             now.wall,
         )?;
         self.recheck(now, &[]);
+        self.now_read_projects(&readers, now);
         Ok(self.save(false, now))
     }
 
@@ -369,16 +379,11 @@ impl<D: Disk> Broker<D> {
 
     /// Sets the hosting app's policy: what it now forbids stops counting at once.
     pub fn set_policy(&mut self, policy: Policy, now: Now) {
+        let readers = self.readers(now);
         self.grants.set_policy(policy.clone());
         self.policy = policy;
         self.recheck(now, &[]);
-    }
-
-    /// Sets whether the workspace is trusted: what needs trust stops counting at once when it
-    /// is not.
-    pub fn set_trust(&mut self, trust: Trust, now: Now) {
-        self.trust = trust;
-        self.recheck(now, &[]);
+        self.now_read_projects(&readers, now);
     }
 
     fn installation(&self, id: InstallationId) -> Result<Installation, HostError> {

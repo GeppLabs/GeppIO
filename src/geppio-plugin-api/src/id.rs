@@ -95,25 +95,36 @@ pub struct Fingerprint([u8; 32]);
 impl Fingerprint {
     /// Reads 64 lowercase hexadecimal digits.
     pub fn parse(text: &str) -> Result<Fingerprint, GrammarProblem> {
-        let bytes = text.as_bytes();
-        if bytes.len() != 64 {
-            return Err(GrammarProblem::Form);
-        }
-        let mut out = [0u8; 32];
-        for (index, pair) in bytes.chunks(2).enumerate() {
-            let high = hex(pair.first().copied())?;
-            let low = hex(pair.get(1).copied())?;
-            if let Some(slot) = out.get_mut(index) {
-                *slot = high << 4 | low;
-            }
-        }
-        Ok(Fingerprint(out))
+        digits(text).map(Fingerprint)
     }
 
     /// The 32 bytes.
     pub fn bytes(&self) -> &[u8; 32] {
         &self.0
     }
+}
+
+/// The `N` bytes that `text` writes in lowercase hexadecimal, two digits for each.
+fn digits<const N: usize>(text: &str) -> Result<[u8; N], GrammarProblem> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 2 * N {
+        return Err(GrammarProblem::Form);
+    }
+    let mut out = [0u8; N];
+    for (slot, pair) in out.iter_mut().zip(bytes.chunks(2)) {
+        let high = hex(pair.first().copied())?;
+        let low = hex(pair.get(1).copied())?;
+        *slot = high << 4 | low;
+    }
+    Ok(out)
+}
+
+/// Writes `bytes` as [`digits`] reads them.
+fn written(bytes: &[u8], f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    for byte in bytes {
+        write!(f, "{byte:02x}")?;
+    }
+    Ok(())
 }
 
 fn hex(byte: Option<u8>) -> Result<u8, GrammarProblem> {
@@ -126,10 +137,7 @@ fn hex(byte: Option<u8>) -> Result<u8, GrammarProblem> {
 
 impl fmt::Display for Fingerprint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in self.0 {
-            write!(f, "{byte:02x}")?;
-        }
-        Ok(())
+        written(&self.0, f)
     }
 }
 
@@ -327,6 +335,39 @@ fn file_path(text: &str, ending: &str) -> Result<String, GrammarProblem> {
         return Err(GrammarProblem::Form);
     }
     Ok(text.to_owned())
+}
+
+/// The key a plugin knows a project by: 32 lowercase hexadecimal digits.
+///
+/// The host makes it for one installation: the same after a restart, another one for each
+/// plugin, so that two of them cannot tell by their keys that they see the same project. It says
+/// nothing about the project, and gives nothing: the broker looks it up in what the caller may
+/// see.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ProjectKey([u8; 16]);
+
+impl ProjectKey {
+    /// The key of these bytes, the host's.
+    pub fn from_bytes(bytes: [u8; 16]) -> ProjectKey {
+        ProjectKey(bytes)
+    }
+
+    /// Reads 32 lowercase hexadecimal digits.
+    pub fn parse(text: &str) -> Result<ProjectKey, GrammarProblem> {
+        digits(text).map(ProjectKey)
+    }
+}
+
+impl fmt::Display for ProjectKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        written(&self.0, f)
+    }
+}
+
+impl Serialize for ProjectKey {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
 }
 
 /// The plugin's entry file, relative to its folder: 1 to 4 segments joined by `/`, each

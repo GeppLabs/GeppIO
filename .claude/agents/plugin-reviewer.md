@@ -14,7 +14,7 @@ Check each invariant against the diff:
 2. **Identity** - the caller is the instance the broker created; nothing trusts identity from a message.
 3. **Default nothing** - a new instance has computation and its own storage only.
 4. **Declared and granted** - an edge needs the provider's declaration, the consumer's declaration and the user's grant for that directed pair; an undeclared endpoint does not exist.
-5. **Every dispatch checks** declaration, grant, mode, project trust, budget and call chain, before any effect.
+5. **Every dispatch checks** declaration, grant, mode, that the project is in the caller's view and trusted where that is needed, budget and call chain, before any effect.
 6. **Chain** - a call to a protected exposure requires a grant from every plugin in the chain; handles mean nothing outside their instance.
 7. **Revocation** - immediate; calls in flight end with `Revoked`; late replies are dropped; subscriptions end.
 8. **No self-escalation** - no message can change a grant or a mode, synthesize input or draw over host chrome.

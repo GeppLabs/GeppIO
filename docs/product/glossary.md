@@ -21,6 +21,7 @@ One English term in code; one English and one pt-BR term in the interface.
 | The open folder | `project` | Project | Projeto |
 | The projects GeppIO knows | `projects` | Projects | Projetos |
 | Whether the person trusts a project | `trust` | Trusted · Restricted | Confiável · Restrito |
+| The projects a plugin may know of | `views` | Shared projects | Projetos compartilhados |
 | A file opened without a project | `single_file` | Single file | Arquivo avulso |
 | Explorer | `explorer` | Explorer | Explorador |
 | What the Explorer counts, a file or a folder | `node` | Item | Item, itens |

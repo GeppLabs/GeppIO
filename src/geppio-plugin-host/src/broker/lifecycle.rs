@@ -244,6 +244,7 @@ impl<D: Disk> Broker<D> {
             manifest: &plugin.manifest,
             need: &need,
             provider: None,
+            project: None,
         };
         let decision = decide(&self.grants, &question, &self.conditions(now));
         let allowed = decision.allowed()?;
@@ -274,9 +275,9 @@ impl<D: Disk> Broker<D> {
             manifest: &plugin.manifest,
             need: &need,
             provider: None,
+            project: None,
         };
         let conditions = Conditions {
-            trust: self.trust,
             policy: &self.policy,
             now: now.wall,
         };

@@ -13,9 +13,10 @@ use super::*;
 /// A cycle over `start` by the test's clock, with nothing to wake, the plugins installed.
 pub(super) fn opened(start: Start<MemoryDisk>) -> Cycle<MemoryRuntime, MemoryDisk> {
     let clock = ManualClock::new(now()).boxed();
-    let nothing = (Wake::default(), Arc::default());
+    let (_letters, seat) = seat(&Arc::default());
+    let nothing = (Wake::default(), &seat);
     let (mut cycle, installed) = Cycle::open(start, nothing, MemoryRuntime::new(), clock);
-    cycle.install(installed, &seat(&Arc::default()).1);
+    cycle.install(installed, &seat);
     cycle
 }
 
@@ -27,6 +28,7 @@ pub(super) fn seat(numbers: &Arc<Numbers>) -> (SyncSender<Letter>, Seat) {
         out: Arc::default(),
         fate: Arc::default(),
         numbers: Arc::clone(numbers),
+        projects: ProjectViews::default(),
     };
     (letters, seat)
 }
@@ -55,9 +57,9 @@ impl Alone {
         let clock = ManualClock::new(now());
         let runtime = MemoryRuntime::with_clock(clock.clone());
         set_up(&runtime);
-        let nothing = (Wake::default(), Arc::clone(numbers));
-        let (mut cycle, installed) = Cycle::open(only(installed), nothing, runtime, clock.boxed());
         let (letters, seat) = seat(numbers);
+        let nothing = (Wake::default(), &seat);
+        let (mut cycle, installed) = Cycle::open(only(installed), nothing, runtime, clock.boxed());
         cycle.install(installed, &seat);
         Alone {
             cycle,

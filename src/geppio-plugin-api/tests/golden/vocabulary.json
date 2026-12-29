@@ -37,6 +37,20 @@
       }
     },
     {
+      "case": "projects.read",
+      "result": {
+        "display": "plugins.capability_projects",
+        "grant": "plugins.capability_projects_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "none",
+        "since": 1,
+        "tier": 1
+      }
+    },
+    {"case": "projects.write", "result": {"lookup": "unknown"}},
+    {"case": "projects.path", "result": {"lookup": "unknown"}},
+    {
       "case": "background.persistent",
       "result": {
         "display": "plugins.capability_background",
@@ -320,6 +334,7 @@
     {"case": "ui.widget", "result": {"1.0": "Reserved", "1.1": "read"}},
     {"case": "ui.panel", "result": {"1.0": "Reserved", "1.1": "read"}},
     {"case": "status.item", "result": {"1.0": "Reserved", "1.1": "read"}},
+    {"case": "projects.read", "result": {"1.0": "NotInApi", "1.1": "read"}},
     {"case": "budget.storage", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "notifications", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "clipboard.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
@@ -757,6 +772,21 @@
     {"case": "ui.patch", "result": "reserved"},
     {"case": "ui.append", "result": "reserved"},
     {"case": "notifications.post", "result": "reserved"},
+    {
+      "case": "projects.list",
+      "result": {"authority": {"capability": "projects.read"}, "params": [], "since": 1}
+    },
+    {
+      "case": "projects.get",
+      "result": {
+        "authority": {"capability": "projects.read"},
+        "params": [{"name": "project", "required": true, "since": 1}],
+        "since": 1
+      }
+    },
+    {"case": "projects.share", "result": "unknown"},
+    {"case": "projects.path", "result": "unknown"},
+    {"case": "projects.changed", "result": "unknown"},
     {"case": "ui.draw", "result": "unknown"},
     {"case": "ui.on", "result": "unknown"}
   ]

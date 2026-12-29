@@ -7,7 +7,6 @@ use std::time::Duration;
 use geppio_fs::Disk;
 use geppio_plugin_api::protocol::UiEvent;
 use geppio_plugin_api::{Locale, Manifest, SurfaceName, Texts};
-use geppio_plugin_host::authority::Trust;
 use geppio_plugin_host::broker::{
     Act, Broker, DataChoice, Edition, InstanceEnd, Placement, Run, Saved,
 };
@@ -69,8 +68,6 @@ pub struct Did {
 pub(super) enum About {
     /// One plugin.
     Plugin(InstallationId),
-    /// The open workspace.
-    Workspace,
     /// The interface itself.
     Interface,
 }
@@ -93,8 +90,6 @@ pub enum Message {
     Disable(InstallationId),
     /// Let it run again.
     Resume(InstallationId),
-    /// The open workspace is trusted, or not.
-    Trust(Trust),
     /// The interface's language: the plugins that start from here on are told it. Those that run go
     /// on as they are.
     Locale(Locale),
@@ -153,23 +148,22 @@ impl Message {
             | Message::Texts(id, ..)
             | Message::Place(id, ..)
             | Message::Happened(id, _) => About::Plugin(*id),
-            Message::Trust(_) => About::Workspace,
             Message::Locale(_) => About::Interface,
         }
     }
 
     /// Whether it takes away what a plugin may do: such a message goes before those about anything
-    /// else (`waiting.rs`), and has places of its own ([`RESERVED`](super::RESERVED)).
+    /// else (`waiting.rs`), and has places of its own ([`RESERVED`](super::RESERVED)). A project
+    /// that a plugin may see no more is no message ([`Plugins::set_projects`]).
+    ///
+    /// [`Plugins::set_projects`]: super::Plugins::set_projects
     pub(super) fn takes_away(&self) -> bool {
         match self {
-            Message::Uninstall(..)
-            | Message::Stop(_)
-            | Message::Pause(_)
-            | Message::Disable(_)
-            | Message::Trust(Trust::NotTrusted) => true,
+            Message::Uninstall(..) | Message::Stop(_) | Message::Pause(_) | Message::Disable(_) => {
+                true
+            }
             Message::Install(_)
             | Message::Resume(_)
-            | Message::Trust(Trust::Trusted)
             | Message::Locale(_)
             | Message::Show(_)
             | Message::Texts(..)
@@ -189,7 +183,6 @@ impl Message {
             | Message::Pause(_)
             | Message::Disable(_)
             | Message::Resume(_)
-            | Message::Trust(_)
             | Message::Locale(_)
             | Message::Show(_)
             | Message::Texts(..)
@@ -216,10 +209,6 @@ impl Message {
             Message::Pause(id) => done(control.pause(id)),
             Message::Disable(id) => done(control.disable(id)),
             Message::Resume(id) => done(control.resume(id)),
-            Message::Trust(trust) => {
-                control.set_trust(trust);
-                Answer::Done
-            }
             Message::Locale(locale) => {
                 control.set_locale(locale);
                 Answer::Done

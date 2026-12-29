@@ -174,6 +174,10 @@ fn event(frame: &Map<String, Value>) -> Result<Event, FrameProblem> {
             })
         }
         "ui" => ui::read_event(frame).map(Event::Ui),
+        "projects" => {
+            exactly(frame, &["type", "source"], &[])?;
+            Ok(Event::Projects)
+        }
         _ => Err(FrameProblem::Shape),
     }
 }

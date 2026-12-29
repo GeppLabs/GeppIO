@@ -12,7 +12,7 @@ use geppio_app_core::plugins::{Answer, Message, Over, Report};
 use geppio_plugin_api::{Capability, PluginId, PluginRef, Publisher, manifest};
 use geppio_plugin_host::broker::Saved;
 use geppio_plugin_host::grant::Ask;
-use geppio_plugin_host::{GrantStore, GrantsFile, InstallationId, Lifetime, Time};
+use geppio_plugin_host::{GrantStore, GrantsFile, Installation, InstallationId, Lifetime, Time};
 use serde_json::{Value, json};
 
 use super::*;
@@ -59,7 +59,8 @@ fn installed(manifest: &[u8], code: &[u8], n: u8) -> Installed {
     }
 }
 
-fn installation(id: PluginId, n: u8) -> Installation {
+/// The installation of the byte `n` of the plugin `id` from a folder.
+pub(crate) fn installation(id: PluginId, n: u8) -> Installation {
     let publisher = Publisher::Local;
     Installation::new(
         PluginRef { publisher, id },
@@ -118,11 +119,15 @@ fn everything(asker: &Installed, provider: &Installed) -> GrantStore {
     store
 }
 
+/// The application's record of its plugins, which has `all`.
+pub(crate) fn known<'a>(all: impl IntoIterator<Item = &'a Installation>) -> Known {
+    Known::All(all.into_iter().cloned().collect())
+}
+
 /// What the application has when `installed` were all there before the start.
 pub(crate) fn had(installed: Vec<Installed>) -> Had {
-    let known = installed.iter().map(|one| one.installation.clone());
     Had {
-        known: known.collect(),
+        known: known(installed.iter().map(|one| &one.installation)),
         installed,
         ..Had::default()
     }
@@ -274,8 +279,9 @@ fn an_engine_that_cannot_load_is_reported_and_the_application_goes_on() {
     }
 }
 
-/// Without a plugin to run nothing is done, whatever was installed once or is there disabled: no
-/// thread, and nobody keeps what would load the engine.
+/// Without a plugin to run nothing is done, whatever was installed once, is there disabled or would
+/// run if the record of them had been read: no thread, nobody keeps what would load the engine, and
+/// what they were allowed stays in its file.
 #[test]
 fn with_no_plugin_the_engine_is_never_unpacked() {
     let folder = Folder::new();
@@ -283,16 +289,20 @@ fn with_no_plugin_the_engine_is_never_unpacked() {
         enabled: false,
         ..ticker()
     };
-    let known = vec![disabled.installation.clone()];
     let mut store = GrantStore::new();
-    store.set_advanced(&known[0], true, now()).expect("given");
+    let given = store.set_advanced(&disabled.installation, true, now());
+    given.expect("given");
     folder.grant(&store);
     let before = folder.grants();
     let gone = Had {
-        known,
+        known: known([&disabled.installation]),
         ..Had::default()
     };
-    for had in [Had::default(), gone, had(vec![disabled])] {
+    let unread = Had {
+        known: Known::Unread,
+        ..had(vec![ticker()])
+    };
+    for had in [Had::default(), gone, unread, had(vec![disabled])] {
         assert!(!had.runs());
         let plugins = Plugins::default();
         let loaded = Arc::new(AtomicBool::new(false));
@@ -332,7 +342,7 @@ fn only_a_plugin_that_was_installed_before_keeps_what_it_was_granted() {
     }
     folder.grant(&store);
     let had = Had {
-        known: vec![ran.installation.clone(), unread],
+        known: known([&ran.installation, &unread]),
         installed: vec![ran, new],
         ..Had::default()
     };
@@ -354,8 +364,7 @@ fn only_a_plugin_that_was_installed_before_keeps_what_it_was_granted() {
 
 #[test]
 fn a_plugin_may_do_only_what_every_plugin_may() {
-    let Start { policy, trust, .. } = start_of(Had::default(), NOWHERE, Locale::En);
-    assert_eq!(trust, Trust::NotTrusted);
+    let Start { policy, .. } = start_of(Had::default(), NOWHERE, Locale::En);
     for capability in Capability::ALL {
         assert_eq!(policy.allows(*capability), capability.implicit());
     }
@@ -367,8 +376,7 @@ fn a_plugin_may_do_only_what_every_plugin_may() {
 #[test]
 fn the_policy_of_the_test_plugins_allows_widgets_and_nothing_else() {
     let had = crate::test_plugins::had("panel-form").expect("it is a test plugin");
-    let Start { policy, trust, .. } = start_of(had, NOWHERE, Locale::En);
-    assert_eq!(trust, Trust::NotTrusted);
+    let Start { policy, .. } = start_of(had, NOWHERE, Locale::En);
     for capability in Capability::ALL {
         let allowed = capability.implicit() || *capability == Capability::Widget;
         assert_eq!(policy.allows(*capability), allowed, "{capability:?}");
@@ -399,7 +407,7 @@ fn what_nobody_could_allow_is_gone_with_the_first_start() {
     let _alone = alone();
     let (asker, provider) = (asker(), plugin!("provider", 2));
     let had = had(vec![asker.clone(), provider.clone()]);
-    let known = had.known.clone();
+    let known = had.known.all().expect("the record").to_vec();
     // The first line of the asker's log and what its question came to, and the modes and grants
     // left in the file.
     let runs = |folder: &Folder, policy: Policy| {

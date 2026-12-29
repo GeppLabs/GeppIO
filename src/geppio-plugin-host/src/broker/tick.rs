@@ -1,4 +1,5 @@
-//! The host's tick ([`Broker::tick`]), driven by the caller's clock: calls past their
+//! The host's tick ([`Broker::tick`]), driven by the caller's clock: what the plugins may see of
+//! the projects, when it changed, calls past their
 //! deadline, grants unused past their span, what the interface did not open in time and the surfaces
 //! that only a grant for once allowed, instances that did not start in time, idle instances, timers
 //! due (after the idle ones were suspended, so a timer starts a new instance; those of a plugin that
@@ -51,13 +52,15 @@ pub const QUEUED_BYTES: usize = 4 * 1_048_576;
 ///
 /// What else waits for an instance is no answer and never ends it, and what causes it bounds
 /// it: one `init`, the calls it may have at once ([`PROVIDER_CALLS`](super::PROVIDER_CALLS)), a
-/// `cancel` for each of those it took, and one event for each name of a timer, which only its
-/// own requests set, refused while more than its share waits.
+/// `cancel` for each of those it took, one event for each name of a timer, which only its
+/// own requests set, refused while more than its share waits, and one word that its projects
+/// changed.
 pub const OWED_ANSWERS: usize = crate::runtime::MAX_TURN_FRAMES;
 
 impl<D: Disk> Broker<D> {
     /// The host's tick at `now` (see the module documentation).
     pub fn tick(&mut self, now: Now) -> Saved {
+        self.see_projects(now);
         self.timeouts(now);
         let ended = self.grants.expire(now.wall);
         if !ended.is_empty() {

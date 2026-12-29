@@ -1,7 +1,7 @@
 //! Effective authority, as one pure function ([`decide`]): what a plugin installation may do
-//! now is its manifest's declarations ∩ the person's grants ∩ its advanced mode ∩ workspace
-//! trust ∩ the hosting app's policy. Scopes are compared with the contract's
-//! [`Scope::within`]; nothing is read from a clock, a disk or a plugin's message.
+//! now is its manifest's declarations ∩ the person's grants ∩ its advanced mode ∩ the projects
+//! the person shares with it, and trusts ∩ the hosting app's policy. Scopes are compared with the
+//! contract's [`Scope::within`]; nothing is read from a clock, a disk or a plugin's message.
 //!
 //! The checks run in the order the plugin API's design fixes (its §4.4, steps 3 to 7), and the
 //! first that fails is the answer, so a refusal never tells more than the earlier checks did:
@@ -20,8 +20,11 @@
 //!    nothing; a request that names a scope must lie within it;
 //! 4. for an edge, now that the pair is granted: the provider still exposes the endpoint
 //!    → `notDeclared`;
-//! 5. workspace trust, for what needs it → `trust`;
-//! 6. the hosting app's policy, which only narrows → `policy`.
+//! 5. for a project: it is in the caller's own view → `project`. One that is another plugin's, one
+//!    that is shared with nobody and one that is not there are one case: the view has none of them,
+//!    and nothing here could tell them apart;
+//! 6. for what needs it, the person trusts that project → `trust`;
+//! 7. the hosting app's policy, which only narrows → `policy`.
 //!
 //! An allowed decision ([`Allowed`]) says which grant it rests on and the scope to apply: the
 //! one the request named, or else the effective one. Only this module makes one.
@@ -49,13 +52,16 @@ mod scope_tests;
 pub(crate) mod tests;
 
 use geppio_plugin_api::protocol::DenyReason;
-use geppio_plugin_api::{Capability, EndpointKey, EndpointKind, Manifest, PluginRef, Scope, Tier};
+use geppio_plugin_api::{
+    Capability, EndpointKey, EndpointKind, Manifest, PluginRef, ProjectKey, Scope, Tier,
+};
 
 pub use counts::narrower;
-pub use policy::{Policy, Trust, TrustNeed, trust_need, trusted};
+pub use policy::{Policy, TrustNeed, trust_need};
 
 use crate::grant::{GrantId, GrantStore};
 use crate::identity::Installation;
+use crate::projects::SeenProject;
 use crate::time::Time;
 
 /// What a request needs.
@@ -82,6 +88,27 @@ pub enum Need {
         /// The event endpoint.
         key: EndpointKey,
     },
+    /// A capability over one project.
+    Project {
+        /// The capability.
+        capability: Capability,
+        /// The project, by the key the caller knows it by.
+        project: ProjectKey,
+    },
+}
+
+impl Need {
+    /// The capability of a need whose answer goes by what the caller sees of the projects: it is
+    /// over one of them, or to read them. `None` for every other one.
+    pub(crate) fn of_projects(&self) -> Option<Capability> {
+        match self {
+            Need::Project { capability, .. } => Some(*capability),
+            Need::Capability { capability, .. } if *capability == Capability::ProjectsRead => {
+                Some(*capability)
+            }
+            _ => None,
+        }
+    }
 }
 
 /// The installed plugin that holds a provider's identity now: its installation and manifest.
@@ -104,13 +131,13 @@ pub struct Question<'a> {
     pub need: &'a Need,
     /// For an edge: the installed plugin with the provider's publisher and id, if any.
     pub provider: Option<Provider<'a>>,
+    /// For a project: what the caller's own view has under that key, if anything.
+    pub project: Option<&'a SeenProject>,
 }
 
 /// The conditions of a decision.
 #[derive(Clone, Copy, Debug)]
 pub struct Conditions<'a> {
-    /// Whether the workspace is trusted.
-    pub trust: Trust,
     /// The hosting app's policy.
     pub policy: &'a Policy,
     /// The moment of the decision (grant expiry).
@@ -275,7 +302,7 @@ pub fn authorize(
 
 /// Whether an edge's decision would allow `question` but for the grant lookup: the caller's
 /// own manifest, its declaration of the edge, the provider installed and still exposing the
-/// endpoint, trust and the policy. For a call made with a grant for once, which the call
+/// endpoint, and the policy. For a call made with a grant for once, which the call
 /// itself spent: every other step still holds it to the conditions of a call made now.
 pub(crate) fn counts_without_grant(question: &Question<'_>, conditions: &Conditions<'_>) -> bool {
     let Need::Edge { provider, key } = question.need else {
@@ -290,9 +317,7 @@ pub(crate) fn counts_without_grant(question: &Question<'_>, conditions: &Conditi
         .provider
         .filter(|p| p.installation.plugin() == provider && p.manifest.id() == &provider.id)
         .is_some_and(|p| p.manifest.exposure(key).is_some());
-    exposed
-        && trusted(trust_need(question.need), conditions.trust).is_ok()
-        && conditions.policy.allows_edges()
+    exposed && conditions.policy.allows_edges()
 }
 
 fn steps(
@@ -310,6 +335,9 @@ fn steps(
         Need::Capability { capability, scope } => {
             capability_steps(store, question, *capability, scope.as_ref(), conditions)
         }
+        Need::Project { capability, .. } => {
+            capability_steps(store, question, *capability, None, conditions)
+        }
         Need::Edge { provider, key } => {
             if manifest.consumption(provider, key).is_none() {
                 return Err(DenyReason::NotDeclared);
@@ -323,7 +351,6 @@ fn steps(
             let exposure = installed
                 .and_then(|p| p.manifest.exposure(key))
                 .ok_or(DenyReason::NotDeclared)?;
-            trusted(trust_need(question.need), conditions.trust)?;
             if !conditions.policy.allows_edges() {
                 return Err(DenyReason::Policy);
             }
@@ -338,7 +365,6 @@ fn steps(
                 .exposure(key)
                 .filter(|_| key.kind == EndpointKind::Event)
                 .ok_or(DenyReason::NotDeclared)?;
-            trusted(trust_need(question.need), conditions.trust)?;
             Ok(Allowed {
                 grant: None,
                 protected: exposure.protected(),
@@ -376,7 +402,7 @@ fn capability_steps(
         };
         (Some(id), applied)
     };
-    trusted(trust_need(question.need), conditions.trust)?;
+    project_steps(question, trust_need(capability))?;
     if !conditions.policy.allows(capability) {
         return Err(DenyReason::Policy);
     }
@@ -385,4 +411,21 @@ fn capability_steps(
         protected: false,
         scope,
     })
+}
+
+/// The steps about the project that `question` names, for a capability that requires `trust`: it is
+/// in the caller's view, and then the person trusts it. A question that names none passes the first
+/// and never the second.
+fn project_steps(question: &Question<'_>, trust: TrustNeed) -> Result<(), DenyReason> {
+    let seen = match question.need {
+        Need::Project { project, .. } => {
+            let seen = question.project.filter(|seen| seen.key == *project);
+            Some(seen.ok_or(DenyReason::Project)?)
+        }
+        Need::Capability { .. } | Need::Edge { .. } | Need::Emit { .. } => None,
+    };
+    match trust {
+        TrustNeed::Project if !seen.is_some_and(|seen| seen.trusted) => Err(DenyReason::Trust),
+        TrustNeed::None | TrustNeed::Project => Ok(()),
+    }
 }

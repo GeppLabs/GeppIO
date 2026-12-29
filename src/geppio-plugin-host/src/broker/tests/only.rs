@@ -13,7 +13,8 @@ use geppio_plugin_api::protocol::{
 };
 use geppio_plugin_api::view::{NodeKey, Target};
 use geppio_plugin_api::{
-    ApiLevel, CallKind, Capability, EndpointKind, FieldName, Name, PluginText, SurfaceName, Tree,
+    ApiLevel, CallKind, Capability, EndpointKind, FieldName, Name, PluginText, ProjectKey,
+    SurfaceName, Tree,
 };
 use serde_json::json;
 
@@ -41,10 +42,10 @@ fn permit_for(
         manifest: &manifest,
         need: &need,
         provider: None,
+        project: None,
     };
     let policy = Policy::open();
     let conditions = Conditions {
-        trust: Trust::NotTrusted,
         policy: &policy,
         now: now().wall,
     };
@@ -173,6 +174,10 @@ pub(super) fn sample(method: Method) -> MethodCall {
             target: Target::node(NodeKey::parse("send").unwrap()),
         },
         Method::UiShow => MethodCall::UiShow { surface },
+        Method::ProjectsList => MethodCall::ProjectsList,
+        Method::ProjectsGet => MethodCall::ProjectsGet {
+            project: ProjectKey::from_bytes([1; 16]),
+        },
     }
 }
 
@@ -206,7 +211,7 @@ fn no_protocol_message_changes_a_grant_or_a_mode() {
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let store = Guest::start(&mut w.broker, w.store);
     let mut agents = Guest::start(&mut w.broker, agents.id());
-    assert_eq!(Method::ALL.len(), 12);
+    assert_eq!(Method::ALL.len(), 14);
     for method in Method::ALL {
         let sender = if method.since() > 0 {
             &mut agents

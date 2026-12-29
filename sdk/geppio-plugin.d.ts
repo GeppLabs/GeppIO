@@ -7,7 +7,8 @@ declare global {
     type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
     type Locale = "en" | "pt-BR";
     type ErrorCode = "denied" | "revoked" | "budgetExceeded" | "invalid" | "unavailable" | "timeout" | "cancelled" | "failed";
-    type DenyReason = "notDeclared" | "noGrant" | "tier" | "trust" | "policy" | "chain";
+    /** project: the project is not shared with this plugin, or not there; nothing says which (enforced by the host). @since 1.1 */
+    type DenyReason = "notDeclared" | "noGrant" | "tier" | "project" | "trust" | "policy" | "chain";
     type InvalidReason = "method" | "params";
     /** uiValues: what ui.values holds for the plugin, its fields and their bytes. uiTrees: what the latest trees of all its surfaces take, and those of one delivery, each as the request that brought it (enforced by the host). @since 1.1 */
     type Budget = "messageSize" | "storage" | "timers" | "pendingRequests" | "pendingCalls" | "uiValues" | "uiTrees";
@@ -80,6 +81,8 @@ declare global {
     interface CallInfo { readonly caller: PluginRef; readonly cancelled: boolean }
     /** dropped: how many events of this endpoint were lost since the last one this plugin was given; some may be newer than this one; those lost among more than 64 emits at one moment are not counted (enforced by the host). */
     interface EventInfo { readonly provider: PluginRef; readonly dropped: number }
+    /** key: what geppio.projects.get takes, the same after GeppIO starts again while it remembers the project; another plugin has another one for the same project, and a project that was removed and added again is a new one. name: its folder's, or the letter of a whole drive (D:), until the person gives it another; to show and not to compare. trusted: what GeppIO's list records of the person's trust in what is in it; a request that needs trust can still be refused, with "trust" (enforced by the host). @since 1.1 */
+    interface Project { readonly key: string; readonly name: string; readonly trusted: boolean }
     interface Api {
       readonly instance: Instance;
       readonly storage: {
@@ -122,6 +125,14 @@ declare global {
         show(surface: string): Promise<void>;
         /** surface: a widget, a panel or a status item of the manifest, one handler for each: a later one takes its place. A name that the manifest does not have is not refused, and hears of nothing. Set it while the module starts, or the first events are lost. Render again, and set the values again, at every visible event with shown true: what an earlier run drew and set may still show, or may be gone (enforced by the host). A handler that fails writes the event, the surface and the error's name in the log, not its message, which may quote what the person wrote. @since 1.1 */
         on(surface: string, handler: (event: Ui.Event) => void | Promise<void>): void;
+      };
+      readonly projects: {
+        /** The projects that the person shares with this plugin, in the order they were added; none, an empty list, until they share one. "unavailable" while GeppIO has no list, not read yet or not readable: changed comes once it has. One that is not in it may be shared again, with the same key: do not delete what you keep for it. Of a project that is not shared nothing is said, and never where one is (enforced by the host). @since 1.1 */
+        list(): Promise<Project[]>;
+        /** The project with that key, as the list has it; otherwise "denied", with the reason "project". A text that is no key is "invalid", with the reason "params", and without a list it is "unavailable", as list says (enforced by the host). @since 1.1 */
+        get(project: string): Promise<Project>;
+        /** The list is no longer what it was: a project was shared, or is not any more, its name or its trust changed, there is a list again or none any more, or this plugin may read it now. It comes without saying what, once for several changes; ask for the list again. One handler: a later one takes its place. A plugin that does not run is not started for it: ask for the list while the module starts too (enforced by the host). @since 1.1 */
+        on(event: "changed", handler: () => void | Promise<void>): void;
       };
       /** Stops waiting for a pending request; it rejects with "cancelled" (enforced by the host). One that already went out may have been done. */
       cancel(pending: Promise<unknown>): boolean;

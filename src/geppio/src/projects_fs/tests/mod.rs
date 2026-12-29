@@ -1,8 +1,10 @@
 //! The list of projects on a disk in memory, with folders that a table names. The file is in
 //! `file.rs`, what waits and the preference in `waiting.rs`, trust and copied drives in
-//! `trust.rs`. The windows, on the real disk, are in `explorer_view/opening/tests.rs`.
+//! `trust.rs`, what the plugins see in `plugins.rs`. The windows, on the real disk, are in
+//! `explorer_view/opening/tests.rs`.
 
 mod file;
+pub(crate) mod plugins;
 mod trust;
 mod waiting;
 

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem};
+use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem, Viewers};
 use geppio_fs::{Disk, Profile, Writer};
 use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, Window};
 
@@ -100,8 +100,9 @@ impl PluginsHere {
 }
 
 impl Workbench {
-    /// Starts the plugins of `had`, and the task that takes what their thread tells. When none is
-    /// to run there is neither.
+    /// Starts the plugins of `had`, and the task that takes what their thread tells; each of them
+    /// sees the projects that the person shared with it. When none is to run there is none of this,
+    /// and the list of projects is not read for it.
     pub(crate) fn start_plugins(&mut self, had: &Had, window: &Window, cx: &mut Context<Self>) {
         if !had.runs() {
             return;
@@ -113,6 +114,10 @@ impl Workbench {
             None => "nothing can be written in the data folder",
             Some(folder) => {
                 let thread = &self.plugins.held.thread;
+                // Before there is a host: it has no views of before to begin with.
+                let installed = had.installed.iter().map(|one| &one.installation);
+                let viewers = Viewers::new(installed, &had.known);
+                self.show_projects_to(thread.clone(), viewers, cx);
                 match plugins_start::start(thread, had.clone(), folder, locale) {
                     Ok(()) => {
                         self.show_plugins(files_of(had), window, cx);

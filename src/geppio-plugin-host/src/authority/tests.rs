@@ -25,11 +25,7 @@ pub(super) const OPEN: Policy = Policy {
 };
 
 pub(super) fn conditions(policy: &Policy, now: Time) -> Conditions<'_> {
-    Conditions {
-        trust: Trust::NotTrusted,
-        policy,
-        now,
-    }
+    Conditions { policy, now }
 }
 
 pub(super) struct Scene {
@@ -68,6 +64,7 @@ impl Scene {
             manifest: &self.reader_manifest,
             need,
             provider,
+            project: None,
         }
     }
 
@@ -275,6 +272,7 @@ fn a_grant_belongs_to_one_installation_of_one_publisher() {
                 manifest: &s.reader_manifest,
                 need: &need,
                 provider: s.provider(),
+                project: None,
             };
             let decision = decide(&s.store, &question, &conditions(&OPEN, t(0)));
             assert_eq!(decision, denied(DenyReason::NoGrant), "{other:?} {need:?}");
@@ -287,6 +285,7 @@ fn a_grant_belongs_to_one_installation_of_one_publisher() {
         manifest: &s.provider_manifest,
         need: &need,
         provider: None,
+        project: None,
     };
     assert_eq!(
         decide(&s.store, &question, &conditions(&OPEN, t(0))),
@@ -471,6 +470,7 @@ fn an_interface_grant_that_does_not_count_allows_nothing() {
             manifest: &s.reader_manifest,
             need: &need,
             provider: None,
+            project: None,
         };
         let policy = Policy::open();
         let open = conditions(&policy, t(0));
@@ -570,6 +570,7 @@ fn an_own_event_needs_its_exposure() {
             manifest: &s.provider_manifest,
             need: &Need::Emit { key },
             provider: None,
+            project: None,
         };
         decide(&s.store, &question, &conditions(policy, t(0)))
     };
@@ -592,23 +593,106 @@ fn an_own_event_needs_its_exposure() {
     );
 }
 
+/// The project that a view has under the key made of `n`.
+fn seen(n: u8, trusted: bool) -> SeenProject {
+    SeenProject {
+        key: ProjectKey::from_bytes([n; 16]),
+        name: String::from("Notes"),
+        trusted,
+    }
+}
+
+/// `projects.read` over the project of the key made of `n`.
+fn of_project(n: u8) -> Need {
+    Need::Project {
+        capability: Capability::ProjectsRead,
+        project: ProjectKey::from_bytes([n; 16]),
+    }
+}
+
+/// Trust is what one project has: that another of the caller's projects is trusted says nothing,
+/// and neither does anything of GeppIO as a whole. Nothing in API 1.1 needs it, so the step is
+/// asked here by itself.
 #[test]
-fn workspace_trust_refuses_what_needs_it() {
+fn trust_is_per_project() {
+    let s = Scene::new();
+    let (need, own) = (of_project(1), capability(Capability::ProjectsRead, None));
+    let steps = |need: &Need, project: Option<&SeenProject>, trust: TrustNeed| {
+        let question = Question {
+            project,
+            ..s.question(need, None)
+        };
+        project_steps(&question, trust)
+    };
+    let (trusted, not_trusted, another) = (seen(1, true), seen(1, false), seen(2, true));
+    assert_eq!(steps(&need, Some(&trusted), TrustNeed::Project), Ok(()));
     assert_eq!(
-        trusted(TrustNeed::Workspace, Trust::NotTrusted),
+        steps(&need, Some(&not_trusted), TrustNeed::Project),
         Err(DenyReason::Trust)
     );
-    assert_eq!(trusted(TrustNeed::Workspace, Trust::Trusted), Ok(()));
-    assert_eq!(trusted(TrustNeed::None, Trust::NotTrusted), Ok(()));
-    assert_eq!(Trust::default(), Trust::NotTrusted);
-    for c in Capability::ALL {
-        let need = capability(*c, None);
-        assert_eq!(
-            trust_need(&need),
-            TrustNeed::None,
-            "no capability of API 1.1 needs it"
-        );
+    assert_eq!(steps(&need, Some(&not_trusted), TrustNeed::None), Ok(()));
+    for trust in [TrustNeed::None, TrustNeed::Project] {
+        // Not in the view comes first, so that whoever may not see it learns nothing of its trust.
+        for project in [None, Some(&another)] {
+            let refused = Err(DenyReason::Project);
+            assert_eq!(steps(&need, project, trust), refused, "{project:?}");
+        }
     }
+    // A need that names no project finds none trusted, whatever comes with the question.
+    for project in [None, Some(&trusted)] {
+        let refused = Err(DenyReason::Trust);
+        assert_eq!(steps(&own, project, TrustNeed::Project), refused);
+        assert_eq!(steps(&own, project, TrustNeed::None), Ok(()));
+    }
+    for c in Capability::ALL {
+        assert_eq!(trust_need(*c), TrustNeed::None, "none of API 1.1 needs it");
+    }
+}
+
+/// Each step before the project's own answers first: a plugin that may read no projects gets one
+/// answer for all of them, whether or not it could see that one.
+#[test]
+fn whether_a_project_is_shared_is_said_only_to_who_may_read_projects() {
+    let purpose = "Lists your projects.";
+    let mut s = Scene {
+        reader_manifest: interface(READER, json!([declaration("projects.read", purpose)])),
+        ..Scene::new()
+    };
+    let need = of_project(1);
+    let (own, other) = (seen(1, false), seen(2, true));
+    let views = [None, Some(&other), Some(&own)];
+    let ask = |s: &Scene, project: Option<&SeenProject>, policy: &Policy| {
+        let question = Question {
+            project,
+            ..s.question(&need, None)
+        };
+        decide(&s.store, &question, &conditions(policy, t(1)))
+    };
+    let undeclared = Scene::new();
+    for project in views {
+        let refused = denied(DenyReason::NotDeclared);
+        assert_eq!(ask(&undeclared, project, &OPEN), refused);
+        assert_eq!(ask(&s, project, &OPEN), denied(DenyReason::NoGrant));
+    }
+    let ask_for = Ask::Capability {
+        capability: Capability::ProjectsRead,
+        scope: None,
+        lifetime: Lifetime::UntilRevoked,
+    };
+    s.store
+        .give(&s.reader, &s.reader_manifest, ask_for, t(0))
+        .unwrap();
+    let closed = Policy::closed();
+    for project in [None, Some(&other)] {
+        // Also under a policy that refuses it all: what is not there is so whatever is allowed.
+        for policy in [&OPEN, &closed] {
+            assert_eq!(ask(&s, project, policy), denied(DenyReason::Project));
+        }
+    }
+    let decision = ask(&s, Some(&own), &OPEN);
+    let given = decision.allowed().unwrap();
+    assert!(given.grant().is_some() && given.scope().is_none() && !given.protected());
+    assert_eq!(ask(&s, Some(&own), &closed), denied(DenyReason::Policy));
 }
 
 /// A seeded linear congruential generator (Knuth's MMIX constants).
@@ -628,14 +712,42 @@ impl Lcg {
     }
 }
 
-/// Over generated stores, modes, policies, trust and needs: a narrower policy never allows
-/// what the open one refuses, trust never changes an answer of API 1.1, and nothing is ever
+/// Over generated stores, modes, policies, projects and needs: a narrower policy never allows
+/// what the open one refuses, whether a project is trusted never changes an answer of API 1.1, one
+/// that is not in the caller's view is never allowed, and nothing is ever
 /// allowed that the caller's manifest does not declare (a built-in capability aside).
 #[test]
 fn generated_questions_keep_the_intersection() {
-    for seed in 0..64u64 {
+    // About half of them are about projects.
+    for seed in 0..128u64 {
         let mut rng = Lcg(seed);
         let mut s = Scene::new();
+        if rng.below(2) == 0 {
+            // Another plugin than the reader of the other questions, which reads projects too.
+            s.reader_manifest = interface(READER, json!([declaration("projects.read", "Lists.")]));
+            let ask = Ask::Capability {
+                capability: Capability::ProjectsRead,
+                scope: None,
+                lifetime: Lifetime::Session,
+            };
+            s.store
+                .give(&s.reader, &s.reader_manifest, ask, t(0))
+                .unwrap();
+            for _ in 0..16 {
+                let (need, own) = (of_project(1), rng.below(2) == 0);
+                let decided = |trusted: bool| {
+                    let view = seen(if own { 1 } else { 2 }, trusted);
+                    let question = Question {
+                        project: Some(&view),
+                        ..s.question(&need, None)
+                    };
+                    decide(&s.store, &question, &conditions(&OPEN, t(1)))
+                };
+                assert_eq!(decided(true), decided(false), "seed {seed}: trust");
+                assert_eq!(allowed(&decided(true)), own, "seed {seed}: another's");
+            }
+            continue;
+        }
         if rng.below(2) == 0 {
             s.store.set_advanced(&s.reader, true, t(0)).unwrap();
         }
@@ -693,17 +805,6 @@ fn generated_questions_keep_the_intersection() {
                 !allowed(&narrow) || allowed(&open),
                 "seed {seed}: a policy widened {need:?}"
             );
-            let question = s.question(&need, provider);
-            let trusted = decide(
-                &s.store,
-                &question,
-                &Conditions {
-                    trust: Trust::Trusted,
-                    policy: &OPEN,
-                    now,
-                },
-            );
-            assert_eq!(trusted, open, "seed {seed}: trust changed {need:?}");
             if allowed(&open) {
                 let declared = match &need {
                     Need::Capability { capability, .. } => {
@@ -714,6 +815,7 @@ fn generated_questions_keep_the_intersection() {
                         s.reader_manifest.consumption(provider, key).is_some()
                     }
                     Need::Emit { key } => s.reader_manifest.exposure(key).is_some(),
+                    Need::Project { .. } => false,
                 };
                 assert!(declared, "seed {seed}: allowed undeclared {need:?}");
             }

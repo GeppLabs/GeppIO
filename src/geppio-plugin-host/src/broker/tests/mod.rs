@@ -28,6 +28,7 @@ mod only;
 mod order;
 mod owed;
 mod pace;
+mod projects;
 mod pump;
 mod restarts;
 mod sequences;
@@ -52,10 +53,11 @@ use geppio_plugin_api::{
 use serde_json::{Value, json};
 
 use super::{Broker, DataChoice, Dispatched, Give, InstanceId, Setup};
-use crate::authority::{Policy, Trust};
+use crate::authority::Policy;
 use crate::fixtures::*;
 use crate::grant::{GrantStore, Lifetime};
 use crate::identity::InstallationId;
+use crate::projects::ProjectViews;
 use crate::time::{Monotonic, Now, Time};
 
 /// The moment every test starts from: the two clocks far apart, so a test that reads the
@@ -72,7 +74,7 @@ pub(super) fn setup<D: Disk>(policy: Policy) -> Setup<D> {
         grants: GrantStore::new(),
         file: None,
         policy,
-        trust: Trust::NotTrusted,
+        projects: ProjectViews::default(),
         locale: Locale::En,
         save_bound: Duration::from_secs(30),
         data: Box::new(crate::MemoryStore::new()),

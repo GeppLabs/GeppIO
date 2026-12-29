@@ -303,19 +303,24 @@ impl Drop for Broken {
 
 /// Breaks the host of a started handle; whatever comes after is the test's.
 fn broken(twice: bool) -> Plugins {
-    let (plugins, told) = (Plugins::default(), Arc::new(AtomicBool::new(false)));
+    let plugins = Plugins::default();
+    breaks(&plugins, only(vec![plugin(READER, 1, true)]), twice);
+    plugins
+}
+
+/// Starts `plugins` over `start`, which has the installation 1, and breaks that host.
+pub(super) fn breaks(plugins: &Plugins, start: Start<MemoryDisk>, twice: bool) {
+    let told = Arc::new(AtomicBool::new(false));
     let clock = Broken {
         clock: ManualClock::new(now()),
         broken: Arc::clone(&told),
         twice,
     };
-    let start = only(vec![plugin(READER, 1, true)]);
-    started_at(&plugins, start, clock, |_| {});
-    asked(&plugins, Message::Show(id(1)));
+    started_at(plugins, start, clock, |_| {});
+    asked(plugins, Message::Show(id(1)));
     told.store(true, Ordering::SeqCst);
     // It fails at its next look at the clock: this wakes it, unless that came already.
     let _ = plugins.send(Message::Show(id(1)));
-    plugins
 }
 
 #[test]

@@ -2,7 +2,8 @@
 //! caller's declarations and consumptions, a forged manifest, the advanced mode, the
 //! provider's presence and exposures, one grant record that may be forged, waiting, expired,
 //! another installation's, for a changed purpose or wider or narrower than declared, the
-//! policy and trust) and builds the manifests and the store from it. The oracle predicts the
+//! policy, what the caller's view has of a project) and builds the manifests and the store from
+//! it. The oracle predicts the
 //! answer from the choices alone, never from the objects built, the deny reason included, and
 //! `decide` and `authorize` must give it.
 
@@ -10,7 +11,9 @@ use std::collections::BTreeSet;
 
 use geppio_plugin_api::protocol::DenyReason;
 use geppio_plugin_api::scope::ScopeView;
-use geppio_plugin_api::{Capability, EndpointKey, EndpointKind, LocalText, Manifest, Scope};
+use geppio_plugin_api::{
+    Capability, EndpointKey, EndpointKind, LocalText, Manifest, ProjectKey, Scope,
+};
 use serde_json::{Value, json};
 
 use super::tests::{Lcg, t};
@@ -35,12 +38,13 @@ const ADVANCED: [Capability; 3] = [
     Capability::BackgroundPersistent,
 ];
 
-/// The interface's: declared and granted as those, without the advanced mode, and a grant of
-/// theirs does not end because nobody uses it.
-const STANDARD: [Capability; 3] = [
+/// The interface's and that of projects: declared and granted as those, without the advanced mode,
+/// and a grant of theirs does not end because nobody uses it.
+const STANDARD: [Capability; 4] = [
     Capability::Widget,
     Capability::Panel,
     Capability::StatusItem,
+    Capability::ProjectsRead,
 ];
 
 /// The store's endpoints a caller may consume; the last is never consumed.
@@ -115,18 +119,30 @@ struct Record {
     lifetime: Lifetime,
 }
 
+/// What comes with the question about a project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InView {
+    /// Nothing: another plugin's, one that is not shared, one that is not there.
+    Nothing,
+    /// A project the caller sees, and not the one it asked about.
+    Another,
+    /// That one, trusted or not.
+    That(bool),
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Asked {
     Capability(Capability, Option<u32>),
     Edge(usize),
     Emit(usize),
+    Project(InView),
 }
 
 #[derive(Clone, Debug)]
 struct Case {
     forged_manifest: bool,
     /// Of [`ADVANCED`], then of [`STANDARD`].
-    declared: [bool; 6],
+    declared: [bool; 7],
     memory: u32,
     time: u32,
     consumed: [bool; 3],
@@ -139,7 +155,6 @@ struct Case {
     deny: Option<Capability>,
     without_advanced: bool,
     without_edges: bool,
-    trust: Trust,
     asked: Asked,
 }
 
@@ -154,7 +169,7 @@ fn chance(rng: &mut Lcg, in_four: usize) -> bool {
 fn generate(rng: &mut Lcg) -> Case {
     let memory = 33 + u32::try_from(rng.below(96)).unwrap();
     let time = 2_001 + u32::try_from(rng.below(8_000)).unwrap();
-    let asked = match rng.below(3) {
+    let asked = match rng.below(4) {
         0 => {
             let capability = pick(rng, Capability::ALL);
             let scope = match capability {
@@ -170,7 +185,16 @@ fn generate(rng: &mut Lcg) -> Case {
             Asked::Capability(capability, scope)
         }
         1 => Asked::Edge(rng.below(4)),
-        _ => Asked::Emit(rng.below(3)),
+        2 => Asked::Emit(rng.below(3)),
+        _ => Asked::Project(pick(
+            rng,
+            &[
+                InView::Nothing,
+                InView::Another,
+                InView::That(false),
+                InView::That(true),
+            ],
+        )),
     };
     let record = (rng.below(5) != 0).then(|| Record {
         holder: pick(
@@ -233,7 +257,6 @@ fn generate(rng: &mut Lcg) -> Case {
         deny: (rng.below(4) == 0).then(|| pick(rng, Capability::ALL)),
         without_advanced: rng.below(6) == 0,
         without_edges: rng.below(6) == 0,
-        trust: pick(rng, &[Trust::NotTrusted, Trust::Trusted]),
         asked,
     }
 }
@@ -260,6 +283,27 @@ fn predict(case: &Case) -> Result<Expect, DenyReason> {
     let kept = |r: &Record| r.holder == Holder::Caller && !r.waiting && r.purpose_same;
     let live = |r: &Record| kept(r) && r.age != Age::PastSpan;
     match case.asked {
+        // As the capability alone, and before the policy: it is in the view.
+        Asked::Project(view) => {
+            let c = Capability::ProjectsRead;
+            if !case.declared[ADVANCED.len() + 3] {
+                return Err(NotDeclared);
+            }
+            if !record.is_some_and(kept) {
+                return Err(NoGrant);
+            }
+            if !matches!(view, InView::That(_)) {
+                return Err(Project);
+            }
+            if !policy_allows(c) {
+                return Err(Policy);
+            }
+            Ok(Expect {
+                grant: true,
+                scope: None,
+                protected: false,
+            })
+        }
         Asked::Capability(c, asked) => {
             let advanced = ADVANCED.contains(&c);
             let Some(index) = ADVANCED.iter().chain(&STANDARD).position(|a| *a == c) else {
@@ -372,7 +416,8 @@ fn caller_manifest(case: &Case, purpose: &str) -> Manifest {
     if case.declared[2] {
         capabilities.push(persistent(purpose));
     }
-    for (n, name) in ["ui.widget", "ui.panel", "status.item"].iter().enumerate() {
+    let standard = ["ui.widget", "ui.panel", "status.item", "projects.read"];
+    for (n, name) in standard.iter().enumerate() {
         if case.declared[ADVANCED.len() + n] {
             capabilities.push(declaration(name, purpose));
         }
@@ -452,6 +497,10 @@ fn build(case: &Case) -> Built {
             Asked::Capability(c, _) if STANDARD.contains(&c) => {
                 (Subject::Capability(c), SENSITIVE_UNUSED)
             }
+            Asked::Project(_) => (
+                Subject::Capability(Capability::ProjectsRead),
+                SENSITIVE_UNUSED,
+            ),
             Asked::Capability(c, _) => (Subject::Capability(c), ADVANCED_UNUSED),
             Asked::Edge(n) | Asked::Emit(n) => {
                 let provider = if r.provider_current {
@@ -511,6 +560,10 @@ fn build(case: &Case) -> Built {
         Asked::Emit(n) => Need::Emit {
             key: if n == 2 { endpoint(2) } else { own(n) },
         },
+        Asked::Project(_) => Need::Project {
+            capability: Capability::ProjectsRead,
+            project: ProjectKey::from_bytes([1; 16]),
+        },
     };
     let mut policy = Policy::open();
     if let Some(c) = case.deny {
@@ -560,14 +613,24 @@ fn decisions_match_an_independent_oracle_reason_included() {
             installation: &b.provider_installation,
             manifest: &b.provider_manifest,
         });
+        let seen = |n: u8, trusted: bool| SeenProject {
+            key: ProjectKey::from_bytes([n; 16]),
+            name: String::from("Notes"),
+            trusted,
+        };
+        let project = match case.asked {
+            Asked::Project(InView::Another) => Some(seen(2, true)),
+            Asked::Project(InView::That(trusted)) => Some(seen(1, trusted)),
+            _ => None,
+        };
         let question = Question {
             caller: &b.caller,
             manifest: &b.manifest,
             need: &b.need,
             provider,
+            project: project.as_ref(),
         };
         let conditions = Conditions {
-            trust: case.trust,
             policy: &b.policy,
             now: b.now,
         };
@@ -617,7 +680,7 @@ fn decisions_match_an_independent_oracle_reason_included() {
         without_mode > 0 && unused > 0,
         "and those of the interface: {without_mode}, {unused}"
     );
-    let every: BTreeSet<String> = ["NotDeclared", "Tier", "NoGrant", "Policy"]
+    let every: BTreeSet<String> = ["NotDeclared", "Tier", "NoGrant", "Project", "Policy"]
         .iter()
         .map(|s| (*s).to_owned())
         .collect();

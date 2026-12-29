@@ -60,6 +60,9 @@ pub enum Capability {
     Panel,
     /// `status.item`: an item in the status bar.
     StatusItem,
+    /// `projects.read`: the names of the projects the person shares with it, and whether they
+    /// trust each. Never where one is, and nothing of a project that is not shared.
+    ProjectsRead,
 }
 
 impl Capability {
@@ -75,6 +78,7 @@ impl Capability {
         Capability::Widget,
         Capability::Panel,
         Capability::StatusItem,
+        Capability::ProjectsRead,
     ];
 
     /// Its name in a manifest.
@@ -90,6 +94,7 @@ impl Capability {
             Capability::Widget => "ui.widget",
             Capability::Panel => "ui.panel",
             Capability::StatusItem => "status.item",
+            Capability::ProjectsRead => "projects.read",
         }
     }
 
@@ -99,7 +104,10 @@ impl Capability {
             Capability::Storage | Capability::Log | Capability::Timer | Capability::Surface => {
                 Tier::Builtin
             }
-            Capability::Widget | Capability::Panel | Capability::StatusItem => Tier::Standard,
+            Capability::Widget
+            | Capability::Panel
+            | Capability::StatusItem
+            | Capability::ProjectsRead => Tier::Standard,
             Capability::BackgroundPersistent
             | Capability::BudgetMemory
             | Capability::BudgetTime => Tier::Advanced,
@@ -118,7 +126,8 @@ impl Capability {
             Capability::Surface
             | Capability::Widget
             | Capability::Panel
-            | Capability::StatusItem => 1,
+            | Capability::StatusItem
+            | Capability::ProjectsRead => 1,
         }
     }
 
@@ -136,7 +145,8 @@ impl Capability {
             | Capability::Timer
             | Capability::BackgroundPersistent
             | Capability::BudgetMemory
-            | Capability::BudgetTime => false,
+            | Capability::BudgetTime
+            | Capability::ProjectsRead => false,
         }
     }
 
@@ -157,7 +167,8 @@ impl Capability {
             | Capability::Surface
             | Capability::Widget
             | Capability::Panel
-            | Capability::StatusItem => ScopeKind::None,
+            | Capability::StatusItem
+            | Capability::ProjectsRead => ScopeKind::None,
         }
     }
 
@@ -174,6 +185,7 @@ impl Capability {
             Capability::Widget => messages::WIDGET,
             Capability::Panel => messages::PANEL,
             Capability::StatusItem => messages::STATUS_ITEM,
+            Capability::ProjectsRead => messages::PROJECTS,
         }
     }
 
@@ -190,6 +202,7 @@ impl Capability {
             Capability::Widget => messages::WIDGET_GRANT,
             Capability::Panel => messages::PANEL_GRANT,
             Capability::StatusItem => messages::STATUS_ITEM_GRANT,
+            Capability::ProjectsRead => messages::PROJECTS_GRANT,
         }
     }
 }

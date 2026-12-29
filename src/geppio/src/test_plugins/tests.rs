@@ -17,7 +17,8 @@ fn a_test_plugin_has_the_files_that_it_names() {
     assert!(had.runs());
     assert_eq!(had.installed.len(), PLUGINS.len());
     let read = files_of(&had);
-    for (one, known) in had.installed.iter().zip(&had.known) {
+    let known = had.known.all().expect("what they are is known");
+    for (one, known) in had.installed.iter().zip(known) {
         assert_eq!(one.installation, *known);
         let named = one.manifest.files();
         let there = &had.files[&known.id()];
@@ -59,7 +60,8 @@ fn a_test_plugin_may_have_its_widgets_and_nothing_else() {
         let had = &options.plugins;
         let file = GrantsFile::new(profile.clone(), None);
         let now = Time::from_millis(0);
-        let store = file.load(&had.known, &Policy::open(), now);
+        let known = had.known.all().expect("what they are is known");
+        let store = file.load(known, &Policy::open(), now);
         let store = store.expect("the file of the permissions");
         let given: Vec<_> = store.grants().collect();
         assert_eq!(given.len(), had.installed.len(), "start {start}");

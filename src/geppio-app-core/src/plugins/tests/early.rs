@@ -96,10 +96,10 @@ fn an_uninstall_asked_before_the_end_is_done_however_early_it_came() {
 fn no_plugin_is_installed_once_the_end_is_asked() {
     for asked in [false, true] {
         let clock = ManualClock::new(now()).boxed();
-        let nothing = (Wake::default(), Arc::default());
+        let (_letters, seat) = seat(&Arc::default());
+        let nothing = (Wake::default(), &seat);
         let start = only(both());
         let (mut cycle, installed) = Cycle::open(start, nothing, MemoryRuntime::new(), clock);
-        let (_letters, seat) = seat(&Arc::default());
         if asked {
             assert!(!seat.fate.ask());
         }

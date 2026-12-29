@@ -20,6 +20,7 @@ mod measure_drawing;
 mod misbehaving;
 mod pace;
 mod panel;
+mod projects;
 mod refusals;
 mod rule;
 mod sharing;
@@ -37,12 +38,12 @@ use geppio_plugin_api::{
     manifest,
 };
 use geppio_plugin_engine::{Engine, EngineInstance, EngineRuntime, SystemClock, host_thread};
-use geppio_plugin_host::authority::{Policy, Trust};
+use geppio_plugin_host::authority::Policy;
 use geppio_plugin_host::broker::{Broker, EndCause, Give, Run, Setup};
 use geppio_plugin_host::testing::ManualClock;
 use geppio_plugin_host::{
     Breach, Clock, GrantStore, Installation, InstallationId, Launch, Lifetime, MemoryStore,
-    Monotonic, Now, PluginHost, PluginRuntime, Pumped, Time, Turn,
+    Monotonic, Now, PluginHost, PluginRuntime, ProjectViews, Pumped, Time, Turn,
 };
 
 /// The engine, loaded once for this binary (one engine per process).
@@ -319,7 +320,7 @@ fn setup(grants: GrantStore) -> Setup<MemoryDisk> {
         grants,
         file: None,
         policy: Policy::open(),
-        trust: Trust::NotTrusted,
+        projects: ProjectViews::default(),
         locale: Locale::En,
         save_bound: Duration::from_secs(30),
         data: Box::new(MemoryStore::new()),

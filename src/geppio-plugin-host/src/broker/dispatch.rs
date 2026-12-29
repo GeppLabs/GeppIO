@@ -4,8 +4,8 @@
 use geppio_fs::Disk;
 use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::protocol::{
-    Failure, GuestError, HeldId, LogLevel, MethodCall, Opened, Received, ReplyError, RequestId,
-    ToHost,
+    DenyReason, Failure, GuestError, HeldId, LogLevel, MethodCall, Opened, Received, ReplyError,
+    RequestId, ToHost,
 };
 use geppio_plugin_api::{
     Budget, Capability, EndpointKey, EndpointKind, FrameProblem, Json, PluginText, limits,
@@ -340,6 +340,8 @@ impl<D: Disk> Broker<D> {
                 self.ui_focus(instance, surface, target, now)
             }
             MethodCall::UiShow { surface } => self.ui_show(instance, surface, now),
+            MethodCall::ProjectsList => self.projects_list(instance, now),
+            MethodCall::ProjectsGet { project } => self.projects_get(instance, project, now),
         };
         Some(outcome)
     }
@@ -401,6 +403,11 @@ impl<D: Disk> Broker<D> {
         more: impl FnOnce(&Self) -> Result<(), ReplyError>,
     ) -> Result<Permit, ReplyError> {
         self.worked();
+        let of_projects = need.of_projects();
+        if of_projects.is_some() {
+            // Judged by what the person shares now, and answered from the same views.
+            self.see_projects(now);
+        }
         let caller = self
             .instances
             .get(&instance)
@@ -418,18 +425,36 @@ impl<D: Disk> Broker<D> {
             }),
             _ => None,
         };
+        let project = match need {
+            Need::Project { project, .. } => self.seen.one(&caller, *project),
+            _ => None,
+        };
         let question = Question {
             caller: &caller,
             manifest: &plugin.manifest,
             need,
             provider,
+            project,
         };
         let conditions = Conditions {
-            trust: self.trust,
             policy: &self.policy,
             now: now.wall,
         };
-        if let Some(reason) = decide(&self.grants, &question, &conditions).denied() {
+        let refused = decide(&self.grants, &question, &conditions).denied();
+        // Without a list nobody knows whether a project is there. Only who may read them hears it:
+        // the policy, which a project that is not there keeps from being asked, is asked here.
+        let unknown = matches!(refused, None | Some(DenyReason::Project));
+        if let Some(capability) = of_projects
+            && unknown
+            && !self.seen.listed()
+        {
+            return Err(if self.policy.allows(capability) {
+                ReplyError::Unavailable
+            } else {
+                ReplyError::Denied(DenyReason::Policy)
+            });
+        }
+        if let Some(reason) = refused {
             return Err(ReplyError::Denied(reason));
         }
         more(self)?;

@@ -1,7 +1,9 @@
 //! The list of projects: which folder is which project and what its entry records. What gives a
-//! folder of the list is in `folder.rs`, trust in `trust.rs`, what leaves the list in
-//! `leaving.rs`, many registrations one after another in `sequences.rs` and the file in `file.rs`.
+//! folder of the list is in `folder.rs`, trust in `trust.rs`, what the person decides in
+//! `decided.rs`, what leaves the list in `leaving.rs`, many registrations one after another in
+//! `sequences.rs` and the file in `file.rs`.
 
+mod decided;
 mod file;
 mod folder;
 mod leaving;

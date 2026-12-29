@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use geppio_fs::Disk;
-use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, Numbers, PluginMark, Setup, Standing};
+use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, PluginMark, Setup, Standing};
 use geppio_plugin_host::{
     Clock, Control, DataFiles, DataStore, Due, GrantStore, GrantsFile, InstallationId, MemoryStore,
     PluginHost, PluginRuntime, Pumped, Time, Wake,
@@ -70,11 +70,12 @@ fn moved<T: Copy + PartialEq>(
 }
 
 impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
-    /// A host with no plugin yet, over `start`'s grants and data, naming what it makes by
-    /// `numbers`; and the plugins to install.
+    /// A host with no plugin yet, over `start`'s grants and data, naming what it makes by the
+    /// numbers of `seat` and reading there what the plugins may see of the projects; and the
+    /// plugins to install.
     pub(super) fn open(
         start: Start<D>,
-        (wake, numbers): (Wake, Arc<Numbers>),
+        (wake, seat): (Wake, &Seat),
         runtime: R,
         clock: Box<dyn Clock>,
     ) -> (Cycle<R, D>, Vec<Installed>) {
@@ -83,7 +84,6 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
             known,
             folder,
             policy,
-            trust,
             locale,
             shown: _,
         } = start;
@@ -109,11 +109,11 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
             grants,
             file,
             policy,
-            trust,
+            projects: seat.projects.clone(),
             locale,
             save_bound: SAVE_BOUND,
             data,
-            numbers,
+            numbers: Arc::clone(&seat.numbers),
             known,
         });
         let cycle = Cycle {

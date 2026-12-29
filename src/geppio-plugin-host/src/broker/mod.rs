@@ -44,6 +44,7 @@ mod lifecycle;
 mod made_in;
 mod mark;
 mod outbox;
+mod projects;
 pub(crate) mod rate;
 mod registry;
 mod sharing;
@@ -83,10 +84,11 @@ pub use turns::COMPUTED_PERCENT;
 pub(crate) use turns::{Measure, Next};
 pub use waiting::{ACTS_BYTES, ITEM_BYTES};
 
-use crate::authority::{Conditions, Policy, Trust};
+use crate::authority::{Conditions, Policy};
 use crate::grant::GrantStore;
 use crate::grants_file::GrantsFile;
 use crate::identity::{Installation, InstallationId};
+use crate::projects::{ProjectViews, Views};
 use crate::service::{DataStore, LogRecord, Logs, Storage, StoreProblem, Timers};
 use crate::time::{Monotonic, Now};
 use events::Events;
@@ -154,8 +156,9 @@ pub struct Setup<D: Disk> {
     pub file: Option<GrantsFile<D>>,
     /// The hosting app's policy.
     pub policy: Policy,
-    /// Whether the open workspace is trusted.
-    pub trust: Trust,
+    /// Where the application leaves what each plugin may see of the projects; it goes on changing
+    /// it while the host runs.
+    pub projects: ProjectViews,
     /// The interface's language, told to each instance.
     pub locale: Locale,
     /// How long a save the person asked for waits for the disk; zero: it is queued.
@@ -268,7 +271,10 @@ pub struct Broker<D: Disk> {
     /// a save the person waits for, is worth a new attempt.
     refused: Option<u64>,
     policy: Policy,
-    trust: Trust,
+    /// Where the latest views of the projects are.
+    projects: ProjectViews,
+    /// The views that count, as they were last looked at.
+    seen: Arc<Views>,
     locale: Locale,
     save_bound: Duration,
     events: Events,
@@ -303,7 +309,8 @@ impl<D: Disk> Broker<D> {
             saved: Some(GrantStore::AS_READ),
             refused: None,
             policy: setup.policy,
-            trust: setup.trust,
+            seen: setup.projects.latest(),
+            projects: setup.projects,
             locale: setup.locale,
             save_bound: setup.save_bound,
             events: Events::default(),
@@ -371,7 +378,6 @@ impl<D: Disk> Broker<D> {
 
     fn conditions(&self, now: Now) -> Conditions<'_> {
         Conditions {
-            trust: self.trust,
             policy: &self.policy,
             now: now.wall,
         }
