@@ -217,8 +217,8 @@ fn an_act_on_the_view_file_of_the_last_version_reaches_no_other(cx: &mut TestApp
     assert_ne!(old, new);
     let says = |held: &mut Held, edition, what: &Happened| {
         held.app.update(|shell, _, cx| {
-            shell.areas.update(cx, |areas, _| {
-                areas.happened(&at("one"), edition, what);
+            shell.areas.update(cx, |areas, cx| {
+                areas.happened(&at("one"), edition, what, cx);
             });
         });
         held.heard()

@@ -109,9 +109,8 @@ pub(super) fn list(
         .child(list)
         .children(bare.then(|| ring(pen.look)));
     Some(Drawn {
-        element: element.into_any_element(),
         yields: true,
-        least,
+        ..Drawn::whole(element, least)
     })
 }
 

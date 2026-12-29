@@ -10,6 +10,7 @@ use gpui::{
     div, px,
 };
 
+use super::width::Breadth;
 use super::{Drawn, Pen, id, placed, stack, wide};
 use crate::act::Did;
 use crate::look::CONTROL;
@@ -136,12 +137,13 @@ pub(super) fn tabs(
 ) -> Option<Drawn> {
     let Strip { element, open } = titles(own, label, pen)?;
     let mut least = pen.look.metrics.px(CONTROL);
-    let mut yields = false;
+    let (mut yields, mut breadth) = (false, Breadth::default());
     let part = open.map(|(tab, name)| {
         let children = stack::children(&tab, Axis::Vertical, pen);
         let inside = children.under_each_other(px(0.0));
         least += inside;
         yields = children.yields;
+        breadth = children.breadths.in_tabs();
         placed(div(), Axis::Vertical, yields.then_some(inside), false)
             .automation_id(id(&tab))
             .accessible(Role::TabPanel, name)
@@ -149,14 +151,15 @@ pub(super) fn tabs(
             .flex_col()
             .children(children.elements)
     });
-    let element = wide(div(), along, yields.then_some(least))
+    let whole = wide(div(), along, yields.then_some(least));
+    let element = breadth
+        .holds(whole, along)
         .flex()
         .flex_col()
         .child(geppui::part_ids(own.space(), element))
         .children(part);
     Some(Drawn {
-        element: element.into_any_element(),
         yields,
-        least,
+        ..Drawn::whole(element, least).beside(breadth)
     })
 }

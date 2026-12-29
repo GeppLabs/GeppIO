@@ -350,7 +350,7 @@ fn nothing_goes_from_a_locked_area_but_the_word_that_was_begun(cx: &mut TestAppC
         let before = desk.said();
         desk.app.update(|wb, _, cx| {
             let areas = wb.plugins.areas.clone().expect("it shows plugins");
-            areas.update(cx, |areas, _| {
+            areas.update(cx, |areas, cx| {
                 let owner = &areas.owners[&key.0];
                 let edition = owner.edition.expect("it is installed");
                 let latest = owner.areas[&key.1].latest.as_ref();
@@ -361,7 +361,7 @@ fn nothing_goes_from_a_locked_area_but_the_word_that_was_begun(cx: &mut TestAppC
                     run,
                 };
                 let happened = geppio_plugin_ui::Happened { what, act: 1, seen };
-                areas.happened(&key, edition, &happened);
+                areas.happened(&key, edition, &happened, cx);
             });
         });
         desk.said() - before

@@ -19,18 +19,26 @@ pub(crate) struct Look {
 pub(crate) const ICON: f32 = 16.0;
 /// The height of a control.
 pub(crate) const CONTROL: f32 = 28.0;
+/// A button is never wider: past it, its text is cut.
+pub(crate) const WIDEST: f32 = 280.0;
 /// The least width of a field beside others.
 pub(crate) const FIELD_WIDTH: f32 = 120.0;
 /// The width of a `select` that has the room.
 pub(crate) const SELECT_WIDTH: f32 = 180.0;
 /// The height of a badge.
 pub(crate) const BADGE: f32 = 18.0;
+/// The library never has one wider: past it, its text is cut.
+pub(crate) const WIDEST_BADGE: f32 = 160.0;
 /// The height of a switch or a checkbox with its label.
 pub(crate) const SWITCH: f32 = 18.0;
 /// The height of a row of a list before it was drawn once, and the least of any.
 pub(crate) const ROW: f32 = 28.0;
 /// The height of a `segmented`.
 pub(crate) const SEGMENTED: f32 = geppui::segmented::TRACK_HEIGHT;
+
+/// How far the ring of a control goes around it: what cuts what is in it keeps as much free at its
+/// edges.
+pub(crate) const RING: f32 = 3.0;
 
 /// How the text of a variant is drawn.
 pub(crate) struct Letters {

@@ -24,6 +24,7 @@ mod files;
 mod focus;
 mod jobs;
 mod listed;
+mod pace;
 mod placed;
 mod record;
 mod tells;
@@ -37,7 +38,7 @@ use geppio_plugin_api::{Capability, Locale, SurfaceName};
 use geppio_plugin_host::InstallationId;
 use geppio_plugin_host::broker::{self, Edition, InterfaceChange, Placement, Standing};
 use geppio_plugin_ui::{Run, Surface};
-use gpui::{AnyWindowHandle, App, Context, IntoElement, Subscription, Window};
+use gpui::{AnyWindowHandle, App, Context, IntoElement, Subscription, Task, Window};
 
 pub(crate) use files::{Files, ReadFiles};
 use focus::Asked;
@@ -79,6 +80,8 @@ pub(crate) struct Areas {
     sent: BTreeMap<RequestNo, Sent>,
     /// What is being prepared.
     under: Option<Under>,
+    /// What goes on when the first of what waits for its pace may go.
+    later: Option<Task<()>>,
     /// The plugin whose turn was the last.
     last: Option<InstallationId>,
     /// The area that the person acted in last, and whether it went before the others just now.
@@ -104,6 +107,9 @@ pub(crate) struct Areas {
     /// The area whose preparation a defect ends.
     #[cfg(test)]
     breaks: Option<SurfaceName>,
+    /// How long each preparation takes.
+    #[cfg(test)]
+    takes: std::time::Duration,
 }
 
 impl Areas {
@@ -132,6 +138,7 @@ impl Areas {
             quiet: BTreeSet::new(),
             sent: BTreeMap::new(),
             under: None,
+            later: None,
             last: None,
             acted: None,
             favoured: false,
@@ -147,6 +154,8 @@ impl Areas {
             prepared: Vec::new(),
             #[cfg(test)]
             breaks: None,
+            #[cfg(test)]
+            takes: std::time::Duration::ZERO,
         }
     }
 

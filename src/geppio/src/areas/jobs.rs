@@ -3,8 +3,12 @@
 //! twice in a row while something else waits; then the plugins go in turns, one tree each. So about
 //! one new tree comes in a frame, and a plugin that draws without end holds back nobody.
 //!
-//! What comes while something is prepared is merged: the latest tree of each area, the last value
-//! of each field. What is over meanwhile is not shown, whatever became of its preparation.
+//! No area takes more than its pace ([`super::pace`]), however fast its plugin draws, and no tree
+//! waits for that of another area. What the person does in one gives all those of its plugin some
+//! back.
+//!
+//! What comes while something is prepared or waits is merged: the latest tree of each area, the last
+//! value of each field. What is over meanwhile is not shown, whatever became of its preparation.
 //!
 //! One preparation serves the whole window, so it reads no file ([`super::files`]), and a defect
 //! that ends it costs no other plugin anything: the area it was for is empty until its next tree,
@@ -13,6 +17,7 @@
 use std::collections::BTreeMap;
 use std::ops::Bound;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use geppio_plugin_api::protocol::UiValues;
 use geppio_plugin_api::{Locale, Name, SurfaceName, Texts};
@@ -95,24 +100,33 @@ impl Draws {
     }
 }
 
-/// The plugin after `last` that has something to prepare, the first of all after the last of them.
+/// The plugin after `last` that has something to prepare at `now`, the first of all after the last of
+/// them.
 fn next_after(
     owners: &BTreeMap<InstallationId, Owner>,
     last: Option<InstallationId>,
+    now: Instant,
 ) -> Option<InstallationId> {
     let from = last.map_or(Bound::Unbounded, Bound::Excluded);
-    let mut all = owners.range((from, Bound::Unbounded)).chain(owners);
-    all.find(|(_, owner)| owner.waits()).map(|(of, _)| *of)
+    let all = owners.range((from, Bound::Unbounded)).chain(owners);
+    let mut all = all.filter(|(_, owner)| is_due(owner, now));
+    all.next().map(|(of, _)| *of)
+}
+
+/// Whether something of `owner` may be prepared at `now`.
+fn is_due(owner: &Owner, now: Instant) -> bool {
+    owner.waits(now) == Some(Duration::ZERO)
 }
 
 impl Areas {
-    /// Begins the next of what waits, unless one is under way.
+    /// Begins the next of what waits, unless one is under way or none may go yet.
     pub(super) fn prepares(&mut self, cx: &mut Context<Self>) {
         if self.under.is_some() {
             return;
         }
-        let Some((under, job)) = self.next_job() else {
-            return;
+        let now = cx.background_executor().now();
+        let Some((under, job)) = self.next_job(now) else {
+            return self.comes_back(now, cx);
         };
         #[cfg(test)]
         if let Some((surface, _)) = &under.area {
@@ -120,6 +134,14 @@ impl Areas {
         }
         self.under = Some(under);
         let work = async move { job.run() };
+        #[cfg(test)]
+        let work = {
+            let takes = cx.background_executor().timer(self.takes);
+            async move {
+                takes.await;
+                work.await
+            }
+        };
         let work = cx.background_executor().spawn(work);
         let window = self.window;
         cx.spawn(async move |this, cx| {
@@ -132,12 +154,38 @@ impl Areas {
         .detach();
     }
 
-    /// The next of what waits: whose it is, and what.
-    fn next_job(&mut self) -> Option<(Under, Job)> {
-        let turn = next_after(&self.owners, self.last)?;
+    /// Comes back once the first of what waits may go. No timer runs while nothing waits.
+    fn comes_back(&mut self, now: Instant, cx: &mut Context<Self>) {
+        let waits = self.owners.values().filter_map(|owner| owner.waits(now));
+        self.later = waits.min().map(|wait| {
+            let timer = cx.background_executor().timer(wait);
+            cx.spawn(async move |this, cx| {
+                timer.await;
+                let _ = this.update(cx, |areas, cx| areas.prepares(cx));
+            })
+        });
+    }
+
+    /// The person did something in an area of `installation`: so `many` times more what its plugin
+    /// draws and sets waits for nothing.
+    pub(super) fn gives_back(
+        &mut self,
+        installation: InstallationId,
+        many: u32,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(owner) = self.owners.get_mut(&installation) {
+            owner.gives_back(many);
+            self.prepares(cx);
+        }
+    }
+
+    /// The next of what may go at `now`: whose it is, and what.
+    fn next_job(&mut self, now: Instant) -> Option<(Under, Job)> {
+        let turn = next_after(&self.owners, self.last, now)?;
         let acted = self.acted.as_ref().filter(|(of, surface)| {
             let own = self.owners.get(of);
-            !self.favoured && own.is_some_and(|own| own.waiting.contains(surface))
+            !self.favoured && own.is_some_and(|own| is_due(own, now) && own.may_draw(surface, now))
         });
         let (of, surface) = match acted {
             Some((of, surface)) => (*of, Some(surface.clone())),
@@ -149,11 +197,15 @@ impl Areas {
         }
         let locale = self.locale;
         let owner = self.owners.get_mut(&of)?;
-        let surface = surface.or_else(|| owner.waiting.front().cloned());
+        let surface = surface.or_else(|| {
+            let mut waiting = owner.waiting.iter();
+            waiting.find(|own| owner.may_draw(own, now)).cloned()
+        });
         let tree = surface.and_then(|surface| {
             owner.waiting.retain(|waits| *waits != surface);
             let texts = owner.files.as_ref()?.texts.clone();
-            let area = owner.areas.get(&surface)?;
+            let area = owner.areas.get_mut(&surface)?;
+            area.goes(now);
             let draws = Draws {
                 latest: area.latest.clone()?,
                 id: area.id.clone(),
@@ -165,8 +217,8 @@ impl Areas {
             Some(((surface, area.came), draws))
         });
         let (area, tree) = tree.unzip();
-        let changes = std::mem::take(&mut owner.changes);
-        let values = (!changes.is_empty()).then(|| (owner.values.clone(), changes));
+        let changes = owner.sets(now);
+        let values = changes.map(|changes| (owner.values.clone(), changes));
         let job = Job { tree, values };
         let values = true;
         Some((Under { of, area, values }, job))

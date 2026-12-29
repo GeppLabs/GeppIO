@@ -7,6 +7,7 @@ use geppio_plugin_api::view::kind::Kind;
 use geppui::testing::ViewTest;
 use gpui::{InputEvent, Modifiers, MouseButton, MouseUpEvent, Role, TestAppContext, point, px};
 
+use super::places::rect;
 use super::{
     Host, chose, happened, heard, name, open, pressed, resize, show, show_by, shown, turned,
 };
@@ -202,8 +203,8 @@ fn each_act_has_its_number(cx: &mut TestAppContext) {
 fn a_surface_never_goes_outside_its_bounds(cx: &mut TestAppContext) {
     let mut host = open(cx, &column(r#""padding":86"#, &[&button("go", "")]));
     let own = host.bounds("area-go");
-    assert_eq!((own.top(), own.bottom()), (px(86.0), px(114.0)));
-    for (y, told) in [(95.0, 1), (105.0, 0)] {
+    assert_eq!((own.top(), own.bottom()), (px(89.0), px(117.0)));
+    for (y, told) in [(105.0, 1), (107.0, 0)] {
         let at = point(own.center().x, px(y));
         host.cx().simulate_click(at, Modifiers::none());
         host.settle();
@@ -213,8 +214,8 @@ fn a_surface_never_goes_outside_its_bounds(cx: &mut TestAppContext) {
     let icon = button("go", r#""icon":"add","iconOnly":true"#);
     let mut host = open(cx, &row(r#""gap":190"#, &[&column("", &[]), &icon]));
     let own = host.bounds("area-go");
-    assert_eq!((own.left(), own.right()), (px(190.0), px(218.0)));
-    for (x, told) in [(195.0, 1), (205.0, 0)] {
+    assert_eq!((own.left(), own.right()), (px(193.0), px(221.0)));
+    for (x, told) in [(205.0, 1), (207.0, 0)] {
         let at = point(px(x), own.center().y);
         host.cx().simulate_click(at, Modifiers::none());
         host.settle();
@@ -230,7 +231,7 @@ fn a_scroll_keeps_its_place(cx: &mut TestAppContext) {
     let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
     let own = scroll("s", &lines);
     let mut host = open(cx, &own);
-    let top = |host: &mut ViewTest<Host>| f32::from(host.bounds("area-n0").top());
+    let top = |host: &mut ViewTest<Host>| rect(host, "area-n0").1;
     assert_eq!(top(&mut host), 0.0);
     let own_scroll = |host: &mut ViewTest<Host>| {
         host.update(|host, _, cx| {

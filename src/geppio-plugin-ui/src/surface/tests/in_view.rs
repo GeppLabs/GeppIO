@@ -14,6 +14,7 @@ use super::{
     AREA, Host, draws, focus_on, give, on_surface, open, open_with, prepared, resize, show,
     show_nothing, shown,
 };
+use crate::look::RING;
 use crate::prepared::FEW;
 use crate::testkit::{
     a_text, button, column, field, list, node, row, scroll, segmented, select, set, switch, tabs,
@@ -51,8 +52,8 @@ pub(super) fn focused(host: &mut ViewTest<Host>) -> Option<(Target, Option<NodeK
 
 /// Whether it is between the top and the bottom of the area.
 pub(super) fn is_in_view(host: &mut ViewTest<Host>, id: &str) -> bool {
-    let own = shown(host, id).bounds;
-    f32::from(own.top()) >= 0.0 && f32::from(own.bottom()) <= 100.0
+    let (_, top, _, height) = rect(host, id);
+    top >= -RING && top + height <= 100.0 + RING
 }
 
 /// How many signs say that there is more, alone or at the end of a text that is cut.
@@ -477,7 +478,11 @@ fn who_leaves_the_start_is_not_held_there(cx: &mut TestAppContext) {
                 assert!(!host.exists("area-badge"));
                 rect(&mut host, id)
             });
-            assert_eq!(with_a_value, alone, "{id}");
+            // The first of what is laid flat has the room of the ring above it, and is not the first
+            // any more.
+            let moved = alone.1 - with_a_value.1;
+            assert!(moved == 0.0 || moved == RING, "{id}: {moved}");
+            assert_eq!((with_a_value.0, with_a_value.3), (alone.0, alone.3), "{id}");
         }
     }
 }
@@ -495,7 +500,7 @@ fn an_open_tab_holds_its_parts(cx: &mut TestAppContext) {
     assert_eq!(part.name.as_deref(), Some("one"));
     let first = shown(&mut host, "area-n0").bounds;
     assert!(part.bounds.contains(&first.center()));
-    assert_eq!(first.top(), px(28.0));
+    assert_eq!(rect(&mut host, "area-n0").1, 28.0);
     host.click("area-tabs-tab-2");
     // One that holds nothing is there too.
     assert_eq!(shown(&mut host, "area-two").role, Some(Role::TabPanel));

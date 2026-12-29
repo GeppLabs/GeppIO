@@ -8,6 +8,7 @@ use geppui::layers;
 use geppui::testing::ViewTest;
 use gpui::{App, EntityInputHandler, InteractiveElement, IntoElement, TestAppContext, div};
 
+use super::in_view::is_in_view;
 use super::lists::scroll_to;
 use super::{
     Host, application, draws, fill, focus_on, give, heard, in_surface, on_surface, open, pressed,
@@ -268,7 +269,7 @@ fn a_focus_on_a_row_chooses_it_and_tells_nothing(cx: &mut TestAppContext) {
     let row = shown(&mut host, "area-rows-row-31");
     assert_eq!(row.states, ["selected"]);
     assert!(row.active_descendant);
-    assert!(f32::from(row.bounds.top()) >= 0.0 && f32::from(row.bounds.bottom()) <= 100.0);
+    assert!(is_in_view(&mut host, "area-rows-row-31"));
     assert_eq!(heard(&mut host), []);
     host.press("enter");
     let activated = geppio_plugin_api::protocol::UiHappened::Activate {

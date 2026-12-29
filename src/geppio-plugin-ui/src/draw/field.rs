@@ -4,10 +4,10 @@ use std::sync::Arc;
 
 use geppio_plugin_api::view::kind::Kind;
 use geppui::input_frame;
-use gpui::{Axis, Focusable, Styled, prelude::FluentBuilder};
+use gpui::{Axis, Focusable};
 
-use super::{Drawn, Pen, RADIUS, id, wide};
-use crate::look::{CONTROL, FIELD_WIDTH};
+use super::{Drawn, Pen, RADIUS, id, wide, width};
+use crate::look::CONTROL;
 use crate::prepared::{Piece, What};
 
 /// The space at each side of the text.
@@ -40,9 +40,10 @@ pub(super) fn field(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<
         pen.kept.focus_of(same, focus);
     }
     let m = pen.look.metrics;
+    let breadth = width::of(own, pen);
     let element = wide(input_frame(&field), along, None)
         .height(CONTROL, RADIUS)
-        .padding(PADDING)
-        .when(along == Axis::Horizontal, |el| el.min_w(m.px(FIELD_WIDTH)));
-    Some(Drawn::whole(element, m.px(CONTROL)))
+        .padding(PADDING);
+    let element = breadth.holds(element, along);
+    Some(Drawn::whole(element, m.px(CONTROL)).beside(breadth))
 }

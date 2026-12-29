@@ -6,6 +6,7 @@ mod budget;
 mod changes;
 mod choices;
 mod draws;
+mod edges;
 mod fields;
 mod filling;
 mod focus;
@@ -17,6 +18,7 @@ mod lock;
 mod next;
 mod places;
 mod room;
+mod rows;
 mod tabs;
 mod waiting;
 
@@ -35,12 +37,14 @@ use super::area::Area;
 use super::*;
 use crate::draw::Told;
 use crate::draw::fill::FRAMES;
+use crate::look::RING;
 use crate::prepared::Run;
 use crate::testkit::{
     AREA, PLUGIN, RUN, a_text, application, column, key, node, prepared, prepared_by, set, text,
 };
 
-/// A window with an area of a size that the test says, in its corner.
+/// A window with an area in its corner that has as much room for its tree as the test says, between
+/// what it keeps free at its edges.
 pub(super) struct Host {
     surface: Surface,
     /// None takes the area off the screen.
@@ -71,7 +75,8 @@ impl Render for Host {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let also = self.also.as_ref().map(|also| also(window, cx));
         let area = self.size.map(|(width, height)| {
-            let place = div().w(px(width)).h(px(height));
+            let around = |inside: f32| px(inside + 2.0 * RING);
+            let place = div().w(around(width)).h(around(height));
             let place = place.on_mouse_move(cx.listener(|host, _, _, _| host.moved += 1));
             place.child(self.surface.element(self.lock))
         });
@@ -87,13 +92,13 @@ impl Render for Host {
     }
 }
 
-/// An area of 200 by 100 that shows `view`.
+/// An area with room for 200 by 100 that shows `view`.
 pub(super) fn open(cx: &mut TestAppContext, view: &str) -> ViewTest<Host> {
     let shown = prepared(view);
     open_with(cx, move |surface, cx| surface.show(Some(shown), cx))
 }
 
-/// An area of 200 by 100, after `first`.
+/// An area with room for 200 by 100, after `first`.
 fn open_with(cx: &mut TestAppContext, first: impl FnOnce(&Surface, &mut App)) -> ViewTest<Host> {
     ViewTest::open(cx, (640.0, 480.0), |_, cx| {
         let host = cx.weak_entity();
@@ -148,7 +153,7 @@ fn focus_on(host: &mut ViewTest<Host>, target: Option<Target>) {
     });
 }
 
-/// Makes the area so large.
+/// Gives the area so much room.
 fn resize(host: &mut ViewTest<Host>, width: f32, height: f32) {
     host.update(|host, _, cx| {
         host.size = Some((width, height));

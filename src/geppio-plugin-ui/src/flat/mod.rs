@@ -26,6 +26,7 @@ use std::sync::{Arc, Weak};
 use geppio_plugin_api::view::kind::{Align, Kind};
 use geppui::{GroupKey, PartKey, TabWay};
 
+use crate::look::RING;
 use crate::prepared::{Piece, Prepared, What};
 use about::{Height, stops};
 pub(crate) use about::{Now, is_titles, room_of, stop_in};
@@ -94,7 +95,8 @@ impl Column {
 }
 
 impl Laid {
-    /// The parts of `scroll`, a node of `tree`, or of the whole area, as they are `now`.
+    /// The parts of `scroll`, a node of `tree`, or of the whole area, as they are `now`. The ring of a
+    /// control in them has room at each edge.
     pub(crate) fn new(
         tree: &Arc<Prepared>,
         scroll: Option<&Piece>,
@@ -115,8 +117,14 @@ impl Laid {
         let children = scroll.map_or(std::slice::from_ref(tree.root()), Piece::children);
         layer.column(children, Column::PLAIN);
         let (mut laid, below) = (layer.laid, layer.above);
+        if let Some(first) = laid.parts.first_mut() {
+            first.above += RING;
+        }
         if let Some(last) = laid.parts.last_mut() {
-            last.below = below;
+            last.below = below + RING;
+        }
+        for part in &mut laid.parts {
+            part.side += RING;
         }
         laid
     }

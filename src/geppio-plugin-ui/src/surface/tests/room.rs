@@ -1,10 +1,10 @@
-//! What an area does with a tree that needs more room than it has. It is 200 by 100 unless a test
+//! What an area does with a tree that needs more room than it has. That is 200 by 100 unless a test
 //! says another size.
 
 use geppui::testing::ViewTest;
 use gpui::{Bounds, Pixels, TestAppContext, px};
 
-use super::places::rect;
+use super::places::{rect, scrolls_at};
 use super::{Host, draws, focus_on, give, on_surface, open, resize, show};
 use crate::testkit::{
     a_flag, button, column, field, list, row, scroll, segmented, select, set, switch, tabs, text,
@@ -195,7 +195,12 @@ fn in_order(host: &mut ViewTest<Host>, ids: &[&str]) {
 fn what_scrolls_keeps_the_height_of_two_rows(cx: &mut TestAppContext) {
     let foot = text("foot", "x", "");
     let inside = lines("in", 10);
-    for own in [scroll("s", &of(&inside)), rows("s", 10)] {
+    type Place = fn(&mut ViewTest<Host>, &str) -> (f32, f32, f32, f32);
+    let kinds: [(String, Place); 2] = [
+        (scroll("s", &of(&inside)), scrolls_at),
+        (rows("s", 10), rect),
+    ];
+    for (own, place) in kinds {
         for (above, height, higher) in [
             (0, 82.0, 0.0),
             (1, 64.0, 0.0),
@@ -204,23 +209,26 @@ fn what_scrolls_keeps_the_height_of_two_rows(cx: &mut TestAppContext) {
         ] {
             let head = column("", &of(&lines("n", above)));
             let mut host = open(cx, &column("", &[&head, &own, &foot]));
-            let (_, top, _, own) = rect(&mut host, "area-s");
+            let (_, top, _, own) = place(&mut host, "area-s");
             assert_eq!((top, own), (18.0 * above as f32, height), "under {above}");
             assert_eq!(past(&host), higher, "under {above}");
-            in_order(&mut host, &["area-s", "area-foot"]);
+            assert!(rect(&mut host, "area-foot").1 >= top + own - 0.01);
         }
     }
     // One that holds less is no higher than that, also when it held more before.
     let head = column("", &of(&lines("n", 8)));
-    let short = [scroll("s", &[&text("t", "x", "")]), rows("s", 1)];
-    for (own, height) in std::iter::zip(short, [18.0, 28.0]) {
+    let short: [(String, Place, f32); 2] = [
+        (scroll("s", &[&text("t", "x", "")]), scrolls_at, 18.0),
+        (rows("s", 1), rect, 28.0),
+    ];
+    for (own, place, height) in short {
         let mut host = open(cx, &column("", &[&head, &own, &foot]));
-        assert_eq!(rect(&mut host, "area-s").3, height);
+        assert_eq!(place(&mut host, "area-s").3, height);
         assert_eq!(past(&host), 144.0 + height + 18.0 - 100.0);
         for (count, height) in [(2, 36.0), (1, 18.0), (0, 0.0), (10, 82.0), (1, 18.0)] {
             let own = scroll("s", &of(&inside[..count]));
             show(&mut host, &column("", &[&own, &foot]));
-            assert_eq!(rect(&mut host, "area-s").3, height, "{count} lines");
+            assert_eq!(scrolls_at(&mut host, "area-s").3, height, "{count} lines");
             assert_eq!(past(&host), 0.0, "{count} lines");
             // Its bar has room of its own while there is one.
             if count > 0 {

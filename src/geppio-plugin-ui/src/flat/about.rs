@@ -10,7 +10,8 @@ use geppio_plugin_api::view::{Flag, NodeKey, Stack};
 use geppui::TabWay;
 
 use crate::look::{
-    BADGE, CONTROL, FIELD_WIDTH, ICON, ROW, SEGMENTED, SELECT_WIDTH, SWITCH, line_of,
+    BADGE, CONTROL, FIELD_WIDTH, ICON, ROW, SEGMENTED, SELECT_WIDTH, SWITCH, WIDEST, WIDEST_BADGE,
+    line_of,
 };
 use crate::prepared::{Piece, Same, What, Worded};
 use crate::values::Values;
@@ -106,7 +107,7 @@ pub(crate) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
         What::Scroll => return stack_of(piece, None, now),
         What::Divider => (1.0, 1.0),
         What::Icon { .. } => (ICON, ICON),
-        What::Badge { text, .. } => (BADGE, wide(text, LETTERS) + 16.0),
+        What::Badge { text, .. } => (BADGE, (wide(text, LETTERS) + 16.0).min(WIDEST_BADGE)),
         What::Empty { body, icon, .. } => {
             // The space around, the title, and the rest with its own space. A body that has no text
             // now is not drawn.
@@ -126,7 +127,7 @@ pub(crate) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
         }
         What::Button { label, icon, .. } => {
             let icon = icon.map_or(0.0, |_| ICON + 6.0);
-            (CONTROL, wide(label, LETTERS) + 24.0 + icon)
+            (CONTROL, (wide(label, LETTERS) + 24.0 + icon).min(WIDEST))
         }
         What::TextField { .. } => (CONTROL, FIELD_WIDTH),
         What::Toggle(own) | What::Checkbox(own) => (SWITCH, wide(&own.label, LETTERS) + 38.0),

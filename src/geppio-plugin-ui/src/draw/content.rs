@@ -14,7 +14,7 @@ use gpui::{
 };
 
 use super::turn::Says;
-use super::{Drawn, Pen, Shows, ends, id, piece, place, placed};
+use super::{Drawn, Pen, Shows, ends, id, piece, place, placed, width};
 use crate::look::{BADGE, ICON, glyph};
 use crate::prepared::{Piece, What, Worded};
 
@@ -124,13 +124,14 @@ pub(super) fn icon(
     let label = label.and_then(|label| pen.text(label));
     let element = div().flex_none().child(drawn);
     let height = look.metrics.px(ICON);
-    match label {
+    let drawn = match label {
         Some(label) => {
             let element = element.automation_id(id(own));
             Drawn::whole(element.accessible(Role::Image, label), height)
         }
         None => Drawn::whole(element, height),
-    }
+    };
+    drawn.beside(width::of(own, pen))
 }
 
 /// `badge`, as wide as its text wherever it is; one without a text now takes no room, or an empty
@@ -147,8 +148,9 @@ pub(super) fn badge(
     let badge = geppui::badge(text)
         .id(id(own))
         .when_some(color, |badge, color| badge.color(look.color(color)));
-    let element = placed(div(), along, None, false).flex().child(badge);
-    Some(Drawn::whole(element, look.metrics.px(BADGE)))
+    let breadth = width::of(own, pen);
+    let element = breadth.placed(div(), along).flex().child(badge);
+    Some(Drawn::whole(element, look.metrics.px(BADGE)).beside(breadth))
 }
 
 /// `empty`: what is missing, what to do about it and the buttons that do it, in the middle.

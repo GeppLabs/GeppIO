@@ -6,6 +6,7 @@ mod doing;
 mod focus;
 mod language;
 mod listed;
+mod pace;
 mod places;
 mod preparing;
 mod shown;

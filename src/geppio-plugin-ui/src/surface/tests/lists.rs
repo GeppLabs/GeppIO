@@ -9,6 +9,7 @@ use geppui::testing::ViewTest;
 use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, TestAppContext};
 
 use super::filling::tall;
+use super::in_view::is_in_view;
 use super::places::rect;
 use super::{
     Host, chose, draws, fill, focus_on, give, heard, name, next_frame, one_frame, open, show,
@@ -187,8 +188,7 @@ fn a_row_that_a_tree_chooses_comes_into_view(cx: &mut TestAppContext) {
     let at_r30 = many(50, &[], r#""selected":"r30","revision":1"#);
     show(&mut host, &at_r30);
     assert_eq!(chosen(&mut host), [31]);
-    let own = host.bounds("area-rows-row-31");
-    assert!(f32::from(own.top()) >= 0.0 && f32::from(own.bottom()) <= 100.0);
+    assert!(is_in_view(&mut host, "area-rows-row-31"));
     scroll_to(&mut host, 0);
     assert!(!host.exists("area-rows-row-31"));
     show(&mut host, &at_r30);

@@ -9,6 +9,7 @@ use gpui::{Axis, Div, FontWeight, ParentElement, Pixels, SharedString, Styled, d
 
 use super::fill::DRAW_COST;
 use super::known::Face;
+use super::width::{self, Breadth};
 use super::{Drawn, Pen, cost, placed, stack};
 use crate::flat::{Now, room_of};
 use crate::prepared::{Piece, Same, What};
@@ -54,6 +55,8 @@ pub(super) struct Room {
     /// Whether it gives way, as something in it scrolls, and down to which height.
     yields: bool,
     least: Pixels,
+    /// It stands beside others as the node will.
+    breadth: Breadth,
 }
 
 impl Room {
@@ -77,19 +80,21 @@ impl Room {
             width: css * width,
             yields,
             least,
+            breadth: width::of(own, pen),
         }
     }
 
     fn element(&self, own: &Piece, along: Axis) -> Div {
         let grows = matches!(own.what(), What::Column(own) | What::Row(own) if own.grow);
         let element = placed(div(), along, self.yields.then_some(self.least), grows);
+        let element = self.breadth.holds(element, along);
         element.h(self.height).w(self.width)
     }
 
     fn drawn(&self, element: Div) -> Drawn {
         Drawn {
             yields: self.yields,
-            ..Drawn::whole(element, self.least)
+            ..Drawn::whole(element, self.least).beside(self.breadth)
         }
     }
 }

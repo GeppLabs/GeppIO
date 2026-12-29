@@ -1,9 +1,10 @@
-//! Where the nodes of a tree go, and how much room each takes. The area is 200 by 100.
+//! Where the nodes of a tree go, and how much room each takes. The area has room for 200 by 100.
 
 use geppui::testing::ViewTest;
 use gpui::{Bounds, Pixels, Role, TestAppContext};
 
 use super::{Host, open, resize, shown};
+use crate::look::RING;
 use crate::testkit::{
     button, column, field, list, row, scroll, segmented, select, switch, tabs, text,
 };
@@ -13,9 +14,17 @@ fn wide() -> String {
     "w".repeat(200)
 }
 
-/// Where the node `id` is, from the window's corner, and how large.
+/// Where the node `id` is, from the corner of the room that the area has for its tree, and how large.
 pub(super) fn rect(host: &mut ViewTest<Host>, id: &str) -> (f32, f32, f32, f32) {
     numbers(host.bounds(id))
+}
+
+/// The same, of the place of a `scroll`: what scrolls reaches past it at each side by the room of the
+/// ring.
+pub(super) fn scrolls_at(host: &mut ViewTest<Host>, id: &str) -> (f32, f32, f32, f32) {
+    let (x, y, width, height) = rect(host, id);
+    let both = 2.0 * RING;
+    (x + RING, y + RING, width - both, height - both)
 }
 
 /// The same, of a stack: it says nothing, so only a test finds it.
@@ -27,8 +36,8 @@ pub(super) fn place(host: &mut ViewTest<Host>, id: &'static str) -> (f32, f32, f
 fn numbers(Bounds { origin, size }: Bounds<Pixels>) -> (f32, f32, f32, f32) {
     let number = |length: Pixels| f32::from(length);
     (
-        number(origin.x),
-        number(origin.y),
+        number(origin.x) - RING,
+        number(origin.y) - RING,
         number(size.width),
         number(size.height),
     )
@@ -157,7 +166,7 @@ fn a_scroll_takes_the_room_that_is_left(cx: &mut TestAppContext) {
     };
     let height = |cx: &mut TestAppContext, view: &str| {
         let mut host = open(cx, view);
-        let (_, y, _, height) = rect(&mut host, "area-s");
+        let (_, y, _, height) = scrolls_at(&mut host, "area-s");
         assert_eq!(rect(&mut host, "area-foot").1, y + height);
         height
     };

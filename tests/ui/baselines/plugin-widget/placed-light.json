@@ -281,14 +281,14 @@
       "states": []
     },
     {
-      "bounds": [364.0, 103.0, 342.0, 18.0],
+      "bounds": [367.0, 106.0, 336.0, 18.0],
       "id": "plugin-area-1-note",
       "name": "Nota",
       "role": "text-input",
       "states": []
     },
     {
-      "bounds": [724.0, 99.0, 51.0, 26.0],
+      "bounds": [721.0, 102.0, 51.0, 26.0],
       "id": "plugin-area-1-say",
       "name": "Dizer",
       "role": "button",

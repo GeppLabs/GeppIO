@@ -7,7 +7,7 @@ use geppio_plugin_api::view::kind::Kind;
 use geppui::{Segment, SelectOption};
 use gpui::{App, Axis, ParentElement, SharedString, Styled, div};
 
-use super::{Drawn, Pen, id, placed};
+use super::{Drawn, Pen, id, width};
 use crate::act::Did;
 use crate::look::{CONTROL, SEGMENTED, SELECT_WIDTH};
 use crate::prepared::{Choice, Choosable, Piece};
@@ -54,10 +54,10 @@ pub(super) fn select(
         select = select.focus(focus);
     }
     let m = pen.look.metrics;
-    let element = placed(div(), along, None, false)
-        .w(m.px(SELECT_WIDTH))
-        .child(select);
-    Some(Drawn::whole(element, m.px(CONTROL)))
+    let breadth = width::of(own, pen);
+    let element = breadth.placed(div(), along);
+    let element = element.w(m.px(SELECT_WIDTH)).child(select);
+    Some(Drawn::whole(element, m.px(CONTROL)).beside(breadth))
 }
 
 /// `segmented`: every option, each with a focus of its own.
@@ -102,8 +102,9 @@ pub(super) fn segmented(
             }
         });
     // What does not fit is scrolled to by the library, which goes by the room it is given here.
-    let element = placed(div(), along, None, false).child(segmented);
-    Some(Drawn::whole(element, pen.look.metrics.px(SEGMENTED)))
+    let breadth = width::of(own, pen);
+    let element = breadth.placed(div(), along).child(segmented);
+    Some(Drawn::whole(element, pen.look.metrics.px(SEGMENTED)).beside(breadth))
 }
 
 fn is(option: &Choosable, chosen: Option<&NodeKey>) -> bool {

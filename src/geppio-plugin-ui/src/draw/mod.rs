@@ -16,6 +16,7 @@ mod scroller;
 mod stack;
 mod tabs;
 mod turn;
+mod width;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -39,6 +40,7 @@ use crate::surface::Application;
 use crate::values::Values;
 use crate::words::MORE;
 use turn::Turn;
+use width::Breadth;
 
 #[cfg(test)]
 pub(crate) use fill::Told;
@@ -237,6 +239,8 @@ pub(crate) struct Drawn {
     /// Its height, or the least that it gives way to. The nodes beside what scrolls keep theirs by
     /// it: without it, one could be drawn over another.
     pub(crate) least: Pixels,
+    /// How it stands beside others in a row.
+    breadth: Breadth,
 }
 
 impl Drawn {
@@ -246,7 +250,13 @@ impl Drawn {
             element: element.into_any_element(),
             yields: false,
             least: height,
+            breadth: Breadth::default(),
         }
+    }
+
+    /// The same, beside others in a row.
+    fn beside(self, breadth: Breadth) -> Drawn {
+        Drawn { breadth, ..self }
     }
 }
 
@@ -288,7 +298,7 @@ fn shows(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
         What::Column(style) => Some(stack::stack(piece, style, Axis::Vertical, along, pen)),
         What::Row(style) => Some(stack::stack(piece, style, Axis::Horizontal, along, pen)),
         What::Scroll => stack::scroll(piece, along, pen),
-        What::Divider => Some(stack::divider(along, pen)),
+        What::Divider => Some(stack::divider(piece, along, pen)),
         What::Icon { icon, color, label } => {
             Some(content::icon(piece, *icon, *color, label.as_ref(), pen))
         }
@@ -340,8 +350,9 @@ pub(crate) fn ring(look: &Look) -> Div {
 }
 
 /// `element` as a node of a stack that goes `along`. It may get narrower than what it holds, so a
-/// long text is cut and does not push what comes after it out; it gets shorter only when it `gives`
-/// way, and down to that height ([`Drawn::least`]).
+/// long text is cut and does not push what comes after it out, and in a row it does so before what
+/// keeps its width ([`Breadth`]); it gets shorter only when it `gives` way, and down to that height
+/// ([`Drawn::least`]).
 fn placed<E: Styled>(element: E, along: Axis, gives: Option<Pixels>, grow: bool) -> E {
     let element = element.min_w_0().max_w_full();
     let element = match (gives, along) {
@@ -353,7 +364,8 @@ fn placed<E: Styled>(element: E, along: Axis, gives: Option<Pixels>, grow: bool)
     match (along, grow) {
         (_, true) => element.flex_1(),
         (Axis::Vertical, false) if gives.is_none() => element.flex_none(),
-        _ => element,
+        (Axis::Vertical, false) => element,
+        (Axis::Horizontal, false) => element.flex_shrink(width::FIRST),
     }
 }
 

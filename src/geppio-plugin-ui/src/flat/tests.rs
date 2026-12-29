@@ -23,12 +23,17 @@ fn laid(tree: &Arc<Prepared>, values: &Values) -> Laid {
     now(tree, values, |now| Laid::new(tree, None, now, 1))
 }
 
-/// The id of each part, without the area's, and the space above it, below it and at its sides.
+/// The id of each part, without the area's, and the space above it, below it and at its sides, but
+/// for what all of them have free around them.
 fn parts(tree: &Arc<Prepared>, values: &Values) -> Vec<(String, [f32; 3])> {
     let laid = laid(tree, values);
-    let each = (0..laid.count()).map(|index| {
-        let part = laid.part(index);
-        let node = laid.node(part).expect("the tree is there");
+    let last = laid.count() - 1;
+    let each = (0..=last).map(|index| {
+        let mut part = *laid.part(index);
+        part.side -= RING;
+        part.above -= if index == 0 { RING } else { 0.0 };
+        part.below -= if index == last { RING } else { 0.0 };
+        let node = laid.node(&part).expect("the tree is there");
         let id = node.id().trim_start_matches("area-").to_owned();
         (id, [part.above, part.below, part.side])
     });
@@ -277,7 +282,8 @@ fn a_height_goes_by_the_width() {
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
     let tree = prepared(&column(r#""gap":4"#, &all));
     let laid = laid(&tree, &Values::default());
-    let at = |index: usize, width: f32| laid.part(index).height(width);
+    let free = |index: usize| if index % 3 == 0 { RING } else { 0.0 };
+    let at = |index: usize, width: f32| laid.part(index).height(width + 2.0 * RING) - free(index);
     assert!(at(0, 200.0) > 10.0 * 18.0, "{}", at(0, 200.0));
     assert!(at(0, 200.0) >= 1.8 * at(0, 400.0));
     assert_eq!(at(1, 200.0), 4.0 + 18.0);
@@ -309,7 +315,9 @@ fn a_scroll_has_its_own_parts() {
         Laid::new(&tree, Some(own), now, 1)
     });
     assert_eq!(laid.count(), 2);
-    assert_eq!((laid.part(0).above, laid.part(0).side), (0.0, 0.0));
+    let (first, last) = (laid.part(0), laid.part(1));
+    assert_eq!((first.above, first.below, first.side), (RING, 0.0, RING));
+    assert_eq!((last.above, last.below, last.side), (0.0, RING, RING));
     let first = laid.node(laid.part(0)).expect("the tree is there");
     assert_eq!(first.key(), Some(&key("a")));
 }

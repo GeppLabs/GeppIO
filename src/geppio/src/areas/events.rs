@@ -8,7 +8,7 @@ use geppio_plugin_ui::{Application, Happened, Surface};
 use gpui::{App, Context, SharedString};
 
 use super::record::Saw;
-use super::{AreaKey, Areas, acts};
+use super::{AreaKey, Areas, acts, pace};
 use crate::i18n::{Msg, tr};
 
 /// What draws the area `key`, whose element is `id`, of the plugin that the person knows as `plugin`,
@@ -21,7 +21,7 @@ pub(super) fn surface(
 ) -> Surface {
     let areas = cx.weak_entity();
     let tell = move |happened: &Happened, cx: &mut App| {
-        let _ = areas.update(cx, |areas, _| areas.happened(&key, edition, happened));
+        let _ = areas.update(cx, |areas, cx| areas.happened(&key, edition, happened, cx));
     };
     Surface::new(id, plugin, application(), tell, cx)
 }
@@ -62,11 +62,15 @@ fn called(kind: Kind) -> Option<Msg> {
 }
 
 impl Areas {
-    /// The person did something in the area `key`, which shows `edition` of its plugin. It goes at
-    /// once: the plugins' thread keeps the last of what says the same again. What does not go is
-    /// counted, and the next one that does says how many: nothing is told as done on another tree
-    /// than the one that the person saw.
-    pub(super) fn happened(&mut self, key: &AreaKey, edition: Edition, happened: &Happened) {
+    /// The person did something in the area `key`, which shows `edition` of its plugin. What the lock
+    /// holds back is as if it was not done: it gives nothing back either.
+    pub(super) fn happened(
+        &mut self,
+        key: &AreaKey,
+        edition: Edition,
+        happened: &Happened,
+        cx: &mut Context<Self>,
+    ) {
         // The area lets nothing through while it is locked, but for the word that was being composed
         // in a field as the lock came: it is in the field already, and the host drops it if nothing
         // is to hear of it.
@@ -77,9 +81,16 @@ impl Areas {
                 ..
             }
         );
-        if !self.answers(key) && !typed {
-            return;
+        if self.answers(key) || typed {
+            self.passes_on(key, edition, happened);
+            self.gives_back(key.0, pace::given_by(&happened.what), cx);
         }
+    }
+
+    /// Tells the plugin of it at once: the plugins' thread keeps the last of what says the same again.
+    /// What does not go is counted, and the next one that does says how many: nothing is told as done
+    /// on another tree than the one that the person saw.
+    fn passes_on(&mut self, key: &AreaKey, edition: Edition, happened: &Happened) {
         let (installation, surface) = key;
         let owner = self.owners.get_mut(installation);
         let Some(area) = owner.and_then(|owner| owner.areas.get_mut(surface)) else {

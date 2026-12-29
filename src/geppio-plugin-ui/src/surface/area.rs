@@ -39,7 +39,7 @@ use super::{Application, Happened};
 use crate::act::{Did, Seen, Tell};
 use crate::draw::{self, Drawn, Fill, InView, Looks, Scroller, Taken, Way, flow};
 use crate::kept::{Bar, Held, Kept};
-use crate::look::Look;
+use crate::look::{Look, RING};
 use crate::prepared::{Prepared, Same};
 use crate::values::Values;
 use focus::{Asked, Going};
@@ -294,6 +294,8 @@ impl Area {
         let scrolls = match root {
             Root::Flat(flow) => Scroller::Flat(flow.keyboard(focus, Role::Group, name)),
             Root::Whole(root) => {
+                // The ring of a control has room at each edge.
+                let free = look.metrics.px(RING);
                 let whole = scroll_area(self.id.clone(), self.bar.handle())
                     .when(!bar, |scrolls| scrolls.auto_gutter())
                     .gutter(draw::BAR.0, draw::BAR.1)
@@ -303,10 +305,11 @@ impl Area {
                     div()
                         .flex()
                         .flex_col()
+                        .p(free)
                         .min_h_full()
                         // Something in it scrolls, so it is no higher than the area while the rest
                         // fits.
-                        .when(root.yields, |el| el.h_full().min_h(root.least))
+                        .when(root.yields, |el| el.h_full().min_h(root.least + free * 2.0))
                         .child(root.element)
                 })))
             }

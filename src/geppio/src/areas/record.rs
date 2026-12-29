@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use geppio_plugin_api::protocol::UiValues;
 use geppio_plugin_api::{Name, SurfaceName, Tree};
@@ -11,6 +12,7 @@ use geppio_plugin_ui::{Run, Surface, Values};
 use gpui::{App, BackgroundExecutor, SharedString};
 
 use super::files::{Files, ReadView};
+use super::pace::Pace;
 
 /// What nothing shows any more. To let go of a large tree takes time that is not the interface's,
 /// so what leaves the record is gathered here and goes to another thread, one batch for each report.
@@ -56,6 +58,8 @@ pub(super) struct Owner {
     /// each is short work for the processor alone. What comes meanwhile is bounded by how fast a
     /// plugin may ask, and by what the host keeps of it at a time.
     pub(super) changes: BTreeMap<Name, UiValues>,
+    /// How often that goes: one for all its areas.
+    pace: Pace,
     /// Its areas, those that the window closed and the host does not know of yet with them.
     pub(super) areas: BTreeMap<SurfaceName, Area>,
     /// The areas whose latest tree waits to be prepared, the one that waits longest first.
@@ -120,6 +124,10 @@ pub(super) struct Area {
     pub(super) surface: Option<Surface>,
     /// The latest tree, prepared or not.
     pub(super) latest: Option<Latest>,
+    /// How often the plugin draws here, and whether the latest tree counts in that: its first one
+    /// does not, nor its view file, nor the same tree in another language.
+    pace: Pace,
+    is_paced: bool,
     /// Its view file, for as long as it is open.
     pub(super) view: View,
     /// How many trees came, the view file each time that it shows again among them, and which of
@@ -143,6 +151,8 @@ impl Area {
             refused: false,
             surface: None,
             latest: None,
+            pace: Pace::default(),
+            is_paced: false,
             view: View::Unread,
             came: 0,
             shown: 0,
@@ -153,6 +163,8 @@ impl Area {
 
     /// `latest` is what it shows once it is prepared, in the place of what was not prepared yet.
     pub(super) fn takes(&mut self, latest: Latest, by: Option<InstanceId>, left: &mut Left) {
+        // While it has a view file to show no run drew here.
+        self.is_paced = self.runs[0].is_some();
         if by.is_some() && self.runs[0] != by {
             self.runs = [by, self.runs[0]];
         }
@@ -194,6 +206,22 @@ impl Area {
         }
     }
 
+    /// How long after `now` its latest tree may be prepared.
+    fn waits(&self, now: Instant) -> Duration {
+        if self.is_paced {
+            self.pace.waits(now)
+        } else {
+            Duration::ZERO
+        }
+    }
+
+    /// Its latest tree is prepared from `now` on.
+    pub(super) fn goes(&mut self, now: Instant) {
+        if std::mem::take(&mut self.is_paced) {
+            self.pace.goes(now);
+        }
+    }
+
     /// Where the host is to hear that it is next, if that is not on its way.
     pub(super) fn next(&self) -> Option<Placement> {
         let next = if self.closing {
@@ -230,9 +258,39 @@ impl Owner {
         }
     }
 
-    /// Whether something of it is to be prepared.
-    pub(super) fn waits(&self) -> bool {
-        !self.waiting.is_empty() || !self.changes.is_empty()
+    /// How long after `now` something of it may be prepared: nothing when it may at once, and `None`
+    /// when nothing waits. What was set and the trees go together: all of its trees wait until what was
+    /// set may go, or one would be there before the values that it shows; and that waits until the first
+    /// of the trees may go.
+    pub(super) fn waits(&self, now: Instant) -> Option<Duration> {
+        let trees = self.waiting.iter().filter_map(|own| self.areas.get(own));
+        let values = (!self.changes.is_empty()).then(|| self.pace.waits(now));
+        trees.map(|area| area.waits(now)).min().max(values)
+    }
+
+    /// Whether the latest tree of `surface` waits, and for nothing but its turn.
+    pub(super) fn may_draw(&self, surface: &SurfaceName, now: Instant) -> bool {
+        let area = self.areas.get(surface);
+        let area = area.filter(|_| self.waiting.contains(surface));
+        area.is_some_and(|area| area.waits(now).is_zero())
+    }
+
+    /// Takes what it set since, to be worked out from `now` on.
+    pub(super) fn sets(&mut self, now: Instant) -> Option<BTreeMap<Name, UiValues>> {
+        let changes = std::mem::take(&mut self.changes);
+        if changes.is_empty() {
+            return None;
+        }
+        self.pace.goes(now);
+        Some(changes)
+    }
+
+    /// The person did something in an area of it, which gives back so `many` ([`super::pace::given_by`]).
+    pub(super) fn gives_back(&mut self, many: u32) {
+        self.pace.gives_back(many);
+        for area in self.areas.values_mut() {
+            area.pace.gives_back(many);
+        }
     }
 
     /// `surface` shows its view file, if it is open and nothing else shows there; it is read first

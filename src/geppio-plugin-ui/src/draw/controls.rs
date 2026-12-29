@@ -10,15 +10,14 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use super::{Drawn, Pen, RADIUS, id, placed};
+use super::{Drawn, Pen, RADIUS, id, width};
 use crate::act::Did;
-use crate::look::{CONTROL, ICON, SWITCH, glyph};
+use crate::look::{CONTROL, ICON, SWITCH, WIDEST, glyph};
 use crate::prepared::{Piece, Switch, What};
 
-/// A button is never wider: past it, its text is cut.
-const WIDEST: f32 = 280.0;
-/// The side of a checkbox.
-const BOX: f32 = 14.0;
+/// The side of a checkbox, and the width of a switch in the library.
+pub(super) const BOX: f32 = 14.0;
+pub(super) const TRACK: f32 = 30.0;
 /// The opacity of what nobody can use now.
 const DIMMED: f32 = 0.5;
 
@@ -42,7 +41,8 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
     let teller = pen.teller(own, same);
     let press = move |_: &ClickEvent, _: &mut Window, cx: &mut App| teller.say(Did::Pressed, cx);
     let height = pen.look.metrics.px(CONTROL);
-    let place = placed(div(), along, None, false).flex();
+    let breadth = width::of(own, pen);
+    let place = breadth.placed(div(), along).flex();
     if let (true, Some(icon)) = (icon_only, icon) {
         let button = geppui::icon_button(id(own), glyph(*icon))
             .label(pen.name_on_a_line(label, Kind::Button))
@@ -54,7 +54,8 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
             .on_click(press)
             .when(*variant == ButtonVariant::Danger, |own| own.destructive());
         // There is nothing in it to cut.
-        return Some(Drawn::whole(place.flex_none().child(button), height));
+        let place = place.flex_none().child(button);
+        return Some(Drawn::whole(place, height).beside(breadth));
     }
     let button = geppui::button(id(own))
         .label(pen.name(label, Kind::Button))
@@ -71,7 +72,7 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
         ButtonVariant::Primary => button.primary(),
         ButtonVariant::Danger => button.foreground(danger),
     };
-    Some(Drawn::whole(place.child(button), height))
+    Some(Drawn::whole(place.child(button), height).beside(breadth))
 }
 
 /// `toggle` and `checkbox`: the control and its label, which a press turns too.
@@ -126,7 +127,9 @@ pub(super) fn switch(
                 })
                 .on_click(move |_, _, cx| press(cx))
         });
-    let element = placed(div(), along, None, false)
+    let breadth = width::of(own, pen);
+    let element = breadth
+        .placed(div(), along)
         .flex()
         .items_center()
         .gap(m.px(8.0))
@@ -142,5 +145,5 @@ pub(super) fn switch(
         })
         .child(control)
         .child(words);
-    Some(Drawn::whole(element, m.px(SWITCH)))
+    Some(Drawn::whole(element, m.px(SWITCH)).beside(breadth))
 }

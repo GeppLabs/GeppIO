@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.125
+
+- What the application shows does not change, and every stored file is read and written as before. There is still no way to install a plugin: what follows is of the area of one, which only GeppIO's test build shows.
+- **In a row of a plugin's area, a button beside a long text is whole.** The text gives way first and is cut, and so does what takes the rest of the row. Buttons, badges, icons, dividers and selections keep their width, and so do switches, checkboxes and options that are not too long, and groups of these. They get narrower only when nothing else can, and none is drawn over another.
+- **A plugin that draws without end has a pace.** Each of its areas shows 30 trees as they come and then about 15 a second, always the latest, and what it sets has the same pace. What a person does in one of its areas gives all of them the 30 back, so the first answers wait for nothing; a letter that they type gives back one. No plugin waits for the pace of another.
+- **The ring around a control that has the focus is whole at the edge** of a plugin's area, and of what scrolls in it: 3 pixels are free there.
+- In the plugin API, the documentation says what gives way in a row and when a row needs `wrap`, how often trees and values are shown, and what order is kept between them.
+
 ## 0.2.0-beta.124
 
 - Nothing visible changes, and every stored file is read and written as before. There is still no way to install a plugin.

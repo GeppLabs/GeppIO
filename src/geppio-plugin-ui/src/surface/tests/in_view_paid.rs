@@ -9,6 +9,7 @@ use super::places::{place, rect};
 use super::{Host, fill, focus_on, open, resize, show};
 use crate::draw::cost;
 use crate::draw::fill::{DRAW_COST, VIEW_COST};
+use crate::look::RING;
 use crate::testkit::{button, column, list, node, row, scroll, tabs, text};
 use crate::words::{IN_A_LINE, LINE_COST};
 
@@ -53,7 +54,7 @@ fn past_the_view_causes_no_ellipsis(cx: &mut TestAppContext) {
     fill(&mut host);
     assert!(host.exists("area-n9x0") && !host.exists("area-n10x0"));
     assert_eq!(signs(&mut host), 0);
-    wheel(&mut host, -900.0);
+    wheel(&mut host, -(RING + 900.0));
     fill(&mut host);
     assert!(host.exists("area-n50x0") && host.exists("area-n59x0"));
     assert!(!host.exists("area-n60x0"));
@@ -87,7 +88,7 @@ fn an_ellipsis_moves_with_the_view(cx: &mut TestAppContext) {
     assert!(host.exists("area-b2x9") && !host.exists("area-b2x39"));
     assert_eq!(signs(&mut host), 1);
     let mut host = open(cx, &column("", &lines));
-    wheel(&mut host, -56.0);
+    wheel(&mut host, -(RING + 56.0));
     fill(&mut host);
     assert!(host.exists("area-b3x39") && !host.exists("area-b4x39") && !host.exists("area-b1x0"));
     assert_eq!(signs(&mut host), 1);
