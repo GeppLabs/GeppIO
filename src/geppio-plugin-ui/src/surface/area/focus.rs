@@ -46,12 +46,13 @@ pub(super) struct Going {
 
 impl Area {
     /// Whether the answer to the act `act` may still move the focus here: the person did nothing
-    /// since, the focus did not leave the area, and no layer that keeps the keyboard is open over
-    /// it.
+    /// since, the focus did not leave the area, which is not locked, and no layer that keeps the
+    /// keyboard is open over it.
     pub(super) fn may_move(&self, act: u64, window: &Window, cx: &App) -> bool {
         let left = self.inside_at == Some(act) && !self.focus.contains_focused(window, cx);
         act == (self.application.last)(cx)
             && !left
+            && !self.locked
             && !layers::behind_exclusive(&self.focus, window, cx)
     }
 

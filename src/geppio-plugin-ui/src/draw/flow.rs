@@ -57,6 +57,8 @@ pub(crate) struct Flowing {
 struct Parts {
     own: Flowing,
     area: Rc<dyn InView>,
+    /// Whether Tab passes over all of them, built or not.
+    locked: bool,
 }
 
 impl FlowParts for Parts {
@@ -88,7 +90,8 @@ impl FlowParts for Parts {
     }
 
     fn stop(&self, among: Range<usize>, way: TabWay) -> Option<usize> {
-        self.own.laid.stop(among, way)
+        let stop = self.own.laid.stop(among, way);
+        stop.filter(|_| !self.locked)
     }
 
     fn focus(
@@ -161,6 +164,7 @@ pub(crate) fn flow(
     let parts = Parts {
         own,
         area: pen.area.clone(),
+        locked: pen.locked,
     };
     let flow = geppui::flow(within, &state, Rc::new(parts))
         .gutter(BAR.0, BAR.1)

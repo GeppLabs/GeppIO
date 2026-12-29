@@ -1,7 +1,6 @@
 //! Where the window has an area and where the host knows it to be: each is said once, again only
 //! when the answer may be another, and nothing is said at rest.
 
-use geppio_app_core::plugins::Over;
 use geppio_plugin_host::broker::{FAILURES, IDLE_MS, RESTART_WAITS_MS, Run as Stands, Standing};
 use geppio_plugin_host::testing::quiet;
 
@@ -430,42 +429,16 @@ fn when_the_plugins_thread_is_over_no_area_answers(cx: &mut TestAppContext) {
     let mut held = Held::new(cx);
     held.shows(&["one", "three"]);
     held.drawn("one", &text("t", "drawn"));
-    let Held {
-        mut app,
-        plugins,
-        host,
-        clock,
-        ran,
-        to_ask,
-        views,
-    } = held;
-    host.end(Over::Ended);
-    let runtime = MemoryRuntime::with_clock(clock.clone());
-    let report = plugins.take();
-    assert_eq!(report.over, Some(Over::Ended));
-    app.update(|shell, window, cx| {
-        shell
-            .areas
-            .update(cx, |areas, cx| areas.follow(report, window, cx));
+    let ran = Arc::clone(&held.ran);
+    let mut held = held.another(|app| {
+        let gone = app.read(|shell, cx| {
+            let areas = shell.areas.read(cx);
+            areas.area(&at("one")).is_none() && areas.sent.is_empty()
+        });
+        assert!(gone);
+        assert!(app.read(|shell, _| shell.there.is_empty()));
+        assert_eq!(ran.starts(), 2);
     });
-    let gone = app.read(|shell, cx| {
-        let areas = shell.areas.read(cx);
-        areas.area(&at("one")).is_none() && areas.sent.is_empty()
-    });
-    assert!(gone);
-    assert!(app.read(|shell, _| shell.there.is_empty()));
-    assert_eq!(ran.starts(), 2);
-
-    let (host, ran) = hosted(&plugins, runtime, &clock);
-    let mut held = Held {
-        app,
-        plugins,
-        host,
-        clock,
-        ran,
-        to_ask,
-        views,
-    };
     held.follow();
     for widget in ["one", "three"] {
         assert_eq!(placed(&held, widget), Placement::Shown);

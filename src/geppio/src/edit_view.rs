@@ -30,7 +30,7 @@ use crate::edit_board::zones_for;
 use crate::edit_chrome::{self, BannerActions};
 use crate::i18n::{Msg, Text};
 use crate::identity::kebab;
-use crate::scene::{Frame, scene};
+use crate::scene::Frame;
 use crate::search_view::Surface;
 use crate::widgets;
 use crate::workbench::Workbench;
@@ -589,12 +589,14 @@ impl Workbench {
                     };
                     Some(text)
                 });
+                let (bare, plugin) = self.beside(t);
                 Tile {
                     id: t.id.clone().into(),
-                    title: crate::i18n::current().arg(&t.title),
+                    title: t.title.clone(),
                     title_pt_br: t.title.render(crate::i18n::Locale::PtBr),
+                    bare,
                     category: t.category,
-                    owner: "host".into(),
+                    plugin,
                     reason,
                     available,
                     allowed,
@@ -654,10 +656,7 @@ impl Workbench {
             text.map(crate::i18n::t)
         });
         Some(Destination {
-            title: crate::i18n::f(
-                Msg::EditDestinationTitle,
-                &[&crate::i18n::current().arg(&ty.title)],
-            ),
+            title: crate::whose::about(Msg::EditDestinationTitle, &ty.title),
             policy: crate::i18n::t(if moving.is_some() || ty.presence == Presence::SingleView {
                 Msg::EditSinglePresenceHint
             } else {
@@ -1073,8 +1072,9 @@ impl Workbench {
         // The maximized surface is drawn by the maximize layer; while one shows, no other
         // frame offers the button.
         let maximized = self.maximized_surface().map(str::to_owned);
-        // One live copy: a docked Sidebar painted under the floating peek is static.
-        let live = !(region == Region::Sidebar && self.regions.floating);
+        // One live copy: a docked Sidebar painted under the floating peek is static. Edit docks
+        // the Sidebar, and closes a peek without taking the floating copy out of the frame.
+        let live = editing || !(region == Region::Sidebar && self.regions.floating);
         let compact = region == Region::Bottom;
         let mut out = Vec::new();
         for (s, f) in shown
@@ -1084,10 +1084,11 @@ impl Workbench {
             if region == Region::Main && maximized.as_deref() == Some(f.id.as_str()) {
                 continue;
             }
-            let title = self.surface_title(&f.surface);
+            let heading = self.heading(&f.surface, &f.id);
+            let called = heading.called.clone();
             let maximize =
                 (region == Region::Main && maximized.is_none() && self.maximizable(&f.id))
-                    .then(|| self.maximize_button(&f.id, &title, false, m, t, cx));
+                    .then(|| self.maximize_button(&f.id, &called, false, m, t, cx));
             let local = s.rect;
             let scroll = self.scroll_handle(&f.id);
             let at = Presentation::Widget {
@@ -1107,7 +1108,7 @@ impl Workbench {
                 surface_actions: maximize.is_some(),
                 ..Default::default()
             };
-            let frame = widgets::frame(&f.surface, title.clone(), m, t, content, &scroll, look);
+            let frame = widgets::frame(&f.surface, heading, m, t, content, &scroll, look);
             let id = f.id.clone();
             let group = self.edit.board.group(&id);
             // The component's chrome: the move heading, the resize zones the region's
@@ -1116,7 +1117,7 @@ impl Workbench {
             let chrome = editing.then(|| {
                 let constraint = constraints.as_ref().and_then(|cs| cs.get(&id)).cloned();
                 let zones = constraint.as_ref().map(zones_for).unwrap_or_default();
-                self.board_chrome(&id, &title, region, zones, cx)
+                self.board_chrome(&id, &called, region, zones, cx)
             });
             let body = std::iter::once(frame.into_any_element()).chain(maximize);
             let mut el = self
@@ -1144,7 +1145,7 @@ impl Workbench {
                         .swap
                         .as_ref()
                         .is_some_and(|d| d.target.as_deref() == Some(id.as_str()));
-                let swap_control = self.swap_control(&id, &title, m, t, cx);
+                let swap_control = self.swap_control(&id, &called, m, t, cx);
                 let presentation = if region == Region::Main {
                     self.presentation_control(&id, false, false, m, t, cx)
                 } else {
@@ -1178,9 +1179,9 @@ impl Workbench {
                                 div()
                                     .automation_id(format!("remove-{}", kebab(&id)))
                                     .accessible_role(gpui::Role::Button)
-                                    .accessible_name(crate::i18n::f(
+                                    .accessible_name(crate::whose::about(
                                         Msg::CommonRemoveNamed,
-                                        &[&title],
+                                        &called,
                                     ))
                                     .size(m.px(24.0))
                                     .flex()
@@ -1220,56 +1221,6 @@ impl Workbench {
         }
         out.extend(self.slot_buttons(region, m, t, window, cx));
         out
-    }
-
-    /// The frames of the floating Sidebar, projected at the panel width: the copy that takes the
-    /// input.
-    pub(crate) fn floating_frames(
-        &mut self,
-        width: f32,
-        height: f32,
-        m: Metrics,
-        t: Theme,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> (Vec<AnyElement>, f32) {
-        let mut surfaces = self.ports.surfaces;
-        surfaces.sizes.sidebar = Size::new(width as f64, height as f64);
-        let (_, frames, world) = scene(&self.session, &surfaces, &self.surfaces);
-        let mut out = Vec::new();
-        for f in frames.into_iter().filter(|f| f.region == Region::Sidebar) {
-            let scroll = self.scroll_handle(&format!("floating-{}", f.id));
-            let at = Presentation::Widget {
-                region: f.region,
-                live: true,
-                locked: false,
-            };
-            let showing = widgets::showing(at, f.rect.w, f.rect.h, false, m, t);
-            let content = self.surface_content(&f.surface, showing, window, cx);
-            let p = m.place(f.rect);
-            out.push(
-                div()
-                    .absolute()
-                    .left(p.left)
-                    .top(p.top)
-                    .w(p.width)
-                    .h(p.height)
-                    .child(widgets::frame(
-                        &f.surface,
-                        self.surface_title(&f.surface),
-                        m,
-                        t,
-                        content,
-                        &scroll,
-                        widgets::FrameLook {
-                            fill: self.surface_scrolls(&f.surface),
-                            ..Default::default()
-                        },
-                    ))
-                    .into_any_element(),
-            );
-        }
-        (out, world)
     }
 
     /// The remove confirmation ("Remover widget?", `Confirm`): Cancelar and a destructive
@@ -1381,10 +1332,6 @@ impl Workbench {
                     .iter()
                     .any(|p| p.region == r && !panels.contains(&p.id))
         })
-    }
-
-    pub(crate) fn sidebar_world(&self) -> f32 {
-        self.scene().2
     }
 
     /// Edit overlays above the regions (drop zones, guides), the catalog column and the

@@ -299,10 +299,12 @@ fn compare_element(id: &str, old: &Value, new: &Value, diff: &mut Vec<String>) {
 }
 
 /// Characters beyond ASCII that an English name may hold: typographic punctuation and
-/// arrows the interface uses in both languages.
+/// arrows the interface uses in both languages, and the marks that nobody sees around what a
+/// plugin puts in a text, which keep its direction to itself.
 const ENGLISH_EXTRA: &[char] = &[
     '\u{b7}', '\u{2026}', '\u{2192}', '\u{2190}', '\u{2191}', '\u{2193}', '\u{21c5}', '\u{d7}',
-    '\u{2014}', '\u{2013}', '\u{2022}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}',
+    '\u{2014}', '\u{2013}', '\u{2022}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2068}',
+    '\u{2069}', '\u{200e}',
 ];
 
 /// Names written the same in every language: the Portuguese language's own name in the
@@ -357,6 +359,7 @@ mod tests {
             {"id": "c", "bounds": [0, 0, 1, 1], "role": "status", "name": "Git · main …", "states": []},
             {"id": "d", "bounds": [0, 0, 1, 1], "role": "group", "states": []},
             {"id": "e", "bounds": [0, 0, 1, 1], "role": "menuitem", "name": "Português (Brasil)", "states": []},
+            {"id": "f", "bounds": [0, 0, 1, 1], "role": "row", "name": "Row \u{2068}1\u{2069}\u{200e}", "states": []},
         ]));
         let snapshot = build(&t, &json!({}), &[]);
         assert_eq!(untranslated_names(&snapshot), ["b: \"Fechar ação\""]);

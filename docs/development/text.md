@@ -5,7 +5,7 @@ The interface is offered in pt-BR and English. "System language" follows the Win
 ## How it works
 
 - Texts live in two catalogs of the `geppio-i18n` crate: `src/geppio-i18n/locales/en.json` (the reference) and `src/geppio-i18n/locales/pt-BR.json`. Each is a flat JSON object from a message id to its text.
-- A message id names what the text is for, not its wording, and does not change: dotted lowercase words, `area.words_in_snake_case`, such as `bars.archive_bar` or `common.close`. The area is the part of the product (`title_bar`, `rail`, `bars`, `catalog`, `edit`, `compositions`, `presentations`, `settings`, `notifications`, `project`, `reports`, `apps`, `code`, `explorer`, `documents`, `drafts`, `search`, `quick_open`, `git`, `terminal`, `widgets`, `editor`, `crash` and so on); `common` holds words several areas share, such as `common.ok` and `common.cancel`.
+- A message id names what the text is for, not its wording, and does not change: dotted lowercase words, `area.words_in_snake_case`, such as `bars.archive_bar` or `common.close`. The area is the part of the product (`title_bar`, `rail`, `bars`, `catalog`, `edit`, `compositions`, `presentations`, `settings`, `notifications`, `project`, `reports`, `apps`, `code`, `explorer`, `documents`, `drafts`, `search`, `quick_open`, `git`, `terminal`, `widgets`, `editor`, `rich_text`, `crash` and so on); `common` holds words several areas share, such as `common.ok` and `common.cancel`.
 - The build script of `geppio-i18n` generates `Msg`, one variant per id (`bars.archive_bar` → `Msg::BarsArchiveBar`), and one static text table per language. A missing or mistyped id does not compile, and a lookup returns the static text without allocating.
 - Placeholders are positional, `{0}`, `{1}`…, filled in one pass: a value that itself contains `{1}` stays as written.
 
@@ -54,7 +54,7 @@ Both languages split a count into one form for exactly 1 and another for every o
 
 Libraries (`geppui-*`, GeppUI's, built from `../GeppUI`) hold no fixed user-facing text. Their texts come from the caller, with English defaults:
 
-- `geppui::Labels` holds every text GeppUI shows on its own: a dialog's close button, the message of a required field left empty, a spacing guide's measure and the code editor's texts (`EditorLabels`: its find widget's labels, tooltips, toggle glyphs and match count, and the read-only notice). The application installs them in its language with `i18n::install` whenever the language changes; primitives read them when they draw;
+- `geppui::Labels` holds every text GeppUI shows on its own: a dialog's close button, the message of a required field left empty, a spacing guide's measure, the code editor's texts (`EditorLabels`: its find widget's labels, tooltips, toggle glyphs and match count, and the read-only notice) and those beside a formatted text (`RichTextLabels`: the controls of a code and what is said of its parts). The application installs them in its language with `i18n::install` whenever the language changes; primitives read them when they draw;
 - a text passed to one element wins: `Dialog::close_label` names one dialog's close button, and the validation bubble shows the message the caller passes.
 
 `check i18n` refuses a pt-BR text of the catalogs anywhere in a library's Rust files (comments and tests included), a non-ASCII literal in their code and an allowlist entry for a library file; `check policy` refuses the product's names there (taken from the root manifest's `repository` URL). Both read GeppUI's files at the recorded commit (`../GeppUI/src/`).

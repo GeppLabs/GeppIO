@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.124
+
+- Nothing visible changes, and every stored file is read and written as before. There is still no way to install a plugin.
+- Inside GeppIO, a plugin's widget now has its place in the window: in the catalog, in the layout and over all of Main. Wherever GeppIO names the widget it says whose it is, so a title alone never passes for one of GeppIO's; where the name has no room, a tooltip has all of it. A plugin starts when its widget comes into view, never because it is listed or being placed. The widget keeps its place when its plugin fails, is paused, updated, turned off or taken away.
+- While you edit the layout, a plugin's widget shows and answers nothing, and neither showing nor placing a widget starts a plugin. One that is already at work goes on; one that ends meanwhile comes back for its widget when you finish, unless you stopped it. A timer of the plugin's own, or another plugin's call, still starts it, as when it has no widget.
+- GeppIO's test build can open with test plugins, each allowed its widgets and nothing else. The released application holds none, and a check refuses one that does.
+- GeppIO builds with GeppUI 0.1.18.
+
 ## 0.2.0-beta.123
 
 - What the application shows does not change, and every stored file is read and written as before. Nothing starts a plugin yet, and no window shows an area of one. This version changes how such an area shows much content.

@@ -1,7 +1,7 @@
 //! The areas behind the application's own window: it follows the plugins' thread for them, and every
 //! press and key in it is an act of the person, wherever it is.
 
-use geppio_app_core::surfaces::{Factory, Surface as Contributed, Surfaces};
+use geppio_app_core::surfaces::{Factory, Surfaces};
 
 use super::*;
 use crate::testkit::{self, tests_rest::MEMORY_TICK};
@@ -76,7 +76,7 @@ fn nothing_is_said_while_the_window_draws_a_widget(cx: &mut TestAppContext) {
     let mut app = opened(cx);
     app.update(|wb, _, cx| {
         let mut surfaces = Surfaces::default();
-        for entry in crate::surfaces::entries() {
+        for mut entry in crate::surfaces::entries() {
             let factory: Factory<Workbench> = Rc::new(|wb, _, _, cx| {
                 let areas = wb.plugins.areas.as_ref().expect("it shows plugins");
                 let _ = areas.update(cx, |areas, _| {
@@ -84,7 +84,7 @@ fn nothing_is_said_while_the_window_draws_a_widget(cx: &mut TestAppContext) {
                 });
                 div().into_any_element()
             });
-            let entry = Contributed { factory, ..entry };
+            entry.factory = factory;
             surfaces.register(entry).expect("an id of its own");
         }
         wb.surfaces = surfaces;

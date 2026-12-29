@@ -124,6 +124,7 @@ pub(crate) fn had(installed: Vec<Installed>) -> Had {
     Had {
         known: known.collect(),
         installed,
+        ..Had::default()
     }
 }
 
@@ -288,8 +289,8 @@ fn with_no_plugin_the_engine_is_never_unpacked() {
     folder.grant(&store);
     let before = folder.grants();
     let gone = Had {
-        installed: vec![],
         known,
+        ..Had::default()
     };
     for had in [Had::default(), gone, had(vec![disabled])] {
         assert!(!had.runs());
@@ -333,6 +334,7 @@ fn only_a_plugin_that_was_installed_before_keeps_what_it_was_granted() {
     let had = Had {
         known: vec![ran.installation.clone(), unread],
         installed: vec![ran, new],
+        ..Had::default()
     };
     let plugins = Plugins::default();
     let start = Start {
@@ -356,6 +358,20 @@ fn a_plugin_may_do_only_what_every_plugin_may() {
     assert_eq!(trust, Trust::NotTrusted);
     for capability in Capability::ALL {
         assert_eq!(policy.allows(*capability), capability.implicit());
+    }
+    assert!(!policy.allows_advanced() && !policy.allows_edges());
+}
+
+/// The plugins of the test build are held to the same, but for their widgets.
+#[cfg(feature = "automation")]
+#[test]
+fn the_policy_of_the_test_plugins_allows_widgets_and_nothing_else() {
+    let had = crate::test_plugins::had("panel-form").expect("it is a test plugin");
+    let Start { policy, trust, .. } = start_of(had, NOWHERE, Locale::En);
+    assert_eq!(trust, Trust::NotTrusted);
+    for capability in Capability::ALL {
+        let allowed = capability.implicit() || *capability == Capability::Widget;
+        assert_eq!(policy.allows(*capability), allowed, "{capability:?}");
     }
     assert!(!policy.allows_advanced() && !policy.allows_edges());
 }
@@ -415,7 +431,7 @@ fn what_nobody_could_allow_is_gone_with_the_first_start() {
         "whoami: denied noGrant",
         (0, 0),
     );
-    for policy in [policy(), Policy::open()] {
+    for policy in [policy(&Had::default()), Policy::open()] {
         assert_eq!(runs(&planted, policy), none);
     }
 }

@@ -148,7 +148,7 @@ impl<D: Disk> Broker<D> {
         let surfaces = &mut self.surfaces;
         let told = surfaces.place(installation, at, placement, now.monotonic);
         self.moved(installation, surface, placement == Placement::Closed, told);
-        if told == Some(true) {
+        if told == Some(true) && !self.surfaces.keeps(installation, surface) {
             self.activate(installation, StartReason::Demand, now);
         }
         Ok(())
@@ -156,7 +156,8 @@ impl<D: Disk> Broker<D> {
 
     /// The person did `event` in a surface of `installation`, or on its status item: `act` says
     /// which act, how long ago, in which tree and of which edition of the plugin. It waits for the
-    /// plugin, which is started when it runs no instance. Nothing happens when the plugin was
+    /// plugin, which is started when it runs no instance; in a surface that is kept
+    /// ([`Placement::Kept`]) nothing is, and the act is lost. Nothing happens when the plugin was
     /// updated since, when it may not run or have that surface, when the surface is not open, or
     /// when the latest tree has no use for it any more ([`UiHappened::fits`]). `event.dropped` is
     /// what the interface lost on the way here.
@@ -177,6 +178,7 @@ impl<D: Disk> Broker<D> {
         let well_placed = status_item == event.what.target().is_none();
         let known = level::available(event.what.kind().spec().since, plugin.manifest.level());
         let runs = plugin.run == Run::Enabled;
+        let runs_one = plugin.instance.is_some();
         let current = act.edition == plugin.edition;
         let taken = act_of_a_person && well_placed && known && runs && current;
         if !taken || !kind.is_some_and(|kind| self.allows(installation, kind, now)) {
@@ -191,6 +193,9 @@ impl<D: Disk> Broker<D> {
         let happened = Happened::act(surface.clone(), what, act, now.monotonic);
         if !self.surfaces.acted(installation, &happened) {
             return;
+        }
+        if !runs_one && self.surfaces.keeps(installation, &surface) {
+            return self.surfaces.lost(installation, &surface, 1);
         }
         if let Some(plugin) = self.registry.get_mut(installation) {
             plugin.slow_ends = 0;

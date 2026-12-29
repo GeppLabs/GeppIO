@@ -226,6 +226,7 @@ impl Global for Acts {}
 pub(crate) fn application() -> Application {
     Application {
         area: |plugin: &SharedString, _: &App| SharedString::from(format!("area of {plugin}")),
+        loading: |_: &App| SharedString::from("nothing yet"),
         kind: |kind: Kind, _: &App| SharedString::from(format!("a {}", kind.word())),
         act: |cx: &mut App| {
             let acts = cx.default_global::<Acts>();

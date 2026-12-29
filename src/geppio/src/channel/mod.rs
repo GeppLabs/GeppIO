@@ -93,6 +93,8 @@ pub fn busy_reasons(animating: bool, state: &serde_json::Value) -> Vec<&'static 
         ("documents", "documents"),
         ("git", "git"),
         ("writes", "writes"),
+        // A tree of an area is prepared, or a plugin's files are read, beside the interface.
+        ("plugins", "plugins"),
     ] {
         if state[key]["busy"] == serde_json::Value::Bool(true) {
             reasons.push(reason);

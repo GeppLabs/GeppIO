@@ -33,7 +33,7 @@ mod words;
 pub use act::Seen;
 pub use look::{OWN_GLYPHS, glyph};
 pub use prepared::{Prepared, Run};
-pub use surface::{Application, Happened, Surface};
+pub use surface::{Application, Happened, Lock, Surface};
 pub use values::Values;
 
 #[cfg(test)]

@@ -1,13 +1,15 @@
 //! `check policy`: crate directions over the declared and the resolved graph, manifest
 //! shape and pins, lockfile sources, the location of `unsafe` and FFI, pure crates that reach
 //! no I/O or clock, a plugin host that reads no clock and reaches the file system only through
-//! its grants file, an application that starts its plugins in one place, record types that hold
+//! its grants file, an application that starts its plugins in one place and holds the test build's
+//! in another that nothing shipped has, record types that hold
 //! no value type of the JSON library, libraries that name no product and hold all their code in
 //! their own folders, Rust files that these checks read as the compiler does, messages of the
 //! interface said through the library's one way, paint priorities set only by the library's layer
 //! stack, the file of the project list named by its one module, the grant on the open folder taken
-//! and brought back by the Explorer alone, and the absence of cargo configuration directories. The
-//! libraries' files are GeppUI's, beside the repository ([`crate::sibling`]).
+//! and brought back by the Explorer alone, the title of a widget without whose it is read by one
+//! module, and the absence of cargo configuration directories. The libraries' files are GeppUI's,
+//! beside the repository ([`crate::sibling`]).
 
 mod containment;
 mod directions;
@@ -24,7 +26,9 @@ mod purity;
 mod readable;
 mod records;
 mod sources;
+mod test_plugins;
 mod test_support;
+mod titles;
 
 pub use engine::{ENGINE_MODULE_MANIFEST, ENGINE_MODULE_MEMBERS};
 pub use manifests::{UI_FRAMEWORK_CRATES, check_lines, framework_release};
@@ -57,6 +61,8 @@ pub struct Inputs<'a> {
     /// `(path, text)` of every `.rs` file under [`SOURCE_FOLDERS`] and of the libraries'
     /// (under [`crate::sibling::SOURCES`]).
     pub rust_sources: &'a [(String, String)],
+    /// `(path, text)` of the manifest of every test plugin.
+    pub test_manifests: &'a [(String, String)],
 }
 
 /// The UI framework's release, when its two crates are pinned at one in the root manifest.
@@ -144,6 +150,8 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(purity::check_pure(path, text));
         violations.extend(host::check_host(path, text));
         violations.extend(plugins::check_plugins(path, text));
+        violations.extend(test_plugins::check_test_plugins(path, text));
+        violations.extend(titles::check_titles(path, text));
         violations.extend(records::check_records(path, text));
     }
     violations.extend(purity::check_roots(inputs.rust_sources));
@@ -153,18 +161,13 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         inputs.entries,
         inputs.member_manifests,
     ));
-    let protocol = inputs
-        .rust_sources
-        .iter()
-        .find(|(path, _)| path == crate::release_binary::PROTOCOL_MODULE)
-        .map(|(_, text)| text.as_str());
-    violations.extend(crate::release_binary::check_protocol(protocol));
-    let samples = inputs
-        .rust_sources
-        .iter()
-        .find(|(path, _)| path == crate::release_binary::SAMPLES_MODULE)
-        .map(|(_, text)| text.as_str());
-    violations.extend(crate::release_binary::check_samples(samples));
+    let source = |module: &str| {
+        let mut sources = inputs.rust_sources.iter();
+        let own = sources.find(|(path, _)| path == module);
+        own.map(|(_, text)| text.as_str())
+    };
+    let markers = crate::release_binary::check_markers(source, inputs.test_manifests);
+    violations.extend(markers);
     violations
 }
 

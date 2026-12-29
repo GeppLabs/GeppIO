@@ -149,8 +149,10 @@ pub(crate) struct Pen<'a> {
     /// Whether what is drawn stands beside something that scrolls, or may: how high it is matters
     /// before it is laid out.
     pub(crate) beside: bool,
-    /// Whether what is drawn is in a row that the keys of its list are not on: Tab passes over it.
+    /// Whether what is drawn is in a row that the keys of its list are not on, or in an area that is
+    /// locked: Tab passes over it.
     pub(crate) aside: bool,
+    pub(crate) locked: bool,
 }
 
 impl Pen<'_> {

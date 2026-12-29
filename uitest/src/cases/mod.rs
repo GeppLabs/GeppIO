@@ -7,6 +7,7 @@ mod fixtures;
 mod git;
 mod layout;
 mod menus;
+mod plugins;
 mod search_replace;
 mod tools;
 mod workbench;
@@ -65,6 +66,7 @@ pub fn all() -> Vec<Case> {
         code::CASES,
         menus::CASES,
         layout::CASES,
+        plugins::CASES,
         documents::CASES,
         search_replace::CASES,
         git::CASES,

@@ -231,8 +231,8 @@ pub fn install(cx: &mut App, i18n: I18n) {
 }
 
 /// GeppUI's own texts in `tr`'s language: a dialog's close button, a framed text input's
-/// clear button, the message of a required field left empty, a spacing guide's measure and
-/// the code editor's texts.
+/// clear button, the message of a required field left empty, a spacing guide's measure, the
+/// code editor's texts and those beside a formatted text.
 fn labels(tr: Tr) -> geppui::Labels {
     geppui::Labels {
         close: tr.t(Msg::CommonClose),
@@ -240,6 +240,24 @@ fn labels(tr: Tr) -> geppui::Labels {
         value_missing: tr.t(Msg::CommonFieldRequired),
         spacing: tr.t(Msg::EditGuideSpacing),
         editor: editor_labels(tr),
+        rich_text: rich_text_labels(tr),
+    }
+}
+
+/// The controls of a code in a formatted text and what is said of its parts, in `tr`'s language.
+/// The lines that they count are never fewer than 24, so the texts have no form for one.
+fn rich_text_labels(tr: Tr) -> geppui::RichTextLabels {
+    geppui::RichTextLabels {
+        code: tr.t(Msg::RichTextCode),
+        code_in: tr.t(Msg::RichTextCodeIn),
+        table: tr.t(Msg::RichTextTable),
+        quotation: tr.t(Msg::RichTextQuotation),
+        copy: tr.t(Msg::RichTextCopy),
+        copy_all: tr.t(Msg::RichTextCopyAll),
+        copied: tr.t(Msg::RichTextCopied),
+        show_all: tr.t(Msg::RichTextShowAll),
+        show_fewer: tr.t(Msg::RichTextShowFewer),
+        cut: tr.t(Msg::RichTextCut),
     }
 }
 
@@ -461,6 +479,21 @@ mod tests {
         );
         assert_eq!(Preference::parse("pt-BR"), Some(Preference::PtBr));
         assert_eq!(Preference::parse("fr"), None);
+    }
+
+    #[test]
+    fn a_formatted_text_has_its_texts_in_both_languages() {
+        let en = rich_text_labels(Tr(Locale::En));
+        assert_eq!(en, geppui::RichTextLabels::default());
+        let pt = rich_text_labels(Tr(Locale::PtBr));
+        let some = [&pt.copy, &pt.copy_all, &pt.copied, &pt.show_fewer];
+        let texts = [
+            "Copiar",
+            "Copiar todas as {0} linhas",
+            "Copiado",
+            "Mostrar {0} linhas",
+        ];
+        assert_eq!(some, texts);
     }
 
     #[test]

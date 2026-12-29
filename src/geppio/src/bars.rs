@@ -1831,8 +1831,7 @@ impl Workbench {
                     cx.notify();
                 };
                 let toggle2 = toggle.clone();
-                let title = tr.arg(&ty.title);
-                let owner: SharedString = "GeppIO".into();
+                let label = crate::whose::form_label(&ty.id, self.beside(ty), m, t);
                 div()
                     .automation_id(format!("bar-widget-{}", kebab(&toggle_id2)))
                     .flex_1()
@@ -1869,26 +1868,7 @@ impl Workbench {
                             .size(19.0)
                             .color(t.text_muted),
                     )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_size(m.px(11.0))
-                                    .line_height(m.px(15.0))
-                                    .font_weight(css_weight(550.0))
-                                    .child(title),
-                            )
-                            .child(
-                                div()
-                                    .text_size(m.px(10.0))
-                                    .line_height(m.px(14.0))
-                                    .text_color(t.text_muted)
-                                    .child(owner),
-                            ),
-                    )
+                    .child(label)
                     .into_any_element()
             })
             .collect();

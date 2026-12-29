@@ -27,6 +27,9 @@ use crate::time::Monotonic;
 pub enum Placement {
     /// In view.
     Shown,
+    /// In view, where the interface only shows it: a run that goes on is told what it is told of one
+    /// in view, and no other starts because of it before it is `Shown` again.
+    Kept,
     /// Open and out of view: behind another tab, or in a window that is minimized.
     Hidden,
     /// Not open.
@@ -69,16 +72,21 @@ impl Surfaces {
         if placement == Placement::Closed {
             return own.close(surface).then_some(false);
         }
-        let shown = placement == Placement::Shown;
+        let shown = matches!(placement, Placement::Shown | Placement::Kept);
         // One the plugin asked for opens with what it drew there meanwhile.
         let awaited = own.awaited(surface, now);
         let asked = own.asked.as_mut().filter(|_| awaited);
         let open = own.open.entry(surface.clone()).or_insert_with(|| Open {
             kind,
             shown: false,
+            kept: false,
             drawn: asked.and_then(|asked| asked.drawn.take()),
         });
         let was = std::mem::replace(&mut open.shown, shown);
+        // Out of view it stays as it was: what waits there starts nothing before it is shown.
+        if shown {
+            open.kept = placement == Placement::Kept;
+        }
         // In view: what the plugin asked for is done, once the interface knows it asked.
         let done = |asked: &Asked| shown && asked.taken && asked.surface == *surface;
         own.asked = own.asked.take().filter(|asked| !done(asked));
@@ -231,11 +239,19 @@ impl Surfaces {
     }
 
     /// Whether `installation` needs an instance: a surface is in view or an act of the person
-    /// waits for one, and the person did not stop the last.
+    /// waits for one, neither of them kept, and the person did not stop the last.
     pub(crate) fn wants(&self, installation: InstallationId) -> bool {
         let own = self.of.get(&installation).filter(|own| !own.rest);
-        let waits = own.is_some_and(|own| !own.left.is_empty());
-        waits || (own.is_some() && self.shown(installation).next().is_some())
+        own.is_some_and(|own| {
+            let waits = own.left.iter().any(|act| !own.keeps(&act.surface));
+            waits || own.open.values().any(|open| open.shown && !open.kept)
+        })
+    }
+
+    /// Whether nothing starts because of `surface` of `installation` now ([`Placement::Kept`]).
+    pub(crate) fn keeps(&self, installation: InstallationId, surface: &SurfaceName) -> bool {
+        let own = self.of.get(&installation);
+        own.is_some_and(|own| own.keeps(surface))
     }
 
     /// Whether the interface still holds what the host closed: it did not answer for `surface` of

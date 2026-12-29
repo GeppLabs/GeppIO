@@ -1,0 +1,49 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.1",
+  "id": "acme.long-names",
+  "name": {
+    "en": "Almanac of everything that was noted",
+    "pt-BR": "Almanaque de tudo o que foi anotado"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "texts": {
+    "en": "texts/en.json",
+    "pt-BR": "texts/pt-br.json"
+  },
+  "capabilities": [
+    {
+      "name": "ui.widget",
+      "purpose": {
+        "en": "Shows one line.",
+        "pt-BR": "Mostra uma linha."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": [],
+  "contributes": {
+    "widgets": [
+      {
+        "name": "notes",
+        "title": "notes.title",
+        "description": "notes.description",
+        "category": "notes",
+        "sizes": {
+          "min": {
+            "width": 200,
+            "height": 120
+          },
+          "default": {
+            "width": 240,
+            "height": 200
+          }
+        },
+        "regions": ["main", "sidebar"]
+      }
+    ]
+  }
+}

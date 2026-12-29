@@ -13,7 +13,7 @@ use gpui::{
     prelude::FluentBuilder,
 };
 
-use crate::i18n::Msg;
+use crate::i18n::{Msg, TextArg};
 use crate::workbench::Workbench;
 
 /// Two frames of one region separated by the 10px gap.
@@ -686,7 +686,7 @@ impl Workbench {
     pub(crate) fn swap_control(
         &mut self,
         id: &str,
-        title: &str,
+        called: &TextArg,
         m: Metrics,
         t: Theme,
         cx: &mut Context<Self>,
@@ -697,7 +697,7 @@ impl Workbench {
         }
         let key = format!("swap-{}", crate::identity::kebab(id));
         let (down_id, click_id) = (id.to_owned(), id.to_owned());
-        let label = crate::i18n::f(Msg::EditSwapNamed, &[title]);
+        let label = crate::whose::about(Msg::EditSwapNamed, called);
         let tip: SharedString = crate::i18n::t(Msg::EditSwapHint);
         let ring = t.ring;
         let handle = self.controls.handle(&key, cx);

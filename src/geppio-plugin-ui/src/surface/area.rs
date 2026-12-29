@@ -4,7 +4,8 @@
 //! **What it is held to.** Everything of a tree is drawn inside the area's bounds, below what
 //! GeppIO draws over it; content that is higher scrolls, so nothing is cut without a sign of it.
 //! The focus never comes into the area by a tree: a node that has the focus and can have it no more
-//! gives it to the area, so that no key acts where nobody sees it.
+//! gives it to the area, so that no key acts where nobody sees it. While it is locked nothing in it
+//! has the focus, or takes it.
 //!
 //! **When it is drawn.** After it was given something that it shows, after the person did something
 //! in it that it keeps, and whenever the whole window is. It has no clock, and asks for another
@@ -28,11 +29,10 @@ use geppio_plugin_api::protocol::{UiHappened, UiValue};
 use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_api::view::{NodeKey, Target};
 use geppui::focus::ControlFocus;
-use geppui::{Flow, scroll_area};
+use geppui::{Accessible, AutomationId, Flow, scroll_area};
 use gpui::{
-    App, Axis, Context, Div, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, Role, SharedString, Size, Styled, Window, div,
-    prelude::FluentBuilder,
+    App, Axis, Context, Div, EventEmitter, FocusHandle, Focusable, IntoElement, ParentElement,
+    Pixels, Render, Role, SharedString, Size, Styled, Window, div, prelude::FluentBuilder,
 };
 
 use super::{Application, Happened};
@@ -48,10 +48,11 @@ use next::{Begins, Next};
 
 /// The view of an area.
 pub(super) struct Area {
-    /// The id of the latest tree's area; none before the first one.
-    id: Option<SharedString>,
+    id: SharedString,
     plugin: SharedString,
     application: Application,
+    /// Whether nobody can do anything in it now ([`super::Lock`]).
+    pub(super) locked: bool,
     pub(super) shown: Option<Arc<Prepared>>,
     values: Arc<Values>,
     next: Next,
@@ -112,6 +113,7 @@ impl Focusable for Area {
 
 impl Area {
     pub(super) fn new(
+        id: SharedString,
         plugin: SharedString,
         application: Application,
         cx: &mut Context<Self>,
@@ -124,9 +126,10 @@ impl Area {
         let (values, kept) = (Arc::default(), Kept::default());
         kept.go_by(&values);
         Self {
-            id: None,
+            id,
             plugin,
             application,
+            locked: false,
             shown: None,
             values,
             next: Next::default(),
@@ -207,6 +210,11 @@ impl Area {
     pub(super) fn did(&mut self, same: &Same, mut seen: Seen, did: Did, cx: &mut Context<Self>) {
         let target = same.1.clone();
         let typed = matches!(did, Did::Typed(_));
+        // Nobody can write in a field that is locked. What one tells then is the word that was being
+        // composed in it as the lock came: it is in the field, and the plugin is to know it.
+        if self.locked && !typed {
+            return;
+        }
         let chose = |target: Target, key: NodeKey| {
             let value = key.clone();
             let held = Held::Chosen(Some(key));
@@ -270,26 +278,27 @@ impl Area {
     }
 
     /// The area around what is drawn of its tree: a named group that scrolls when that is higher.
-    fn frame(
-        &self,
-        id: SharedString,
-        root: Root,
-        bar: bool,
-        look: &Look,
-        window: &Window,
-        cx: &App,
-    ) -> Div {
+    fn frame(&self, root: Root, bar: bool, look: &Look, window: &Window, cx: &App) -> Div {
         let name = (self.application.area)(&self.plugin, cx);
         let keys = self.focus.is_focused(window) && window.last_input_was_keyboard();
         // Tab comes to the area only while its keys do something: they scroll it.
-        let focus = ControlFocus::from(&self.focus).tab_stop(self.bar.is_higher());
+        let stops = self.bar.is_higher() && !self.locked;
+        let focus = ControlFocus::from(&self.focus).tab_stop(stops);
+        // Before its first tree there is nothing to see: it says so to who does not see that.
+        let loading = self.shown.is_none().then(|| {
+            div()
+                .automation_id(SharedString::from(format!("{}-loading", self.id)))
+                .size_full()
+                .accessible(Role::Paragraph, (self.application.loading)(cx))
+        });
         let scrolls = match root {
             Root::Flat(flow) => Scroller::Flat(flow.keyboard(focus, Role::Group, name)),
             Root::Whole(root) => {
-                let whole = scroll_area(id, self.bar.handle())
+                let whole = scroll_area(self.id.clone(), self.bar.handle())
                     .when(!bar, |scrolls| scrolls.auto_gutter())
                     .gutter(draw::BAR.0, draw::BAR.1)
                     .keyboard(focus, Role::Group, name);
+                let whole = whole.children(loading);
                 Scroller::Whole(whole.children(root.map(|root| {
                     div()
                         .flex()
@@ -324,6 +333,10 @@ impl Render for Area {
             self.draws += 1;
         }
         self.inside = self.focus.contains_focused(window, cx);
+        // The focus that was in it as the lock came, or that something else put there since.
+        if self.locked && self.inside {
+            window.focus(&self.focus, cx);
+        }
         if comes_back(window, cx) {
             self.fill.comes_back();
             self.next.comes_back();
@@ -368,11 +381,7 @@ impl Render for Area {
             .text_size(look.metrics.px(12.0))
             .line_height(look.metrics.px(18.0))
             .text_color(look.theme.text);
-        let Some(id) = self.id.clone() else {
-            // It has no name before its first tree.
-            return outside.track_focus(&self.focus);
-        };
-        let area = self.frame(id, root, drawn_as.0, &look, window, cx);
+        let area = self.frame(root, drawn_as.0, &look, window, cx);
         let own = cx.weak_entity();
         outside
             .on_children_prepainted(move |bounds, window, cx| {

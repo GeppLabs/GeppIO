@@ -4,8 +4,8 @@
   "api": "1.1",
   "id": "acme.panel-form",
   "name": {
-    "en": "Form",
-    "pt-BR": "Formulário"
+    "en": "Test plugin",
+    "pt-BR": "Plugin de teste"
   },
   "pluginVersion": "1.0.0",
   "entry": "main.js",

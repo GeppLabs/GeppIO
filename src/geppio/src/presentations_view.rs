@@ -555,8 +555,7 @@ impl Workbench {
             return None;
         }
         let state = presentation_for(draft, id)?;
-        let title = i18n::current().arg(&ty.title);
-        let label = i18n::f(Msg::PresentationsControlNamed, &[&title]);
+        let label = crate::whose::about(Msg::PresentationsControlNamed, &ty.title);
         let tooltip: SharedString = format!(
             "{}: {}{}",
             label,
@@ -975,7 +974,7 @@ impl Workbench {
             }
             let frame = widgets::frame(
                 &surface,
-                title.clone(),
+                self.heading(&surface, id),
                 m,
                 t,
                 content,

@@ -147,6 +147,8 @@ pub(super) struct Open {
     /// The capability of its kind.
     pub(super) kind: Capability,
     pub(super) shown: bool,
+    /// Nothing starts because of it ([`Placement::Kept`](super::Placement::Kept)).
+    pub(super) kept: bool,
     /// Without one it shows the view file of its manifest, which the interface holds.
     pub(super) drawn: Option<Drawn>,
 }
@@ -220,6 +222,11 @@ impl Own {
     /// Whether `surface` is in view, or awaited.
     pub(super) fn in_view(&self, surface: &SurfaceName, now: Monotonic) -> bool {
         self.open.get(surface).is_some_and(|open| open.shown) || self.awaited(surface, now)
+    }
+
+    /// Whether nothing starts because of `surface` now ([`Open::kept`]).
+    pub(super) fn keeps(&self, surface: &SurfaceName) -> bool {
+        self.open.get(surface).is_some_and(|open| open.kept)
     }
 
     /// The latest tree of `surface`, open or awaited.

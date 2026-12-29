@@ -78,7 +78,7 @@ pub(super) fn board(by: u8, text: &'static str, min: Size) -> Surface<Workbench>
         };
     let id = SurfaceId::of_plugin(owner(by), &name(text));
     let widget = Widget::of_plugin(owner(by), &name(text), declared(min));
-    Surface::of_widget(id, widget, draw)
+    Surface::of_widget(id, widget, draw).from_plugin("Notes")
 }
 
 pub(super) const LEAST: Size = Size::new(180.0, 105.0);
@@ -262,7 +262,7 @@ fn removing_a_contributor_leaves_a_missing_widget(cx: &mut TestAppContext) {
     assert!(at.contains(&app.bounds(&notice).center()));
     let title = app.read(|wb, _| {
         let (_, frames, _) = wb.scene();
-        wb.surface_title(&frames[0].surface)
+        i18n::current().arg(&wb.surface_called(&frames[0].surface))
     });
     assert_eq!(title, i18n::t(Msg::WidgetsUnavailable));
     // Nobody can add one or make it cover the others.

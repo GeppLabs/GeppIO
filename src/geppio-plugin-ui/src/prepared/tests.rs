@@ -255,19 +255,13 @@ fn an_id_says_where_a_key_ends() {
     );
 }
 
-/// The area is known by its id, and whether anything in it scrolls, hidden or not: only then does a
-/// draw go by heights.
+/// Whether anything in it scrolls, hidden or not: only then does a draw go by heights.
 #[test]
-fn a_tree_says_its_area_and_whether_it_scrolls() {
-    let of = |view: &str| {
-        let shown = prepared(view);
-        (shown.area().to_string(), shown.scrolls())
-    };
+fn a_tree_says_whether_it_scrolls() {
     let hidden = r#"{"kind":"scroll","key":"s","visible":false,"children":[]}"#;
-    let (area, no, yes) = (AREA.to_owned(), false, true);
-    assert_eq!(of(&text("t", "x", "")), (area.clone(), no));
-    assert_eq!(of(&column("", &[&row("", &[hidden])])), (area.clone(), yes));
-    assert_eq!(of(&list("rows", &[], "")), (area, yes));
+    assert!(!prepared(&text("t", "x", "")).scrolls());
+    assert!(prepared(&column("", &[&row("", &[hidden])])).scrolls());
+    assert!(prepared(&list("rows", &[], "")).scrolls());
 }
 
 #[test]

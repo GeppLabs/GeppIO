@@ -3,21 +3,22 @@
 //! plugins' areas ([`crate::areas`]); what is missing of them is noted in the diagnostics folder
 //! ([`crate::plugins_told`]).
 //!
-//! The window is woken for what is to be acted on, and for what a plugin does in view: no widget of
-//! a layout is a plugin's yet, so nothing of one is.
+//! The window is woken for what is to be acted on, and for what a plugin does in view.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem};
 use geppio_fs::{Disk, Profile, Writer};
-use gpui::{App, AppContext, Context, Entity, IntoElement, Window};
+use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, Window};
 
-use crate::areas::{self, Areas};
+use crate::areas::{self, AreaKey, Areas, Files, ListChanged, Placed, Seen};
 use crate::crash::now_seconds;
 use crate::plugins_start::{self, Had};
 use crate::plugins_told::Told;
+use crate::regions::SidebarMode;
 use crate::signal::Signal;
 use crate::workbench::Workbench;
 
@@ -71,6 +72,13 @@ pub struct PluginsHere {
     /// Their areas; none while no plugin was started.
     pub(crate) areas: Option<Entity<Areas>>,
     drawing: areas::Drawing,
+    /// Where the window last said that they are.
+    placed: Placed,
+    /// The window did not take the last list of their widgets: the person was dragging something.
+    pub(crate) owes_list: bool,
+    /// What is around each of them in its frame: one for each widget that was in a frame since the
+    /// window opened, so no more than the installed plugins have declared.
+    around: BTreeMap<AreaKey, FocusHandle>,
 }
 
 impl PluginsHere {
@@ -82,6 +90,12 @@ impl PluginsHere {
     ) -> Option<impl IntoElement + use<>> {
         self.areas.as_ref()?;
         Some(areas::frame(&self.drawing, window, cx))
+    }
+
+    /// What is around the area `key` in its frame.
+    pub(crate) fn around(&mut self, key: &AreaKey, cx: &App) -> FocusHandle {
+        let around = self.around.entry(key.clone());
+        around.or_insert_with(|| cx.focus_handle()).clone()
     }
 }
 
@@ -101,9 +115,7 @@ impl Workbench {
                 let thread = &self.plugins.held.thread;
                 match plugins_start::start(thread, had.clone(), folder, locale) {
                     Ok(()) => {
-                        // Nothing gives the application the files of a plugin yet, but its code.
-                        let read: areas::ReadFiles = Arc::new(|_| None);
-                        self.show_plugins(read, window, cx);
+                        self.show_plugins(files_of(had), window, cx);
                         return self.follow_plugins(window, cx);
                     }
                     Err(StartProblem::Thread) => "the system made no thread for them",
@@ -127,7 +139,45 @@ impl Workbench {
     ) {
         let plugins = self.plugins.held.thread.clone();
         let window = (window.window_handle(), self.plugins.drawing.clone());
-        self.plugins.areas = Some(cx.new(|cx| Areas::new(plugins, read, window, cx)));
+        let areas = cx.new(|cx| Areas::new(plugins, read, window, cx));
+        cx.subscribe(&areas, |wb, _, _: &ListChanged, cx| wb.list_plugins(cx))
+            .detach();
+        self.plugins.areas = Some(areas);
+    }
+
+    /// Tells the areas where the scene has them, once the frame that is being drawn is drawn, or at
+    /// once when none is, and only when that moved; gives the height of the Sidebar's widgets in it.
+    /// It is asked in each frame, and as the window is minimised or shows again: a minimised one
+    /// draws none.
+    pub(crate) fn follow_scene(&mut self, window: &Window, cx: &mut Context<Self>) -> f32 {
+        let (_, frames, sidebar_world) = self.scene();
+        let Some(areas) = self.plugins.areas.clone() else {
+            return sidebar_world;
+        };
+        let dragging = self.dragging();
+        if self.plugins.owes_list && !dragging {
+            cx.defer_in(window, |wb, _, cx| wb.list_plugins(cx));
+        }
+        let maximized = self.maximized_surface().map(str::to_owned);
+        let seen = Seen {
+            minimised: self.disk.hidden,
+            code: self.code_active(),
+            editing: self.editing(),
+            dragging,
+            sidebar: self.regions.mode() != SidebarMode::Hidden,
+            bottom: self.regions.shown_bottom() > 0.0,
+            maximized: maximized.as_deref(),
+        };
+        if let Some((placements, locked)) = self.plugins.placed.moved(seen, &frames) {
+            let placements = placements.clone();
+            cx.defer_in(window, move |_, _, cx| {
+                areas.update(cx, |areas, cx| {
+                    areas.lock(locked, cx);
+                    areas.want(&placements, cx);
+                });
+            });
+        }
+        sidebar_world
     }
 
     /// Takes what the plugins' thread tells until it is over: what is missing is noted, and the
@@ -153,6 +203,13 @@ impl Workbench {
         .detach();
     }
 
+    /// What the test build says of the plugins' areas ([`Areas::traced`]); null without a plugin.
+    #[cfg(any(test, feature = "automation"))]
+    pub(crate) fn trace_plugins(&self, cx: &App) -> serde_json::Value {
+        let areas = self.plugins.areas.as_ref();
+        areas.map_or(serde_json::Value::Null, |areas| areas.read(cx).traced())
+    }
+
     /// Notes what `report` says is missing, once each, off this thread.
     fn note_of_plugins(&self, report: &Report, cx: &App) {
         let told = &self.plugins.held.told;
@@ -168,6 +225,18 @@ impl Workbench {
         };
         cx.background_executor().spawn(write).detach();
     }
+}
+
+/// What reads the files of the plugins of `had`, which are in memory already.
+pub(crate) fn files_of(had: &Had) -> areas::ReadFiles {
+    let had = had.clone();
+    Arc::new(move |of| {
+        let mut installed = had.installed.iter().enumerate();
+        let (place, one) = installed.find(|(_, one)| one.installation.id() == of)?;
+        let files = Arc::clone(had.files.get(&of)?);
+        let own = (&one.installation, &one.manifest);
+        Files::of(place, own, Arc::new(move |path| files.get(path).cloned()))
+    })
 }
 
 /// Calls `take` when `changed` is marked, and not again before `frame` is over, until it answers

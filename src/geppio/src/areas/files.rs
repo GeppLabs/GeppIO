@@ -3,26 +3,80 @@
 //! for the whole window. A disk that takes its time over a file holds back its plugin's other files
 //! and nothing else, and a defect in the reading is contained as one of the plugins'.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use geppio_plugin_api::{LocalText, SurfaceName, Texts, Tree};
-use geppio_plugin_host::InstallationId;
+use geppio_app_core::contributor;
+use geppio_plugin_api::contribute::{Shown, Widget};
+use geppio_plugin_api::{DataPath, LocalText, Manifest, SurfaceName, Texts, Tree};
 use geppio_plugin_host::broker::Edition;
+use geppio_plugin_host::{Installation, InstallationId};
 use gpui::Context;
 
 use super::Areas;
 use super::record::View;
 use crate::crash;
 
-/// The files of a plugin that its areas show, read and checked. They are of one edition of it.
+/// What the window needs of a plugin's folder, read and checked. It is of one edition of it, and
+/// [`Files::of`] alone makes it.
 pub(crate) struct Files {
-    /// What the person knows the plugin as, by its manifest.
-    pub(crate) name: LocalText,
+    /// Its place among the installed plugins.
+    pub(super) place: usize,
+    /// Whose the widgets are.
+    pub(super) owner: contributor::Owner,
+    /// What the person knows the plugin as.
+    pub(super) name: LocalText,
     /// Its text tables.
-    pub(crate) texts: Arc<Texts>,
+    pub(super) texts: Arc<Texts>,
+    /// The widgets that it declares, with what the catalog says of each.
+    pub(super) widgets: Vec<(Widget, Shown)>,
     /// What reads its view files.
-    pub(crate) view: ReadView,
+    pub(super) view: ReadView,
 }
+
+impl Files {
+    /// What `read` has of the plugin that is in the `place` of the installed ones, by its
+    /// `manifest`; `None` when a text table is not there, or does not fit the manifest.
+    ///
+    /// No name here can be GeppIO's: that of the plugin comes from the manifest, whose reader
+    /// refuses it, and the titles of the widgets from [`Manifest::shown`], which does too.
+    pub(crate) fn of(
+        place: usize,
+        (installation, manifest): (&Installation, &Manifest),
+        read: ReadFile,
+    ) -> Option<Files> {
+        let tables = manifest.texts()?;
+        let pt_br = match tables.pt_br() {
+            Some(path) => Some(read(path)?),
+            None => None,
+        };
+        let texts = Texts::parse(&read(tables.en())?, pt_br.as_deref()).ok()?;
+        let mut shown = manifest.shown(&texts).ok()?;
+        let contributes = manifest.contributions();
+        let widgets = contributes.widgets().iter();
+        let widgets: Vec<_> = widgets
+            .filter_map(|widget| Some((widget.clone(), shown.remove(widget.name())?)))
+            .collect();
+        let views = widgets.iter();
+        let views = views.filter_map(|(own, _)| Some((own.name().clone(), own.view()?.clone())));
+        let (views, level): (BTreeMap<_, _>, _) = (views.collect(), manifest.level());
+        let view = move |of: &SurfaceName| {
+            let bytes = read(views.get(of)?)?;
+            Tree::parse_file(&bytes, level).ok().map(Arc::new)
+        };
+        Some(Files {
+            place,
+            owner: contributor::Owner::of(installation),
+            name: manifest.name().clone(),
+            texts: Arc::new(texts),
+            widgets,
+            view: Arc::new(view),
+        })
+    }
+}
+
+/// Reads a file of a plugin's folder by its path there; `None` when it cannot be read.
+pub(crate) type ReadFile = Arc<dyn Fn(&DataPath) -> Option<Vec<u8>> + Send + Sync>;
 
 /// Reads the view file of a widget or a panel, which its area shows until the plugin draws there;
 /// `None` when it has none, or when it cannot be read any more as that edition had it. It is called
@@ -65,7 +119,8 @@ impl Areas {
             // Another edition came meanwhile, whose files are being read.
             None => self.left.add(files),
             Some(owner) => {
-                owner.files = files;
+                (owner.files, owner.awaited) = (files, false);
+                self.relist = true;
                 let open: Vec<_> = owner.areas.keys().cloned().collect();
                 for surface in open {
                     self.fills(&(installation, surface), cx);

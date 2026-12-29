@@ -151,7 +151,6 @@ impl Area {
     fn follow(&mut self, next: Option<Arc<Prepared>>, window: &mut Window, cx: &mut Context<Self>) {
         match &next {
             Some(tree) => {
-                self.id = Some(tree.area().into());
                 self.kept.follow(tree);
             }
             None => {

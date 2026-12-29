@@ -68,6 +68,7 @@ fn check_policy_finds_another_part_that_takes_the_grant() {
         entries: &[],
         library_entries: &[],
         rust_sources: &[(SEARCH.to_owned(), source)],
+        test_manifests: &[],
     };
     let found = messages(&check(&inputs));
     assert!(found.contains(&refused(SEARCH, 1, "lend")));

@@ -150,6 +150,9 @@ jobs:
         run: rustup toolchain install && rustc --version
       - name: Tests
         run: cargo test --locked --workspace --no-fail-fast
+      # What only the application's test build has; the step above builds without that feature.
+      - name: Tests of the application's test plugins
+        run: cargo test --locked -p geppio --features automation test_plugins
       - name: Keep only dependency artefacts
         if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
         shell: bash

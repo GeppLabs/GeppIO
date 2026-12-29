@@ -2,7 +2,6 @@
 //! order, when one of them is installed, updated, turned off or taken away, or may no longer add
 //! what it did. When one sleeps, crashed or was stopped, its widgets and its status item keep their
 //! place, and only what they show changes: a press on them is to start it again.
-use geppio_app_core::contributor::Owner;
 use geppio_app_core::status::{SecondItem, StatusItem};
 use geppio_app_core::surfaces::{Refused, Surface};
 use geppio_core::workbench::SessionError;
@@ -31,7 +30,7 @@ impl Workbench {
     /// No act of the person ends because of a plugin: while a widget, a tile or a divider is being
     /// dragged this changes nothing, neither here nor in the layout or the bar, and gives
     /// [`SessionError::GestureActive`]. The caller asks again when the act ends. An item that has
-    /// to leave does not wait for that ([`Workbench::remove_status_item`]).
+    /// to leave does not wait for that.
     pub(crate) fn set_contributed(
         &mut self,
         contributed: Contributed,
@@ -51,12 +50,17 @@ impl Workbench {
         cx.notify();
         Ok(NotTaken { surfaces, items })
     }
+}
 
+/// The parts of the item that a plugin has in the status bar which move by themselves. Only the
+/// tests give a plugin one yet.
+#[cfg(test)]
+impl Workbench {
     /// Shows `text` in the status item of `owner`, also while something is being dragged: the
     /// layout does not hold the bar. An empty one keeps the place of the text.
     pub(crate) fn set_status_text(
         &mut self,
-        owner: Owner,
+        owner: geppio_app_core::contributor::Owner,
         text: impl Into<SharedString>,
         cx: &mut Context<Self>,
     ) {
@@ -67,7 +71,11 @@ impl Workbench {
 
     /// Takes the status item of `owner` out at once, also while something is being dragged: its
     /// plugin may no longer show it. One that was only stopped keeps its item.
-    pub(crate) fn remove_status_item(&mut self, owner: Owner, cx: &mut Context<Self>) {
+    pub(crate) fn remove_status_item(
+        &mut self,
+        owner: geppio_app_core::contributor::Owner,
+        cx: &mut Context<Self>,
+    ) {
         if self.status.remove(owner) {
             cx.notify();
         }

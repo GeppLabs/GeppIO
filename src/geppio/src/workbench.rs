@@ -1602,7 +1602,7 @@ impl Render for Workbench {
                 self.region_frames(Region::Sidebar, m, t, now, editing, window, cx),
             )
         };
-        let sidebar_world = self.sidebar_world();
+        let sidebar_world = self.follow_scene(window, cx);
         let (edit_below, edit_top) = self.edit_layers(&s, m, t, now, window, cx);
         let floating_port = (
             (s.floating.w - 2.0 - 30.0) as f32,

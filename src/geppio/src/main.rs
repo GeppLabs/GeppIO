@@ -23,8 +23,6 @@ mod compositions_controls;
 mod compositions_fs;
 mod compositions_import;
 mod compositions_view;
-/// Only the tests make a plugin a contributor yet.
-#[cfg(test)]
 mod contributed;
 mod crash;
 mod disk_follow;
@@ -94,11 +92,14 @@ mod surfaces;
 mod terminal_ed;
 mod terminal_session;
 mod terminal_view;
+#[cfg(feature = "automation")]
+mod test_plugins;
 #[cfg(test)]
 mod testkit;
 mod toast_view;
 mod tools_fs;
 mod tools_view;
+mod whose;
 mod widgets;
 mod window_keys;
 mod workbench;
@@ -177,6 +178,12 @@ fn main() {
         options.profile.clone(),
         writes::writer(&options.writes).cloned(),
     );
+    #[cfg(feature = "automation")]
+    if let Err(problem) = test_plugins::start(&mut options) {
+        // Never without them, as if they had nothing to show.
+        eprintln!("GEPPIO_TEST_PLUGINS: {problem}");
+        std::process::exit(2);
+    }
     let mut appearance = Appearance::new(options.theme.clone().unwrap_or(prefs.theme()));
     // The emulated comparison zoom times the user's interface scale (Ctrl+=, Ctrl+-, Ctrl+0).
     appearance.zoom = options.zoom * prefs.zoom_factor();

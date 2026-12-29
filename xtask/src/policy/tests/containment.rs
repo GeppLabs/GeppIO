@@ -79,6 +79,7 @@ fn the_whole_check_runs_the_rules_of_the_libraries_code() {
         entries: &[],
         library_entries: &[Entry::new("../GeppUI/src/geppui/target", Kind::Directory)],
         rust_sources: &[(FILE.to_owned(), "#!\ninclude!(\"a.rs\");".to_owned())],
+        test_manifests: &[],
     });
     let places: Vec<&str> = violations
         .iter()

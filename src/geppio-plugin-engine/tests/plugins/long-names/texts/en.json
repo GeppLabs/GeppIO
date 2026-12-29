@@ -1,0 +1,9 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "notes.description": "What was noted, one line for each day.",
+    "notes.none": "Nothing was noted yet",
+    "notes.title": "Notes since the beginning of the year"
+  }
+}

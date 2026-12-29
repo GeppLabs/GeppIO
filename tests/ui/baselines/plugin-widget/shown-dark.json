@@ -1,0 +1,542 @@
+{
+  "elements": [
+    {
+      "bounds": [636.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [546.0, 5.0, 160.0, 24.0],
+      "id": "app-switcher",
+      "name": "Aplicativos",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [548.0, 7.0, 86.0, 20.0],
+      "id": "app-workbench",
+      "name": "Bancada de Trabalho",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [711.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "Todos os aplicativos",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Ferramentas",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notificações",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [759.0, 708.0, 93.0, 28.0],
+      "id": "bottom-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Altura do painel inferior",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Editar layout",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [342.0, 43.0, 927.0, 556.0],
+      "id": "frame-plugin-48a5b4b9e7e71a96aaf920f4cce44194-form-view-main",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 927.0, 556.0],
+      "id": "main-port",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 53.0, 22.0, 22.0],
+      "id": "maximize-plugin-48a5b4b9e7e71a96aaf920f4cce44194-form-view-main",
+      "name": "Maximizar Plugin Plugin de teste — Formulário",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "Nova barra",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Recolher barra lateral",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [343.0, 86.0, 925.0, 512.0],
+      "id": "plugin-area-1",
+      "name": "Conteúdo do plugin Plugin de teste",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 103.0, 822.0, 18.0],
+      "id": "plugin-area-1-note",
+      "name": "Nota",
+      "role": "text-input",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 160.0, 901.0, 426.0],
+      "id": "plugin-area-1-rows",
+      "name": "Linhas",
+      "role": "list",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 165.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-0-at-0",
+      "name": "Linha ⁨1⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 193.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-1-at-0",
+      "name": "Linha ⁨2⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 445.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-10-at-0",
+      "name": "Linha ⁨11⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 473.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-11-at-0",
+      "name": "Linha ⁨12⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 501.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-12-at-0",
+      "name": "Linha ⁨13⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 529.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-13-at-0",
+      "name": "Linha ⁨14⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 557.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-14-at-0",
+      "name": "Linha ⁨15⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 585.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-15-at-0",
+      "name": "Linha ⁨16⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 613.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-16-at-0",
+      "name": "Linha ⁨17⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 641.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-17-at-0",
+      "name": "Linha ⁨18⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 669.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-18-at-0",
+      "name": "Linha ⁨19⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 221.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-2-at-0",
+      "name": "Linha ⁨3⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 249.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-3-at-0",
+      "name": "Linha ⁨4⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 277.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-4-at-0",
+      "name": "Linha ⁨5⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 305.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-5-at-0",
+      "name": "Linha ⁨6⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 333.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-6-at-0",
+      "name": "Linha ⁨7⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 361.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-7-at-0",
+      "name": "Linha ⁨8⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 389.0, 38.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-8-at-0",
+      "name": "Linha ⁨9⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [364.0, 417.0, 45.0, 18.0],
+      "id": "plugin-area-1-rows-2-row-9-at-0",
+      "name": "Linha ⁨10⁩‎",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 160.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-1",
+      "name": "Linha ⁨1⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 412.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-10",
+      "name": "Linha ⁨10⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 440.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-11",
+      "name": "Linha ⁨11⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 468.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-12",
+      "name": "Linha ⁨12⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 496.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-13",
+      "name": "Linha ⁨13⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 524.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-14",
+      "name": "Linha ⁨14⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 552.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-15",
+      "name": "Linha ⁨15⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 580.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-16",
+      "name": "Linha ⁨16⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 608.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-17",
+      "name": "Linha ⁨17⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 636.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-18",
+      "name": "Linha ⁨18⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 664.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-19",
+      "name": "Linha ⁨19⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 188.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-2",
+      "name": "Linha ⁨2⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 216.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-3",
+      "name": "Linha ⁨3⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 244.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-4",
+      "name": "Linha ⁨4⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 272.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-5",
+      "name": "Linha ⁨5⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 300.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-6",
+      "name": "Linha ⁨6⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 328.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-7",
+      "name": "Linha ⁨7⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 356.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-8",
+      "name": "Linha ⁨8⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 384.0, 886.0, 28.0],
+      "id": "plugin-area-1-rows-row-9",
+      "name": "Linha ⁨9⁩‎",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [355.0, 134.0, 901.0, 18.0],
+      "id": "plugin-area-1-said",
+      "name": "Nada foi dito ainda",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 99.0, 51.0, 26.0],
+      "id": "plugin-area-1-say",
+      "name": "Dizer",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 135.0, 26.0],
+      "id": "project-chip",
+      "name": "Projeto atual: Laboratório",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Abrir menu do perfil",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Configurações",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Edite a composição. Salvar edição confirma um checkpoint; Concluir encerra a sessão.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Composição salva. Edição concluída.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Barras salvas",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [143.0, 441.0, 93.0, 28.0],
+      "id": "sidebar-choose",
+      "name": "Escolher widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Largura da barra lateral",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [123.0, 778.0, 107.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: sem sessão",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [445.0, 55.0, 73.0, 20.0],
+      "id": "widget-plugin-plugin-48a5b4b9e7e71a96aaf920f4cce44194-form-view-main",
+      "name": "Plugin de teste",
+      "role": "label",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Fechar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimizar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "editing": false,
+    "maximizePhase": null,
+    "maximized": null,
+    "plugins": {
+      "areas": [
+        {
+          "at": "shown",
+          "shows": "plugin",
+          "surface": "form",
+          "told": "shown"
+        }
+      ],
+      "busy": false,
+      "listed": ["form"],
+      "locked": false
+    }
+  }
+}

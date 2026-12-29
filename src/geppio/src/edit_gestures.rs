@@ -21,11 +21,11 @@ use gpui::{AnyElement, App, Context, IntoElement, MouseDownEvent, SharedString, 
 
 use crate::edit::{FocusRequest, region};
 use crate::edit_board::SessionModel;
-use crate::i18n::{Msg, Text};
+use crate::i18n::{Msg, Text, TextArg};
 use crate::labels::{gesture_label, zone_label};
 use crate::scene::Frame;
-use crate::widgets;
 use crate::workbench::Workbench;
+use crate::{whose, widgets};
 
 /// The id of no surface: what a picture without a widget has.
 const NONE: SurfaceId = SurfaceId::new_static("");
@@ -418,7 +418,7 @@ impl Workbench {
 
     /// The grip's accessible description: the sentence about this widget's last completed
     /// gesture, or the keys.
-    pub(crate) fn grip_description(&self, id: &str, title: &str, cx: &App) -> gpui::SharedString {
+    pub(crate) fn grip_description(&self, id: &str, called: &TextArg, cx: &App) -> SharedString {
         use geppui_board_view::Announcement as A;
         let tr = crate::i18n::tr(cx);
         let whole = |v: f32| {
@@ -429,34 +429,34 @@ impl Workbench {
                 format!("{v}")
             }
         };
-        match self.edit.board.announcement().filter(|a| a.widget() == id) {
-            Some(A::Moved { rect, .. } | A::Transferred { rect, .. } | A::Added { rect, .. }) => tr
-                .f(
-                    Msg::EditWidgetPosition,
-                    &[title, &whole(rect.x), &whole(rect.y)],
-                ),
-            Some(A::Resized { rect, .. }) => tr.f(
-                Msg::EditWidgetSize,
-                &[title, &whole(rect.w), &whole(rect.h)],
-            ),
-            Some(A::Cancelled { .. }) => tr.f(Msg::EditWidgetChangeCancelled, &[title]),
-            Some(A::Refused { .. }) => tr.f(Msg::EditWidgetStays, &[title]),
-            Some(A::Dropped { .. }) | None => tr.t(Msg::EditMoveKeysHint),
-        }
+        let about = |msg: Msg| Text::new(msg).arg(called.clone());
+        let done = match self.edit.board.announcement().filter(|a| a.widget() == id) {
+            Some(A::Moved { rect, .. } | A::Transferred { rect, .. } | A::Added { rect, .. }) => {
+                let moved = about(Msg::EditWidgetPosition);
+                moved.arg(whole(rect.x)).arg(whole(rect.y))
+            }
+            Some(A::Resized { rect, .. }) => {
+                let resized = about(Msg::EditWidgetSize);
+                resized.arg(whole(rect.w)).arg(whole(rect.h))
+            }
+            Some(A::Cancelled { .. }) => about(Msg::EditWidgetChangeCancelled),
+            Some(A::Refused { .. }) => about(Msg::EditWidgetStays),
+            Some(A::Dropped { .. }) | None => return tr.t(Msg::EditMoveKeysHint),
+        };
+        tr.text(&done)
     }
 
-    /// The edit chrome of the frame `id` titled `title` in `region`, offering `zones`: the
+    /// The edit chrome of the frame `id` of what is `called` so in `region`, offering `zones`: the
     /// heading, the resize zones and the grip, which is the widget's keyboard handle.
     pub(crate) fn board_chrome(
         &self,
         id: &str,
-        title: &SharedString,
+        called: &TextArg,
         region: Region,
         zones: Vec<Direction>,
         cx: &mut Context<Self>,
     ) -> Chrome {
         let (pressed, keys) = (cx.entity().downgrade(), cx.entity().downgrade());
-        let tr = crate::i18n::tr(cx);
         Chrome {
             id: id.to_owned(),
             heading: if region == Region::Bottom { 28.0 } else { 42.0 },
@@ -481,8 +481,8 @@ impl Workbench {
                     keys.update(cx, |this, cx| this.board_key(press, input, cx))
                         .unwrap_or(false)
                 }),
-                grip_label: tr.f(Msg::EditMoveWidget, &[title]),
-                description: Some(self.grip_description(id, title, cx)),
+                grip_label: whose::about(Msg::EditMoveWidget, called),
+                description: Some(self.grip_description(id, called, cx)),
             }),
         }
     }
@@ -528,12 +528,12 @@ impl Workbench {
                 let at = Presentation::Picture { compact };
                 let showing = widgets::showing(at, shown.rect.w, shown.rect.h, compact, m, t);
                 let content = self.surface_content(&surface, showing, window, cx);
-                let title = self.surface_title(&surface);
+                let heading = self.heading(&surface, &key);
                 let look = widgets::FrameLook {
                     compact,
                     ..Default::default()
                 };
-                let frame = widgets::frame(&surface, title, m, t, content, &scroll, look);
+                let frame = widgets::frame(&surface, heading, m, t, content, &scroll, look);
                 drawn.push(frame.into_any_element());
             }
         }

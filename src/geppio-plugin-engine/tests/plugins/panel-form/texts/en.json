@@ -4,8 +4,10 @@
   "texts": {
     "form.empty": "Nothing said yet",
     "form.note": "Note",
+    "form.row": "Row {0}",
     "form.rows": "Rows",
     "form.say": "Say it",
-    "form.title": "Form"
+    "form.title": "Form",
+    "form.write": "Write something"
   }
 }

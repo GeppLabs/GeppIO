@@ -99,14 +99,15 @@ impl Area {
             cx,
             fill: &mut self.fill,
             part: 0,
-            within: self.id.clone().unwrap_or_default(),
+            within: self.id.clone(),
             stay: (self.contents, self.size),
             place: self.bar.handle(),
             over: false,
             said_more: false,
             way: &self.way,
             beside,
-            aside: false,
+            aside: self.locked,
+            locked: self.locked,
         };
         draw(&mut pen)
     }

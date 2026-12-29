@@ -129,7 +129,7 @@ pub(crate) fn row(
 ) -> AnyElement {
     let look = pen.look;
     let (t, m) = (&look.theme, look.metrics);
-    (pen.aside, pen.within) = (!state.cursor, id(own));
+    (pen.aside, pen.within) = (pen.locked || !state.cursor, id(own));
     let children = match pen.turn(own) {
         Turn::Drawn | Turn::Bare => stack::children(own, Axis::Horizontal, pen).elements,
         Turn::Over if !std::mem::replace(&mut pen.said_more, true) => {

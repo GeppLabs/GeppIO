@@ -18,7 +18,7 @@ Read first: `docs/development/testing.md` and `docs/development/local.md`.
 | Change | Minimum |
 | --- | --- |
 | Any Rust change | `cargo fmt --all --check`, then `cargo test --locked -p <crate>` for each touched crate |
-| Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings` (the checks on GitHub run it too); `cargo test --locked --workspace`; `cargo run --locked -p xtask -- check` |
+| Before a commit | `cargo fmt --all --check`; `cargo clippy --locked --workspace --all-targets -- -D warnings`; `cargo clippy --locked -p geppio --all-targets --features automation -- -D warnings` (the checks on GitHub run it too); `cargo test --locked --workspace`; `cargo test --locked -p geppio --features automation test_plugins` (what only the test build has); `cargo run --locked -p xtask -- check` |
 | Manifest or lockfile | also `cargo deny --locked check -W unmaintained`, in the folder of each lockfile that changed (the root and `src/geppio-plugin-engine/module`; a version change touches both) |
 | A `geppui` library | in `../GeppUI`, GeppUI's own checks (its `AGENTS.md`); here, the new commit in `xtask/geppui-commit.txt`, then `cargo run --locked -p xtask -- check` and the tests |
 | Screens or interaction | also the `testing-ui` skill |

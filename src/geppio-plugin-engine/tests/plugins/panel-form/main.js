@@ -8,18 +8,33 @@ const ROWS = 500;
 const rows = Array.from({ length: ROWS }, (_, n) => ({
   kind: "listItem",
   key: "row-" + n,
-  name: { data: "Row " + (n + 1) },
-  children: [{ kind: "text", text: { data: "Row " + (n + 1) } }],
+  name: { text: "form.row", args: [String(n + 1)] },
+  children: [{ kind: "text", text: { text: "form.row", args: [String(n + 1)] } }],
 }));
 
 // What the field holds, as the plugin was told last.
 let note = "";
 
+// The root has a padding, so that nothing touches the edge of the area.
 const form = () => ({
   kind: "column",
+  gap: 8,
+  padding: 12,
   children: [
-    { kind: "textField", key: "note", label: { text: "form.note" }, value: note },
-    { kind: "button", key: "say", label: { text: "form.say" } },
+    {
+      kind: "row",
+      gap: 8,
+      children: [
+        {
+          kind: "textField",
+          key: "note",
+          label: { text: "form.note" },
+          placeholder: { text: "form.write" },
+          value: note,
+        },
+        { kind: "button", key: "say", label: { text: "form.say" } },
+      ],
+    },
     { kind: "text", key: "said", text: { bind: "form.said", text: "form.empty" } },
     { kind: "list", key: "rows", label: { text: "form.rows" }, children: rows },
   ],

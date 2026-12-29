@@ -106,6 +106,7 @@ fn check_policy_finds_a_second_place_that_starts_plugins() {
         entries: &[],
         library_entries: &[],
         rust_sources: &[(FILE.to_owned(), source)],
+        test_manifests: &[],
     };
     let found = messages(&check(&inputs));
     assert!(found.contains(&said(1, "names `geppio_plugin_engine`")));

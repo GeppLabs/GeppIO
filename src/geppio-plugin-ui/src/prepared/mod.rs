@@ -30,7 +30,6 @@ pub(crate) const FEW: usize = 64;
 /// is another one.
 #[derive(Debug)]
 pub struct Prepared {
-    area: Arc<str>,
     root: Arc<Piece>,
     run: Run,
     reads: Vec<Binding>,
@@ -294,16 +293,10 @@ impl Worded {
 
 impl Prepared {
     /// Works `tree` out for a person who reads `locale`, with the tables of its plugin. `area` is
-    /// the id of the area it is for, a well-formed one: the area has it from this tree on, and the
-    /// ids of the nodes start with it. `run` is the run of the plugin that gave the tree, or
+    /// the id of the area it is for, a well-formed one: the ids of the nodes start with it. `run` is the run of the plugin that gave the tree, or
     /// [`Run::FILE`].
     pub fn new(tree: &Tree, texts: &Texts, locale: Locale, area: &str, run: Run) -> Prepared {
         make::prepared(tree, texts, locale, area, run)
-    }
-
-    /// The id of its area.
-    pub(crate) fn area(&self) -> &Arc<str> {
-        &self.area
     }
 
     /// The root.

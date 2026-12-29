@@ -32,7 +32,7 @@ Remove-Item -Recurse -Force $profile
 Remove-Item Env:GEPPIO_TEST_*
 ```
 
-Use `target\release\geppio.exe` after a release build when timing or appearance matters. Theme, scale, language, reduced motion, a project folder and scripted motion have their own hooks; the sample widgets (`GEPPIO_TEST_SAMPLES=1`) exist only in the automation build.
+Use `target\release\geppio.exe` after a release build when timing or appearance matters. Theme, scale, language, reduced motion, a project folder and scripted motion have their own hooks; the sample widgets (`GEPPIO_TEST_SAMPLES=1`) and plugins to see on screen (`GEPPIO_TEST_PLUGINS=panel-form`, their widgets in the catalog under the plugin's name) exist only in the automation build.
 
 To drive the application by element id rather than by hand, use the application cases: build `cargo build --locked --profile uitest -p geppio --features automation` (it lands in `target\uitest\`, beside the normal executable, never over it) and `cargo build --locked -p geppio-uitest`, then run `scripts/uitest.sh run [case...]`, which keeps the test windows on a separate desktop that is never shown. Never start the runner or the test application directly on the desktop in use unless the owner asked to watch: windows that open and take focus interrupt whoever is working on the machine. The runner creates and removes its own profile and quits the application; its captures go to `.local/ui/<run>/`.
 

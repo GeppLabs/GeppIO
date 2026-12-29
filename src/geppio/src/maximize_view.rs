@@ -31,7 +31,7 @@ use gpui::{
     Styled, Window, div,
 };
 
-use crate::i18n::Msg;
+use crate::i18n::{Msg, TextArg};
 use crate::widgets;
 use crate::workbench::Workbench;
 
@@ -199,19 +199,19 @@ impl Workbench {
     pub(crate) fn maximize_button(
         &self,
         id: &str,
-        title: &str,
+        called: &TextArg,
         expanded: bool,
         m: Metrics,
         t: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let label = crate::i18n::f(
+        let label = crate::whose::about(
             if expanded {
                 Msg::WidgetsRestoreNamed
             } else {
                 Msg::WidgetsMaximizeNamed
             },
-            &[title],
+            called,
         );
         let key = SharedString::from(format!("maximize-{}", crate::identity::kebab(id)));
         let surface = id.to_owned();
@@ -304,11 +304,13 @@ impl Workbench {
         let maximized = Presentation::Maximized;
         let showing = widgets::showing(maximized, shown.w, shown.h, false, m, t);
         let content = self.surface_content(&frame.surface, showing, window, cx);
-        let title = self.surface_title(&frame.surface);
-        let scroll = self.scroll_handle(&format!("maximized-{id}"));
+        let place = format!("maximized-{id}");
+        let heading = self.heading(&frame.surface, &place);
+        let called = heading.called.clone();
+        let scroll = self.scroll_handle(&place);
         let card = widgets::frame(
             &frame.surface,
-            title.clone(),
+            heading,
             m,
             t,
             content,
@@ -319,7 +321,7 @@ impl Workbench {
                 ..Default::default()
             },
         );
-        let button = self.maximize_button(&id, &title, state.expanded(), m, t, cx);
+        let button = self.maximize_button(&id, &called, state.expanded(), m, t, cx);
         let viewport = m.place(full);
         let at = m.place(Rect::new(
             shown.x - full.x,

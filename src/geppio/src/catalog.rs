@@ -13,7 +13,8 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::i18n::{self, Msg};
+use crate::i18n::{self, Msg, Text, TextArg};
+use crate::whose;
 
 /// The catalog tab.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,13 +54,15 @@ impl Area {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tile {
     pub id: SharedString,
-    /// The title in the current language.
-    pub title: SharedString,
-    /// The pt-BR title, which the search matches besides the shown one (in every language).
+    /// What it is called: for one of a plugin, whose it is and its title.
+    pub title: TextArg,
+    /// The same in pt-BR, which the search matches besides the shown one (in every language).
     pub title_pt_br: String,
+    /// The title alone in the current language, which stands beside `plugin`.
+    pub bare: SharedString,
     pub category: Msg,
-    /// Owner (`host`), which the search also matches.
-    pub owner: SharedString,
+    /// The name of the plugin whose it is, none for GeppIO's; the search also matches whose it is.
+    pub plugin: Option<SharedString>,
     /// Why the chosen slot cannot take it (slot mode only).
     pub reason: Option<Msg>,
     /// Regions where adding it is currently feasible (a free area or an accepting slot).
@@ -117,8 +120,9 @@ impl CatalogState {
     /// the pt-BR title and the owner, within the area filter (`matches`).
     pub fn matches(&self, tile: &Tile) -> bool {
         let text = normalize(&self.search);
-        let owner = crate::labels::owner_name(&tile.owner);
-        let haystack = normalize(&format!("{} {} {owner}", tile.title, tile.title_pt_br));
+        let owner = whose::name(tile.plugin.as_ref());
+        let title = i18n::current().arg(&tile.title);
+        let haystack = normalize(&format!("{title} {} {owner}", tile.title_pt_br));
         (text.is_empty() || haystack.contains(text.trim())) && self.in_areas(tile)
     }
 
@@ -476,11 +480,10 @@ pub fn render(
             a.press_tile.clone(),
             a.inside.clone(),
         );
-        let title = tile.title.clone();
         let tooltip: SharedString = if choosing {
-            tile.reason
-                .map(i18n::t)
-                .unwrap_or_else(|| i18n::f(Msg::CatalogChooseForSlot, &[&title, &slot_label]))
+            let choose = Text::new(Msg::CatalogChooseForSlot).arg(tile.title.clone());
+            let choose = || i18n::text(&choose.arg(slot_label.as_ref()));
+            tile.reason.map_or_else(choose, i18n::t)
         } else if !tile.available.is_empty() {
             i18n::t(Msg::CatalogTileHint)
         } else {
@@ -496,7 +499,7 @@ pub fn render(
         let anchor = extra.anchors.get(&id).cloned().unwrap_or_default();
         let el = div()
             .automation_id(key.clone())
-            .accessible(gpui::Role::Button, title.clone())
+            .accessible(gpui::Role::Button, i18n::current().arg(&tile.title))
             .relative()
             .flex()
             .flex_col()
@@ -540,7 +543,7 @@ pub fn render(
                             .color(t.accent),
                     ),
             )
-            // The 24px label row centres one line and clamps at two (`-webkit-line-clamp: 2`).
+            // The 24px label row centres one line and clamps at two.
             .child(
                 div()
                     .w_full()
@@ -548,12 +551,7 @@ pub fn render(
                     .flex()
                     .flex_col()
                     .justify_center()
-                    .child(
-                        text(10.5, 12.0, 500.0, t.text, title.clone())
-                            .w_full()
-                            .text_center()
-                            .line_clamp(2),
-                    ),
+                    .child(whose::tile_label(tile, m, t)),
             );
         let tile_el = titled(
             focusable(el, &key, !disabled, t, window, cx),
@@ -566,10 +564,8 @@ pub fn render(
             let keep = a.inside.clone();
             let view = view.clone();
             let pid = format!("catalog-presence-{}", crate::identity::kebab(&view));
-            let label = i18n::f(
-                Msg::CatalogRemovePresence,
-                &[&title, &i18n::t(area.label())],
-            );
+            let label = Text::new(Msg::CatalogRemovePresence).arg(tile.title.clone());
+            let label = i18n::text(&label.arg(area.label()));
             let el = div()
                 .automation_id(pid.clone())
                 .accessible(gpui::Role::Button, label.clone())
@@ -592,7 +588,7 @@ pub fn render(
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
             .accessible(
                 gpui::Role::Group,
-                i18n::f(Msg::CatalogPresencesNamed, &[&tile.title]),
+                whose::about(Msg::CatalogPresencesNamed, &tile.title),
             )
             .absolute()
             .left(m.px(5.0))
@@ -1054,8 +1050,9 @@ mod tests {
             id: id.into(),
             title: title.into(),
             title_pt_br: title.into(),
+            bare: title.into(),
             category: Msg::CommonOrganization,
-            owner: "host".into(),
+            plugin: None,
             reason: None,
             available: allowed.clone(),
             allowed,

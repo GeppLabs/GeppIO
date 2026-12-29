@@ -13,6 +13,7 @@ mod in_view;
 mod in_view_focus;
 mod in_view_paid;
 mod lists;
+mod lock;
 mod next;
 mod places;
 mod room;
@@ -44,6 +45,9 @@ pub(super) struct Host {
     surface: Surface,
     /// None takes the area off the screen.
     size: Option<(f32, f32)>,
+    lock: Lock,
+    /// How often what is behind the area heard of the pointer.
+    moved: usize,
     /// A dialog of the application is open.
     asks: bool,
     /// Something else that the application draws after the area.
@@ -52,6 +56,9 @@ pub(super) struct Host {
 }
 
 type Also = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
+
+/// What stands for a tree that did not come yet.
+const LOADING: &str = "area-loading";
 
 impl Host {
     /// What a test reads of the area itself.
@@ -65,7 +72,8 @@ impl Render for Host {
         let also = self.also.as_ref().map(|also| also(window, cx));
         let area = self.size.map(|(width, height)| {
             let place = div().w(px(width)).h(px(height));
-            place.child(self.surface.element())
+            let place = place.on_mouse_move(cx.listener(|host, _, _, _| host.moved += 1));
+            place.child(self.surface.element(self.lock))
         });
         let asks = self.asks.then(|| {
             let answer = geppui::button("yes").label("Yes");
@@ -92,11 +100,13 @@ fn open_with(cx: &mut TestAppContext, first: impl FnOnce(&Surface, &mut App)) ->
         let tell = move |happened: &Happened, cx: &mut App| {
             let _ = host.update(cx, |host: &mut Host, _| host.heard.push(happened.clone()));
         };
-        let surface = Surface::new(PLUGIN, application(), tell, cx);
+        let surface = Surface::new(AREA, PLUGIN, application(), tell, cx);
         first(&surface, cx);
         Host {
             surface,
             size: Some((200.0, 100.0)),
+            lock: Lock::Open,
+            moved: 0,
             asks: false,
             also: None,
             heard: Vec::new(),
@@ -340,26 +350,31 @@ fn a_binding_updates_without_a_delivery(cx: &mut TestAppContext) {
     assert_eq!(name(&mut host, "area-u").as_deref(), Some("x"));
 }
 
-/// Before its first tree an area has nothing to be found by; one that lost its tree is still the
-/// area it was, and empty.
+/// A person who comes into the area hears whose it is, in the application's words, from its
+/// beginning. Before its first tree, and once it lost its tree, there is nothing to see in it, and it
+/// says that to who does not see.
 #[gpui::test]
-fn an_area_without_a_tree_is_empty(cx: &mut TestAppContext) {
+fn an_area_is_a_group_with_a_name_before_it_has_a_tree(cx: &mut TestAppContext) {
     let mut host = open_with(cx, |_, _| {});
-    assert!(host.elements().is_empty());
+    let is_the_area = |host: &mut ViewTest<Host>| {
+        let own = shown(host, AREA);
+        assert_eq!(own.role, Some(Role::Group));
+        assert_eq!(own.name.as_deref(), Some("area of Notes"));
+    };
+    is_the_area(&mut host);
+    assert_eq!(name(&mut host, LOADING).as_deref(), Some("nothing yet"));
+    host.press("tab");
+    assert!(!in_surface(&mut host), "Tab has nothing to do in it");
     show(&mut host, &text("t", "x", ""));
-    assert!(host.exists("area-t"));
+    is_the_area(&mut host);
+    assert!(host.exists("area-t") && !host.exists(LOADING));
     show_nothing(&mut host);
-    assert!(!host.exists("area-t"));
-    assert!(host.exists(AREA));
-}
-
-/// A person who comes into the area hears whose it is, in the application's words.
-#[gpui::test]
-fn an_area_is_a_group_with_a_name(cx: &mut TestAppContext) {
-    let mut host = open(cx, &text("t", "x", ""));
-    let own = shown(&mut host, AREA);
-    assert_eq!(own.role, Some(Role::Group));
-    assert_eq!(own.name.as_deref(), Some("area of Notes"));
+    is_the_area(&mut host);
+    assert!(!host.exists("area-t") && host.exists(LOADING));
+    // A tree of which nothing shows is one: it is not on its way.
+    show(&mut host, &text("t", "x", r#""visible":false"#));
+    is_the_area(&mut host);
+    assert!(!host.exists("area-t") && !host.exists(LOADING));
 }
 
 /// Another language may have another name for the plugin.

@@ -1,7 +1,7 @@
 //! What the person does in an area, on its way to the plugin.
 
 use geppio_app_core::plugins::{Did, Message};
-use geppio_plugin_api::protocol::{UiEvent, UiSeen};
+use geppio_plugin_api::protocol::{UiEvent, UiHappened, UiSeen, UiValue};
 use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_host::broker::{Act, Edition};
 use geppio_plugin_ui::{Application, Happened, Surface};
@@ -11,10 +11,10 @@ use super::record::Saw;
 use super::{AreaKey, Areas, acts};
 use crate::i18n::{Msg, tr};
 
-/// What draws the area `key` of the plugin that the person knows as `plugin`, `edition` of it, and
-/// says what they do there.
+/// What draws the area `key`, whose element is `id`, of the plugin that the person knows as `plugin`,
+/// `edition` of it, and says what they do there.
 pub(super) fn surface(
-    plugin: String,
+    (id, plugin): (SharedString, String),
     key: AreaKey,
     edition: Edition,
     cx: &mut Context<Areas>,
@@ -23,13 +23,14 @@ pub(super) fn surface(
     let tell = move |happened: &Happened, cx: &mut App| {
         let _ = areas.update(cx, |areas, _| areas.happened(&key, edition, happened));
     };
-    Surface::new(plugin, application(), tell, cx)
+    Surface::new(id, plugin, application(), tell, cx)
 }
 
 /// What an area asks of the application.
 fn application() -> Application {
     Application {
         area: |plugin, cx| tr(cx).f(Msg::PluginsAreaOf, &[&**plugin]),
+        loading: |cx| tr(cx).t(Msg::PluginsLoading),
         kind: |kind, cx| called(kind).map_or_else(SharedString::default, |msg| tr(cx).t(msg)),
         act: acts::count,
         last: acts::last,
@@ -66,6 +67,19 @@ impl Areas {
     /// counted, and the next one that does says how many: nothing is told as done on another tree
     /// than the one that the person saw.
     pub(super) fn happened(&mut self, key: &AreaKey, edition: Edition, happened: &Happened) {
+        // The area lets nothing through while it is locked, but for the word that was being composed
+        // in a field as the lock came: it is in the field already, and the host drops it if nothing
+        // is to hear of it.
+        let typed = matches!(
+            happened.what,
+            UiHappened::Change {
+                value: UiValue::Text(_),
+                ..
+            }
+        );
+        if !self.answers(key) && !typed {
+            return;
+        }
         let (installation, surface) = key;
         let owner = self.owners.get_mut(installation);
         let Some(area) = owner.and_then(|owner| owner.areas.get_mut(surface)) else {

@@ -1,10 +1,10 @@
 //! `check release-binary <path>`: a shipped executable holds no part of the test-only builds:
-//! neither the automation channel nor the sample widgets. The channel's protocol name
-//! (`geppio-automation-v<n>`) is compiled only into builds with the application's `automation`
-//! feature, and the samples' description only into builds with the model's `samples` feature,
-//! so finding either means a test-only part is in the build: the check passes on
-//! `target/release/` and fails on the two test builds, `target/uitest/` and the optimised
-//! `target/perf/`. `check policy` keeps both declarations and these markers in step.
+//! neither the automation channel, nor the sample widgets, nor the test plugins. The channel's
+//! protocol name (`geppio-automation-v<n>`) and the manifests of the test plugins are compiled only
+//! into builds with the application's `automation` feature, and the samples' description only into
+//! builds with the model's `samples` feature, so finding one means a test-only part is in the build:
+//! the check passes on `target/release/` and fails on the two test builds, `target/uitest/` and the
+//! optimised `target/perf/`. `check policy` keeps the declarations and these markers in step.
 
 use crate::report::Violation;
 
@@ -16,9 +16,31 @@ pub const PROTOCOL_MODULE: &str = "src/geppio/src/channel/protocol.rs";
 pub const SAMPLE_MARKER: &str = "Sample widget of the test build.";
 /// The module that declares the samples' description.
 pub const SAMPLES_MODULE: &str = "src/geppio-core/src/workbench/samples.rs";
+/// What the manifest of every test plugin has: they are all of one publisher that is nobody's.
+pub const TEST_PLUGIN_MARKER: &str = r#""id": "acme."#;
+/// The folder of the test plugins, some of which the test build of the application holds.
+pub const TEST_PLUGINS: &str = "src/geppio-plugin-engine/tests/plugins";
+
+/// Whether the file at `path` is the manifest of a test plugin.
+pub fn is_test_manifest(path: &str) -> bool {
+    let own = path.strip_prefix(TEST_PLUGINS);
+    own.is_some_and(|own| own.starts_with('/') && own.ends_with("/geppio-plugin.json"))
+}
+
+/// The test-only parts must hold what the release check finds: `source` gives a module's text by
+/// its path, and `manifests` are those of the test plugins ([`is_test_manifest`]).
+pub fn check_markers<'a>(
+    source: impl Fn(&str) -> Option<&'a str>,
+    manifests: &[(String, String)],
+) -> Vec<Violation> {
+    let mut violations = check_protocol(source(PROTOCOL_MODULE));
+    violations.extend(check_samples(source(SAMPLES_MODULE)));
+    violations.extend(check_test_plugins(manifests));
+    violations
+}
 
 /// The protocol module must declare `PROTOCOL` as a name the release check finds.
-pub fn check_protocol(source: Option<&str>) -> Vec<Violation> {
+fn check_protocol(source: Option<&str>) -> Vec<Violation> {
     let declared = format!("pub const PROTOCOL: &str = \"{MARKER}");
     match source {
         Some(text) if text.contains(&declared) => Vec::new(),
@@ -33,7 +55,7 @@ pub fn check_protocol(source: Option<&str>) -> Vec<Violation> {
 }
 
 /// The samples module must declare `DESCRIPTION` as the text the release check finds.
-pub fn check_samples(source: Option<&str>) -> Vec<Violation> {
+fn check_samples(source: Option<&str>) -> Vec<Violation> {
     let declared = format!("pub const DESCRIPTION: &str = \"{SAMPLE_MARKER}\";");
     match source {
         Some(text) if text.contains(&declared) => Vec::new(),
@@ -47,8 +69,32 @@ pub fn check_samples(source: Option<&str>) -> Vec<Violation> {
     }
 }
 
-/// The executable at `path`, whose bytes are `bytes`, must contain neither [`MARKER`] nor
-/// [`SAMPLE_MARKER`].
+/// The manifest of each test plugin, whether or not the application's test build holds it, must
+/// have the text the release check finds.
+fn check_test_plugins(manifests: &[(String, String)]) -> Vec<Violation> {
+    if manifests.is_empty() {
+        return vec![Violation::new(
+            TEST_PLUGINS,
+            "no manifest of a test plugin found",
+        )];
+    }
+    let without = manifests
+        .iter()
+        .filter(|(_, text)| !text.contains(TEST_PLUGIN_MARKER));
+    let said = without.map(|(path, _)| {
+        Violation::new(
+            path,
+            format!(
+                "holds no `{TEST_PLUGIN_MARKER}`, the marker `check release-binary` looks for: \
+                 the id of a test plugin starts with `acme.`"
+            ),
+        )
+    });
+    said.collect()
+}
+
+/// The executable at `path`, whose bytes are `bytes`, must contain none of [`MARKER`],
+/// [`SAMPLE_MARKER`] and [`TEST_PLUGIN_MARKER`].
 pub fn check(path: &str, bytes: &[u8]) -> Vec<Violation> {
     let mut violations = Vec::new();
     if contains(bytes, MARKER.as_bytes()) {
@@ -66,6 +112,15 @@ pub fn check(path: &str, bytes: &[u8]) -> Vec<Violation> {
             format!(
                 "contains `{SAMPLE_MARKER}`: the sample widgets are built in; ship a build \
                  without the `automation` and `samples` features"
+            ),
+        ));
+    }
+    if contains(bytes, TEST_PLUGIN_MARKER.as_bytes()) {
+        violations.push(Violation::new(
+            path,
+            format!(
+                "contains `{TEST_PLUGIN_MARKER}`: the test plugins are built in; ship a build \
+                 without the `automation` feature"
             ),
         ));
     }
@@ -134,9 +189,47 @@ mod tests {
                 .to_string()
                 .contains("the sample widgets are built in")
         );
-        // Both test-only parts: two violations.
+        // Two test-only parts: two violations.
         with.extend_from_slice(MARKER.as_bytes());
         assert_eq!(check("target/uitest/geppio.exe", &with).len(), 2);
+    }
+
+    #[test]
+    fn a_build_with_the_test_plugins_fails() {
+        let mut with = vec![0u8; 4096];
+        with.extend_from_slice(b"{\n  \"id\": \"acme.panel-form\",\n");
+        let found = check("target/release/geppio.exe", &with);
+        assert_eq!(found.len(), 1);
+        let message = found[0].to_string();
+        assert!(message.contains("the test plugins are built in"));
+    }
+
+    #[test]
+    fn every_test_plugin_must_carry_the_marker() {
+        let path = |name: &str| format!("{TEST_PLUGINS}/{name}/geppio-plugin.json");
+        let text = |id: &str| format!("{{\n  \"id\": \"{id}\"\n}}\n");
+        let own = |name: &str, id: &str| (path(name), text(id));
+        let good = [own("form", "acme.form"), own("list", "acme.list")];
+        assert!(check_test_plugins(&good).is_empty());
+        let bad = [own("form", "acme.form"), own("list", "example.list")];
+        let found = check_test_plugins(&bad);
+        assert_eq!(found.len(), 1);
+        let message = found[0].to_string();
+        assert!(message.starts_with(&path("list")), "{message}");
+        assert_eq!(check_test_plugins(&[]).len(), 1);
+    }
+
+    #[test]
+    fn the_manifests_of_the_test_plugins_are_told_by_their_place() {
+        let own = "src/geppio-plugin-engine/tests/plugins/form/geppio-plugin.json";
+        assert!(is_test_manifest(own));
+        for other in [
+            "src/geppio-plugin-engine/tests/plugins/form/texts/en.json",
+            "src/geppio-plugin-engine/tests/plugins-of-old/form/geppio-plugin.json",
+            "sdk/form/geppio-plugin.json",
+        ] {
+            assert!(!is_test_manifest(other), "{other}");
+        }
     }
 
     #[test]

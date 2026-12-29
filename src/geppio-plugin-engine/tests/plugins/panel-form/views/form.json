@@ -3,16 +3,25 @@
   "version": 1,
   "view": {
     "kind": "column",
+    "gap": 8,
+    "padding": 12,
     "children": [
       {
-        "kind": "textField",
-        "key": "note",
-        "label": { "text": "form.note" }
-      },
-      {
-        "kind": "button",
-        "key": "say",
-        "label": { "text": "form.say" }
+        "kind": "row",
+        "gap": 8,
+        "children": [
+          {
+            "kind": "textField",
+            "key": "note",
+            "label": { "text": "form.note" },
+            "placeholder": { "text": "form.write" }
+          },
+          {
+            "kind": "button",
+            "key": "say",
+            "label": { "text": "form.say" }
+          }
+        ]
       }
     ]
   }

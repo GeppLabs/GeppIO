@@ -1,8 +1,7 @@
 //! The names the interface shows for model values: a panel's presentation mode and
-//! anchor edge, a resize zone, an edit gesture and a widget's owner.
+//! anchor edge, a resize zone and an edit gesture.
 use geppio_core::layout::{Direction, Region};
 use geppio_core::workbench::presentations::{Edge, Presentation};
-use gpui::SharedString;
 
 use crate::edit::GestureKind;
 use crate::i18n::Msg;
@@ -47,13 +46,5 @@ pub fn gesture_label(g: &geppui_board_view::Drag<Region>) -> Msg {
         (_, Some(Region::Sidebar)) => Msg::EditGestureFromSidebar,
         (_, Some(Region::Bottom)) => Msg::EditGestureFromBottom,
         _ => Msg::EditGestureFromMain,
-    }
-}
-
-/// The display name of a widget's owner: the product for the host, the owner's name otherwise.
-pub fn owner_name(owner: &str) -> SharedString {
-    match owner {
-        "host" => "GeppIO".into(),
-        other => other.to_owned().into(),
     }
 }

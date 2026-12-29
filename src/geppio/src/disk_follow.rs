@@ -62,8 +62,9 @@ impl Workbench {
             }
         })
         .detach();
-        cx.observe_window_visibility(window, |this, seen, _, cx| {
+        cx.observe_window_visibility(window, |this, seen, window, cx| {
             this.disk.hidden = !seen.is_visible();
+            this.follow_scene(window, cx);
             this.git_drain(cx);
         })
         .detach();

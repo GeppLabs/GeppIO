@@ -48,7 +48,6 @@ pub(super) fn prepared(
     let may_be_flat = root.flat && !maker.scrolls && !root.shares_room();
     let flat = may_be_flat && maker.holds_much(std::slice::from_ref(tree.root()));
     Prepared {
-        area: area.into(),
         root,
         run,
         reads: maker.reads.into_iter().collect(),

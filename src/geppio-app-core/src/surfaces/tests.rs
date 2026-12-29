@@ -315,7 +315,8 @@ fn name(text: &str) -> SurfaceName {
 fn of_plugin(owner: Owner, text: &str, declared: WidgetType) -> Surface<Places> {
     let widget = Widget::of_plugin(owner, &name(text), declared);
     let id = SurfaceId::of_plugin(owner, &name(text));
-    Surface::of_widget(id, widget, |_, _, _, _| div().into_any_element())
+    let own = Surface::of_widget(id, widget, |_, _, _, _| div().into_any_element());
+    own.from_plugin("Notes")
 }
 
 /// Whose each surface is, and its name.
@@ -376,6 +377,7 @@ fn a_widget_with_the_name_of_somebody_else_is_refused() {
             scrolls: true,
         };
         let other = surface(id.clone(), vec![Offer::Widget(Box::new(widget))]);
+        let other = other.from_plugin("Notes");
         let refused = Refused::Type { id: id.clone() };
         assert_eq!(surfaces.register(other), Err(refused), "{type_id}");
     }
@@ -384,6 +386,59 @@ fn a_widget_with_the_name_of_somebody_else_is_refused() {
     let own = of_plugin(owner(1), "board", declared("host:terminal"));
     assert_eq!(surfaces.register(own), Ok(()));
     assert!(surfaces.of_type(&taken).is_some() && surfaces.of_type("host:terminal").is_none());
+}
+
+/// A title alone could be that of one of GeppIO's, so whose a surface is goes with it from the
+/// start, whatever it can be shown as.
+#[test]
+fn a_surface_of_a_plugin_names_it_or_is_refused() {
+    let mut surfaces = Surfaces::default();
+    let id = SurfaceId::of_plugin(owner(1), &name("board"));
+    let unnamed = surface(id.clone(), vec![activity("board")]);
+    let named = unnamed.clone().from_plugin("Almanac");
+    let refused = Refused::Unnamed { id: id.clone() };
+    assert_eq!(surfaces.register(unnamed), Err(refused.clone()));
+    assert_eq!(
+        refused.to_string(),
+        "the surface `board` does not name its plugin"
+    );
+    assert_eq!(surfaces.register(named), Ok(()));
+    let own = surfaces.get(&id).and_then(Surface::plugin);
+    assert_eq!(own.map(SharedString::as_ref), Some("Almanac"));
+    // One of GeppIO's is nobody else's.
+    let geppio = surface(NOTES, vec![activity("notes")]).from_plugin("Almanac");
+    assert_eq!(geppio.plugin(), None);
+}
+
+/// Whoever reads the title of a plugin's widget reads whose it is, from the registry and from the
+/// layout's model: the title alone has a name of its own.
+#[test]
+fn a_title_of_a_plugin_says_whose_it_is() {
+    crate::text::preset(crate::text::Locale::En);
+    let mut twin = declared("");
+    twin.title = "Terminal".into();
+    let (list, refused) =
+        Surfaces::<Places>::default()
+            .with_plugins([of_plugin(owner(1), "board", twin).from_plugin("Almanac")]);
+    assert_eq!(refused, []);
+    let own = list.iter().next().expect("it was taken");
+    let whose = "Plugin Almanac \u{2014} Terminal";
+    assert_eq!(
+        (own.title(), own.bare_title()),
+        (whose.into(), "Terminal".into())
+    );
+    let read = |title: &TextArg| crate::text::current().arg(title);
+    let shown = own.widget().expect("it is a widget");
+    assert_eq!(read(&shown.declared.title), whose);
+    let types = list.widget_types();
+    let own = types.contributed(shown.type_id()).expect("a type");
+    assert_eq!(read(&own.title), whose);
+    // One of GeppIO's has its title alone.
+    let own = surface(NOTES, vec![widget("host:notes")]);
+    assert_eq!(
+        (own.title(), own.bare_title()),
+        ("Notes".into(), "Notes".into())
+    );
 }
 
 #[test]

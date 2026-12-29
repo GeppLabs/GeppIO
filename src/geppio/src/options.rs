@@ -18,7 +18,8 @@ pub struct Options {
     /// The writer of the data folder, started by `main` once the profile is known; `None`
     /// without a data folder and in view tests.
     pub writes: Option<crate::writes::Writes>,
-    /// The plugins the application has. No build has one: nothing installs a plugin yet.
+    /// The plugins the application has. None is installed yet: only [`Options::test_plugins`] gives
+    /// it some, after these options were read.
     pub plugins: crate::plugins_start::Had,
     pub theme: Option<ThemeName>,
     /// Emulated zoom for 125% comparisons on a 100% display.
@@ -55,6 +56,10 @@ pub struct Options {
     /// starts with them. Only a build with the `automation` feature has them; every other
     /// build ignores this.
     pub samples: bool,
+    /// `GEPPIO_TEST_PLUGINS`: the names of test plugins, divided by commas, that the application
+    /// starts with, each allowed its widgets; a name that is not one ends the start. Only a build
+    /// with the `automation` feature has them; every other build ignores this.
+    pub test_plugins: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -209,6 +214,7 @@ impl Options {
                 .map(|p| p.to_path_buf()),
             automation: get("GEPPIO_TEST_AUTOMATION").as_deref() == Some("1"),
             samples: get("GEPPIO_TEST_SAMPLES").as_deref() == Some("1"),
+            test_plugins: get("GEPPIO_TEST_PLUGINS"),
             profile: Some(test_profile),
             writes: None,
             plugins: Default::default(),
@@ -350,8 +356,9 @@ mod tests {
         profile.as_ref().map(|profile| profile.path().as_str())
     }
 
-    /// Whatever its environment asks of a launch, in test mode or not, it has no plugin: only a
-    /// build that records the ones the person installed will.
+    /// Whatever the environment asks of a launch, in test mode or not, no plugin is in what is read
+    /// of it. A test build adds those that `GEPPIO_TEST_PLUGINS` names afterwards, in `test_plugins`
+    /// alone, and no other build has any until one records what the person installed.
     #[test]
     fn nothing_in_the_environment_gives_the_application_a_plugin() {
         let disk = disk();
@@ -388,10 +395,12 @@ mod tests {
                 ("GEPPIO_TEST_REPLACE_HOLD", "900"),
                 ("GEPPIO_TEST_CRASH", "1"),
                 ("GEPPIO_TEST_SAMPLES", "1"),
+                ("GEPPIO_TEST_PLUGINS", "panel-form"),
             ]),
             temp,
             &disk,
         );
+        assert_eq!(owner.test_plugins, None, "test plugins need a test profile");
         assert!(!owner.crash, "the crash hook needs a test profile");
         assert!(!owner.samples, "the sample widgets need a test profile");
         assert!(
@@ -415,11 +424,16 @@ mod tests {
                 ("GEPPIO_TEST_SCRIPT", "theme"),
                 ("GEPPIO_TEST_AUTOMATION", "1"),
                 ("GEPPIO_TEST_SAMPLES", "1"),
+                ("GEPPIO_TEST_PLUGINS", "panel-form"),
             ]),
             temp,
             &disk,
         );
         assert_eq!((path(&rejected.profile), rejected.script), (None, None));
+        assert_eq!(
+            rejected.test_plugins, None,
+            "a rejected test profile has no test plugins"
+        );
         assert!(
             !rejected.automation,
             "a rejected test profile starts no channel"

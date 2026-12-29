@@ -13,6 +13,8 @@ mod purity;
 mod readable;
 mod records;
 mod sources;
+mod test_plugins;
+mod titles;
 
 use super::*;
 use crate::metadata::Package;
@@ -76,6 +78,7 @@ fn missing_files_are_violations() {
         entries: &[],
         library_entries: &[],
         rust_sources: &[],
+        test_manifests: &[],
     };
     assert_eq!(
         messages(&check(&inputs)),
@@ -98,6 +101,7 @@ fn missing_files_are_violations() {
              account chose",
             "src/geppio/src/channel/protocol.rs: file not found",
             "src/geppio-core/src/workbench/samples.rs: file not found",
+            "src/geppio-plugin-engine/tests/plugins: no manifest of a test plugin found",
         ]
     );
 }

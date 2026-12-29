@@ -10,7 +10,7 @@ use geppio_core::workbench::{WidgetType, product};
 use geppio_core::{search, workspace_tools};
 use gpui::{AnyElement, Context, IntoElement, SharedString, Window, div};
 
-use crate::i18n::{self, Msg};
+use crate::i18n::{Msg, TextArg};
 use crate::workbench::Workbench;
 use crate::{git_view, missing_view, search_view};
 
@@ -250,10 +250,10 @@ impl Workbench {
         }
     }
 
-    /// The title of the surface `id` in the current language.
-    pub(crate) fn surface_title(&self, id: &SurfaceId) -> SharedString {
+    /// What the surface `id` is called ([`Surface::called`]).
+    pub(crate) fn surface_called(&self, id: &SurfaceId) -> TextArg {
         let surface = self.surfaces.get(id);
-        surface.map_or_else(|| i18n::t(Msg::WidgetsUnavailable), Surface::title)
+        surface.map_or_else(|| Msg::WidgetsUnavailable.into(), Surface::called)
     }
 
     /// Whether the surface `id` scrolls by itself in its frame.

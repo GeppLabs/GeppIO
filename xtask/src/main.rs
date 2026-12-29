@@ -222,6 +222,8 @@ fn policy_violations(
     }
     let mut rust_sources = read_selected(root, entries, is_rust_source)?;
     rust_sources.extend(read_selected(root, libraries, is_rust_file)?);
+    let is_test_manifest = |entry: &Entry| release_binary::is_test_manifest(&entry.path);
+    let test_manifests = read_selected(root, entries, is_test_manifest)?;
     Ok(policy::check(&policy::Inputs {
         metadata: &metadata,
         root_manifest: root_manifest.as_deref(),
@@ -231,6 +233,7 @@ fn policy_violations(
         entries,
         library_entries: libraries,
         rust_sources: &rust_sources,
+        test_manifests: &test_manifests,
     }))
 }
 

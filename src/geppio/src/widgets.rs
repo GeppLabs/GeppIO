@@ -1,9 +1,9 @@
 //! Widget frames: the border, the heading and the room of the content, whatever surface it is.
 use geppio_app_core::surfaces::{Presentation, Showing, SurfaceId};
 use geppui::{Metrics, Theme, css_weight, scroll_area};
-use gpui::{
-    AnyElement, Div, ParentElement, ScrollHandle, SharedString, Styled, div, prelude::FluentBuilder,
-};
+use gpui::{AnyElement, Div, ParentElement, ScrollHandle, Styled, div, prelude::FluentBuilder};
+
+use crate::whose::Heading;
 
 /// The icon of a widget type in the catalog and the bar form: the grid, or a sample's own
 /// in the test-only build.
@@ -67,7 +67,7 @@ pub struct FrameLook {
 /// scrolling content area.
 pub fn frame(
     id: &SurfaceId,
-    title: SharedString,
+    heading: Heading,
     m: Metrics,
     t: Theme,
     content: AnyElement,
@@ -106,7 +106,7 @@ pub fn frame(
         })
         .bg(t.surface)
         .when(look.vertical, |el| {
-            let name = title.clone();
+            let name = crate::i18n::current().arg(&heading.called);
             el.child(
                 div()
                     .flex_none()
@@ -145,16 +145,7 @@ pub fn frame(
                     .line_height(m.px(title_line))
                     .font_weight(css_weight(650.0))
                     .text_color(t.text)
-                    // `.widget-heading > strong` wraps a long title ("Explorador de /
-                    // arquivos") and the heading grows; a closed panel's 31px bar keeps one line.
-                    .child(
-                        div()
-                            .min_w_0()
-                            .when(look.bar, |el| {
-                                el.overflow_hidden().whitespace_nowrap().text_ellipsis()
-                            })
-                            .child(title),
-                    ),
+                    .child(heading.row(look.bar, m, t)),
             )
         })
         .when(!look.bar, |el| {

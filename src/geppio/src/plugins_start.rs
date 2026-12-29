@@ -7,18 +7,19 @@
 //! The engine is made on that thread, once a plugin that is enabled is to run. Without one nothing
 //! is done: no thread, nothing read, and the engine's module stays packed in the executable.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geppio_app_core::plugins::{
     Installed, Plugins, RuntimeProblem, Start, StartProblem, THREAD_NAME,
 };
 use geppio_fs::{Disk, Profile, Writer};
-use geppio_plugin_api::Locale;
+use geppio_plugin_api::{DataPath, Locale};
 use geppio_plugin_engine::{
     Engine, EngineError, EngineRuntime, SystemClock, TICKER_THREAD, host_thread,
 };
 use geppio_plugin_host::authority::{Policy, Trust};
-use geppio_plugin_host::{Clock, Installation};
+use geppio_plugin_host::{Clock, Installation, InstallationId};
 
 /// The threads whose panic ends the plugins and not the application: their own, and the one that
 /// makes their deadlines come.
@@ -30,6 +31,9 @@ pub(crate) fn on_panic() {
     geppio_plugin_engine::on_panic();
 }
 
+/// The data files of a plugin, by their paths in its folder: its text tables and its view files.
+pub type DataFiles = Arc<BTreeMap<DataPath, Vec<u8>>>;
+
 /// The plugins the application has, by its own record of them. When that record cannot be read it
 /// has none here: nothing starts then, and the file of their grants is left as it is.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -38,6 +42,11 @@ pub struct Had {
     pub installed: Vec<Installed>,
     /// Every one that was installed before this start ([`Start::known`]).
     pub known: Vec<Installation>,
+    /// The data files of each.
+    pub files: BTreeMap<InstallationId, DataFiles>,
+    /// They are of the test build, which allows them their widgets.
+    #[cfg(feature = "automation")]
+    pub(crate) widgets: Option<crate::test_plugins::Allowed>,
 }
 
 impl Had {
@@ -50,9 +59,26 @@ impl Had {
 /// What the application lets plugins do, whatever they were granted: only what every plugin has
 /// without a grant. The screens where a person grants something are not there yet, so a grant that
 /// the grants file holds was given by nobody here: the start leaves it out, and it is gone from the
-/// file.
-fn policy() -> Policy {
+/// file. The plugins of the test build may have their widgets besides, which only what that build
+/// alone can make says.
+pub(crate) fn policy(had: &Had) -> Policy {
+    #[cfg(feature = "automation")]
+    if let Some(allowed) = &had.widgets {
+        return with_widgets(allowed);
+    }
+    let _ = had;
     Policy::closed()
+}
+
+/// What the plugins of the test build may do: what every plugin has, and widgets. It is made by
+/// taking away all the rest, whatever comes to be there to be granted.
+#[cfg(feature = "automation")]
+fn with_widgets(_: &crate::test_plugins::Allowed) -> Policy {
+    use geppio_plugin_api::Capability;
+    let asked = Capability::ALL.iter().filter(|one| !one.implicit());
+    let others = asked.filter(|one| **one != Capability::Widget);
+    let policy = Policy::open().without_advanced().without_edges();
+    others.fold(policy, |policy, one| policy.denying(*one))
 }
 
 /// Starts the plugins of `had` on a thread of their own, their files in `folder`; nothing when none
@@ -73,10 +99,10 @@ pub(crate) fn start_of<D: Disk>(
     locale: Locale,
 ) -> Start<D> {
     Start {
+        policy: policy(&had),
         installed: had.installed,
         known: had.known,
         folder,
-        policy: policy(),
         // Nothing says yet that a workspace is trusted.
         trust: Trust::NotTrusted,
         locale,

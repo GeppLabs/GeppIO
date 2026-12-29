@@ -127,6 +127,8 @@ impl Workbench {
         #[cfg(any(test, feature = "automation"))]
         {
             state["gitRun"] = self.trace_git_runs(cx);
+            // The areas of plugins (the names of their widgets, and whose tree each shows).
+            state["plugins"] = self.trace_plugins(cx);
         }
         // The project search, Quick Open and the floating windows' stack (names only).
         state["projectSearch"] = self.trace_search();

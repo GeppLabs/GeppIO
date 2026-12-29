@@ -14,7 +14,7 @@ use geppio_core::layout::{Region, Size};
 use geppio_core::workbench::registry::{
     LEAST_SIZE, PLUGIN_TYPE, Registry, WidgetType, plugin_may_declare,
 };
-use geppio_i18n::TextArg;
+use geppio_i18n::{Msg, Text, TextArg};
 use geppio_plugin_api::SurfaceName;
 use geppui::automation::well_formed;
 use geppui::{Metrics, Theme};
@@ -247,7 +247,8 @@ pub type Factory<W> = Rc<dyn Fn(&mut W, &Showing, &mut Window, &mut Context<W>) 
 /// What a contributor says of a surface.
 #[derive(Clone, Debug)]
 pub struct Declaration {
-    /// Read in the current language only ([`Surface::title`]).
+    /// What its contributor calls it, which for one of a plugin is never read alone
+    /// ([`Surface::called`]).
     title: TextArg,
     /// Where it can be shown.
     pub offers: Vec<Offer>,
@@ -256,6 +257,8 @@ pub struct Declaration {
 /// One entry of the registry.
 pub struct Surface<W> {
     pub id: SurfaceId,
+    /// What the person knows the plugin as, when it is one's.
+    plugin: Option<SharedString>,
     pub declaration: Declaration,
     pub factory: Factory<W>,
     /// Whether a dialog of its own is open: the window that shows it then leaves Escape and the
@@ -267,6 +270,7 @@ impl<W> Clone for Surface<W> {
     fn clone(&self) -> Self {
         Self {
             id: self.id.clone(),
+            plugin: self.plugin.clone(),
             declaration: self.declaration.clone(),
             factory: self.factory.clone(),
             dialog: self.dialog.clone(),
@@ -283,6 +287,7 @@ impl<W> Surface<W> {
     ) -> Self {
         Self {
             id,
+            plugin: None,
             declaration: Declaration {
                 title: title.into(),
                 offers: Vec::new(),
@@ -315,14 +320,49 @@ impl<W> Surface<W> {
         self
     }
 
+    /// The same surface, of the plugin that the person knows as `plugin`. It is the name that GeppIO
+    /// knows the plugin by, never what the surface says of itself, and the registry takes no surface
+    /// of a plugin without it: a title alone could be that of one of GeppIO's.
+    pub fn from_plugin(mut self, plugin: impl Into<SharedString>) -> Self {
+        self.plugin = Some(plugin.into());
+        self
+    }
+
+    /// The name of the plugin whose it is: it stands beside the title wherever that names it. None
+    /// for one of GeppIO's.
+    pub fn plugin(&self) -> Option<&SharedString> {
+        let theirs = matches!(self.id.contributor, Contributor::Plugin(_));
+        self.plugin.as_ref().filter(|_| theirs)
+    }
+
     /// The same surface, with a dialog of its own ([`Surface::dialog`]).
     pub fn with_dialog(mut self, open: impl Fn(&W) -> bool + 'static) -> Self {
         self.dialog = Rc::new(open);
         self
     }
 
-    /// Its title in the current language.
+    /// What it is called: its title, and for one of a plugin first whose it is, since a plugin gives
+    /// any title, also that of one of GeppIO's. It is an argument of the sentences that name it, and
+    /// the title that its widget has in the layout's model.
+    pub fn called(&self) -> TextArg {
+        let title = self.declaration.title.clone();
+        match self.plugin() {
+            Some(plugin) => Text::new(Msg::WorkbenchPluginItem)
+                .arg(plugin.as_ref())
+                .arg(title)
+                .into(),
+            None => title,
+        }
+    }
+
+    /// [`Surface::called`] in the current language.
     pub fn title(&self) -> SharedString {
+        crate::text::current().arg(&self.called())
+    }
+
+    /// The title without whose it is, in the current language: only for a place that has the name
+    /// of the plugin ([`Surface::plugin`]) beside it.
+    pub fn bare_title(&self) -> SharedString {
         crate::text::current().arg(&self.declaration.title)
     }
 
@@ -389,6 +429,8 @@ pub enum Refused {
         /// Whose the one that stays is.
         by: Contributor,
     },
+    /// It is a plugin's, and does not say which one's ([`Surface::from_plugin`]).
+    Unnamed { id: SurfaceId },
     /// It offers one kind of place twice.
     Twice { id: SurfaceId },
     /// The key of its activity or of its window is no part of an element's id.
@@ -409,6 +451,10 @@ impl std::fmt::Display for Refused {
                     f,
                     "the surface `{id}`, its widget type or a key of it is registered"
                 )
+            }
+            Self::Unnamed { id } => {
+                let id = id.as_str();
+                write!(f, "the surface `{id}` does not name its plugin")
             }
             Self::Twice { id } => {
                 let id = id.as_str();
@@ -476,7 +522,11 @@ impl<W> Default for Surfaces<W> {
 }
 
 impl<W> Surfaces<W> {
-    pub fn register(&mut self, surface: Surface<W>) -> Result<(), Refused> {
+    /// Has `surface` here too. From then on a plugin's widget has whose it is in its title.
+    pub fn register(&mut self, mut surface: Surface<W>) -> Result<(), Refused> {
+        if surface.id.contributor != Contributor::BuiltIn && surface.plugin.is_none() {
+            return Err(Refused::Unnamed { id: surface.id });
+        }
         let offers = &surface.declaration.offers;
         let twice = offers.iter().enumerate().any(|(at, offer)| {
             let kind = discriminant(offer);
@@ -509,6 +559,14 @@ impl<W> Surfaces<W> {
                 by: same.id.contributor,
                 id: surface.id,
             });
+        }
+        if surface.plugin().is_some() {
+            let called = surface.called();
+            for offer in &mut surface.declaration.offers {
+                if let Offer::Widget(widget) = offer {
+                    widget.declared.title = called.clone();
+                }
+            }
         }
         self.entries.push(surface);
         Ok(())

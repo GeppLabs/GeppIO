@@ -5,8 +5,10 @@
 mod doing;
 mod focus;
 mod language;
+mod listed;
 mod places;
 mod preparing;
+mod shown;
 mod workbench;
 
 use std::cell::{Cell, RefCell};
@@ -15,17 +17,18 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use geppio_app_core::plugins::testing::ByHand;
-use geppio_app_core::plugins::{Installed, Message, Start};
+use geppio_app_core::plugins::{Installed, Message, Over, Start};
 use geppio_fs::disk::memory::MemoryDisk;
 use geppio_plugin_api::protocol::{Event, MethodCall, ToGuest, UiEvent, UiHappened, UiValue};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{
-    ApiLevel, FieldName, LocalText, Name, PluginId, PluginRef, Publisher, Texts, Tree, manifest,
+    ApiLevel, DataPath, FieldName, Manifest, Name, PluginId, PluginRef, Publisher, Tree, manifest,
 };
 use geppio_plugin_host::authority::{Policy, Trust};
 use geppio_plugin_host::broker::Give;
 use geppio_plugin_host::testing::{self, Counted, Counts, Guest, ManualClock, MemoryRuntime};
 use geppio_plugin_host::{Installation, Lifetime, Monotonic, Now, Subject, Time};
+use geppio_plugin_ui::Lock;
 use geppui::AutomationId;
 use geppui::testing::ViewTest;
 use gpui::{
@@ -34,7 +37,6 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use super::files::Files;
 use super::*;
 use crate::i18n::{self, I18n, Preference};
 
@@ -91,11 +93,13 @@ fn node(key: &str) -> Target {
 /// The plugin of the number `n` in [`PLUGINS`], as the application has it.
 fn installed(n: usize, version: &str) -> Installed {
     let (name, widgets) = &PLUGINS[n];
+    // It has room in the Sidebar too.
+    let least = json!({"width": 200, "height": 240});
     let size = json!({"width": 320, "height": 240});
     let widget = |name: &&str| {
         json!({
             "name": name, "title": "area.title", "category": "development",
-            "sizes": {"min": size, "default": size}, "regions": ["main"],
+            "sizes": {"min": least, "default": size}, "regions": ["main", "sidebar"],
         })
     };
     let widgets: Vec<Value> = widgets.iter().map(widget).collect();
@@ -119,15 +123,16 @@ fn installed(n: usize, version: &str) -> Installed {
     }
 }
 
-/// The tables of every plugin: what its button says differs by the language.
-fn texts() -> Arc<Texts> {
-    let table = |title: &str, go: &str| {
-        let texts = json!({"area.title": title, "go": go});
-        json!({"kind": "geppio-plugin-texts", "version": 1, "texts": texts}).to_string()
+/// The text tables of every plugin, by their paths: what its button says differs by the language.
+fn table(path: &DataPath) -> Option<Vec<u8>> {
+    let (title, go) = match path.as_str() {
+        "texts/en.json" => ("Area", "Go"),
+        "texts/pt-br.json" => ("\u{c1}rea", "Ir"),
+        _ => return None,
     };
-    let (en, pt_br) = (table("Area", "Go"), table("\u{c1}rea", "Ir"));
-    let texts = Texts::parse(en.as_bytes(), Some(pt_br.as_bytes()));
-    Arc::new(texts.expect("tables of the tests"))
+    let texts = json!({"area.title": title, "go": go});
+    let table = json!({"kind": "geppio-plugin-texts", "version": 1, "texts": texts});
+    Some(table.to_string().into_bytes())
 }
 
 /// What the person gives a plugin that may have its widgets.
@@ -277,7 +282,7 @@ impl Render for Shell {
         self.there = there;
         let places = shown.into_iter().map(|area| {
             let place = div().flex_none().w(px(width)).h(px(height));
-            place.child(area.element())
+            place.child(area.element(Lock::Open))
         });
         let own = div().automation_id("own").track_focus(&self.own);
         // This one keeps a press for itself, and takes no focus.
@@ -310,6 +315,10 @@ impl Render for Shell {
 #[derive(Default)]
 struct Folder {
     files: BTreeMap<AreaKey, Arc<Tree>>,
+    /// The manifests of those that were updated with another than the first.
+    manifests: BTreeMap<usize, Manifest>,
+    /// No text table can be read.
+    without_tables: bool,
     /// The one that a defect of GeppIO's ends the reading of.
     broken: Option<AreaKey>,
     /// The widgets whose files were read, in that order.
@@ -386,6 +395,40 @@ impl Held {
         };
         held.follow();
         held
+    }
+
+    /// The plugins' thread ends, and the window follows that; after `meanwhile` another one starts,
+    /// which the window did not follow yet.
+    fn another(self, meanwhile: impl FnOnce(&ViewTest<Shell>)) -> Held {
+        let Held {
+            mut app,
+            plugins,
+            host,
+            clock,
+            to_ask,
+            views,
+            ..
+        } = self;
+        host.end(Over::Ended);
+        let report = plugins.take();
+        assert_eq!(report.over, Some(Over::Ended));
+        app.update(|shell, window, cx| {
+            shell
+                .areas
+                .update(cx, |areas, cx| areas.follow(report, window, cx));
+        });
+        meanwhile(&app);
+        let runtime = MemoryRuntime::with_clock(clock.clone());
+        let (host, ran) = hosted(&plugins, runtime, &clock);
+        Held {
+            app,
+            plugins,
+            host,
+            clock,
+            ran,
+            to_ask,
+            views,
+        }
     }
 
     /// Whether the window was woken since it took the last report.
@@ -621,14 +664,16 @@ fn hosted(
     (host, ran)
 }
 
-/// What reads the files of the plugins of the tests, their view files out of `views`.
+/// What reads the files of the plugins of the tests, their view files out of `views`. The plugins
+/// are installed in the opposite order to that of their ids.
 fn reads(views: &Views) -> ReadFiles {
     let views = Arc::clone(views);
     Arc::new(move |of| {
         let views = Arc::clone(&views);
         folder(&views).reads();
+        let own = Arc::clone(&views);
         let view = move |widget: &SurfaceName| {
-            let mut folder = folder(&views);
+            let mut folder = folder(&own);
             folder.reads();
             let key = (of, widget.clone());
             folder.read.push(widget.as_str().to_owned());
@@ -637,12 +682,18 @@ fn reads(views: &Views) -> ReadFiles {
             }
             folder.files.get(&key).cloned()
         };
-        let name = LocalText::new("Notes".to_owned(), Some("Notas".to_owned()), 40);
-        Some(Files {
-            name: name.expect("a name of the tests"),
-            texts: texts(),
-            view: Arc::new(view),
-        })
+        let n = (0..PLUGINS.len()).find(|n| id(*n) == of)?;
+        let plugin = installed(n, "1.0.0");
+        let (manifest, without) = {
+            let folder = folder(&views);
+            let manifest = folder.manifests.get(&n).cloned();
+            (manifest.unwrap_or(plugin.manifest), folder.without_tables)
+        };
+        let table = move |path: &DataPath| table(path).filter(|_| !without);
+        let own = (&plugin.installation, &manifest);
+        let mut files = Files::of(PLUGINS.len() - n, own, Arc::new(table))?;
+        files.view = Arc::new(view);
+        Some(files)
     })
 }
 

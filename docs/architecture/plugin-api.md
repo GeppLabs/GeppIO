@@ -104,7 +104,7 @@ The limits are in `src/geppio-plugin-api/src/limits.rs`.
 
 ## Trees
 
-A surface shows one tree of nodes that GeppIO draws (`Tree`, in `src/geppio-plugin-api/src/view/`): each node is a `kind`, a `key` and typed fields. **No plugin has an area on screen yet:** a plugin can draw and `geppio-plugin-ui` draws every kind, and the window can follow a plugin's areas ([The window's areas](plugins.md#the-windows-areas)), but no widget or panel of a layout is a plugin's. The plugin's code is on the path of no keystroke, no frame and no scrolling. The first tree of a surface may be a file, the `view` its contribution names, which shows until the plugin gives its first one:
+A surface shows one tree of nodes that GeppIO draws (`Tree`, in `src/geppio-plugin-api/src/view/`): each node is a `kind`, a `key` and typed fields. **What of this is on screen:** the window draws a plugin's widgets where the layout has them ([The window's areas](plugins.md#the-windows-areas)), and no panel yet; only the test build has a plugin, since nothing installs one. The plugin's code is on the path of no keystroke, no frame and no scrolling. The first tree of a surface may be a file, the `view` its contribution names, which shows until the plugin gives its first one:
 
 ```json
 {"kind": "geppio-plugin-view", "version": 1, "view": {
@@ -152,7 +152,7 @@ The `label` of a `textField`, a `select`, a `segmented`, a `list` and a `tabs`, 
 
 | Kind | Room |
 | --- | --- |
-| `column`, `row` | its `padding`, and its `gap` between two children that show. A child gets narrower than what it holds when there is no more room, so a long text is cut and pushes nothing out; it gets shorter only when something in it scrolls, down to the least height of that |
+| `column`, `row` | its `padding`, and its `gap` between two children that show. An area has no space of its own around its tree: what stands at its edge has the ring of the focus cut there, so a root has a `padding`. A child gets narrower than what it holds when there is no more room, so a long text is cut and pushes nothing out; it gets shorter only when something in it scrolls, down to the least height of that |
 | `scroll` | as high as what it holds, up to the room that the rest of the surface leaves it, and never less than 56 of that; past it, it scrolls, with the bar in 12 pixels of its own |
 | `divider` | 1, across the stack it is in |
 | `text` | lines of 18 with letters of 12; a `caption` of 16 and 11, in the color `muted` when it has no other; a `heading` of 20 and 13, bold; `code` as `body`, in the editor's font. It is drawn inside its own room: marks stacked over a letter cover nothing beside it |
@@ -289,7 +289,7 @@ A value takes memory in the plugin that is given it, and one of many small parts
 
 ## The interface's messages
 
-What a plugin draws and what the person did there: the four `ui` methods and the event source `ui`, since `1.1` (`src/geppio-plugin-api/src/protocol/ui.rs`). The broker holds what a plugin draws and tells it what the person did ([Surfaces](plugins.md#surfaces)). A plugin of level `1.1` has it as `geppio.ui`, whose `on(surface, handler)` takes one handler for each surface, the last one given; what happens in a surface without one is dropped, so a handler that is not set while the module starts misses the first `visible`. A name that the manifest does not have is not refused there, and its handler hears of nothing. **None of it is on screen yet:** no widget or panel of the window is a plugin's, so none opens because a plugin asks with `ui.show`, which is accepted all the same, and `ui.render` answers `unavailable`.
+What a plugin draws and what the person did there: the four `ui` methods and the event source `ui`, since `1.1` (`src/geppio-plugin-api/src/protocol/ui.rs`). The broker holds what a plugin draws and tells it what the person did ([Surfaces](plugins.md#surfaces)). A plugin of level `1.1` has it as `geppio.ui`, whose `on(surface, handler)` takes one handler for each surface, the last one given; what happens in a surface without one is dropped, so a handler that is not set while the module starts misses the first `visible`. A name that the manifest does not have is not refused there, and its handler hears of nothing. **Of this only widgets are on screen yet:** no panel of the window is a plugin's, and nothing opens because a plugin asks with `ui.show`, which is accepted all the same.
 
 **The member `surface`** names a widget, a panel or the status item, by its name in the manifest. Only the first two are surfaces, which the plugin draws in; the status item's events are ordered and counted as a surface's are. A widget or a panel is *open* while it has a place in the interface, and then it is *in view* or *hidden*, behind another tab for one; without a place it is *closed*, as it is once its permission ends. A status item shows what the manifest says, or the value its `bind` names: it takes no tree and no focus, and gives `activate` alone.
 

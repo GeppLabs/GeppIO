@@ -70,7 +70,7 @@ const SHOW: usize = 3;
 
 /// What the runs have to reach, each of them so many times at least: about half of what they
 /// reached as this was written.
-const WORTH: [(&str, usize); 44] = [
+const WORTH: [(&str, usize); 45] = [
     ("a move of the focus", 84),
     ("a permission taken back", 154),
     ("a place refused before it heard of the uninstall", 15),
@@ -89,6 +89,7 @@ const WORTH: [(&str, usize); 44] = [
     ("an act on a plugin that went", 59),
     ("an act on an earlier edition", 550),
     ("an act that started a plugin", 419),
+    ("an act that started nothing", 220),
     ("an act that was lost", 758),
     ("asked for an act that a later one overtook", 130),
     ("asked too late", 1622),
@@ -185,6 +186,8 @@ struct Run {
     tables: BTreeSet<InstallationId>,
     /// The open surfaces, and whether each is in view.
     open: BTreeMap<Place, bool>,
+    /// Those of them that nothing starts because of.
+    kept: BTreeSet<Place>,
     /// Those the host closed that the interface has not answered for, and whether it heard.
     closing: BTreeMap<Place, bool>,
     /// The plugins that may have their status item, and those that lost it since the interface
@@ -284,6 +287,7 @@ impl Run {
             panels: BTreeSet::from(plugins),
             tables: BTreeSet::new(),
             open: BTreeMap::new(),
+            kept: BTreeSet::new(),
             closing: BTreeMap::new(),
             items: BTreeSet::new(),
             items_lost: BTreeSet::new(),
@@ -513,9 +517,20 @@ impl Run {
             first: None,
             over: !hears || cleared || !there,
         };
-        self.saw_act(&did, (current, cleared && there && hears));
-        let queued = !did.over && self.useful(&did, None);
-        self.acts.push(did);
+        let useful = !did.over && self.useful(&did, None);
+        // Nothing starts because of an act in a surface that is kept: without a run it is lost.
+        let unheard = useful && self.kept.contains(place) && self.broker.instance_of(of).is_none();
+        if unheard {
+            *self.lost.entry(place.clone()).or_default() += 1;
+            self.saw("an act that started nothing");
+        } else {
+            self.saw_act(&did, (current, cleared && there && hears));
+        }
+        let queued = useful && !unheard;
+        self.acts.push(Did {
+            over: did.over || unheard,
+            ..did
+        });
         if hears && dropped > 0 {
             *self.lost.entry(place.clone()).or_default() += dropped;
         }
@@ -527,6 +542,7 @@ impl Run {
         };
         self.broker.happened(of, event, act, self.now);
         let first = self.broker.instance_of(of);
+        assert!(!unheard || first.is_none(), "it starts nothing");
         self.acts[number as usize - 1].first = first;
         let left = self.left(of);
         assert!(queued || left.is_empty(), "{left:?} left for nothing");
@@ -578,9 +594,13 @@ impl Run {
     /// The interface places a surface.
     fn place(&mut self, rng: &mut Lcg) {
         let (place, kind) = self.pick(rng);
-        let shown = Placement::Shown;
-        let placement = [shown, shown, Placement::Hidden, Placement::Closed][rng.below(4)];
+        let (shown, kept) = (Placement::Shown, Placement::Kept);
+        let placement = [shown, shown, kept, Placement::Hidden, Placement::Closed][rng.below(5)];
+        let ran = self.broker.instance_of(place.0);
         let placed = self.broker.place(place.0, &place.1, placement, self.now);
+        if placement != shown {
+            assert_eq!(self.broker.instance_of(place.0), ran, "{placement:?}");
+        }
         let closes = placement == Placement::Closed;
         let known = self.open.contains_key(&place) || self.tables.contains(&place.0);
         let opens = known && self.has(place.0, kind) && self.may(place.0, kind);
@@ -607,7 +627,14 @@ impl Run {
             self.areas.remove(&place);
             self.screens.remove(&place);
         } else {
-            self.opens(place, placement == shown);
+            // One that was open stays as it was when it goes out of view.
+            let stays = placement == Placement::Hidden && self.open.contains_key(&place);
+            if placement == kept {
+                self.kept.insert(place.clone());
+            } else if !stays {
+                self.kept.remove(&place);
+            }
+            self.opens(place, placement != Placement::Hidden);
         }
     }
 
@@ -768,6 +795,7 @@ impl Run {
         self.broker.tick(self.now);
         for (of, ran) in self.plugins.into_iter().zip(ran) {
             if ran.is_none() && self.broker.instance_of(of).is_some() {
+                assert!(self.wakes(of), "nothing asked for it");
                 self.saw("started by the tick");
                 let [_, wait] = RESTART_WAITS_MS;
                 if let Some(slowed) = self.slowed.remove(&of) {
@@ -781,6 +809,17 @@ impl Run {
                 self.saw("asleep");
             }
         }
+    }
+
+    /// Whether something of `of` starts it by itself: a surface in view, or an act that waits, in one
+    /// that is not kept.
+    fn wakes(&self, of: InstallationId) -> bool {
+        let shown = self.open.iter().filter(|(_, in_view)| **in_view);
+        let shown = shown.map(|(place, _)| place);
+        let waiting = self.waiting.get(&of).into_iter().flatten();
+        let acted = waiting.map(|number| &self.did(*number).place);
+        let mut all = shown.chain(acted).filter(|place| place.0 == of);
+        all.any(|place| !self.kept.contains(place))
     }
 
     // ---- The plugins ----

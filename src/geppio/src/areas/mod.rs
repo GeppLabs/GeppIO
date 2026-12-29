@@ -14,27 +14,37 @@
 //!   stops at the first message that is.
 //! - **The focus** goes where a plugin asks only as the answer to the last thing that the person
 //!   did, from one of its own areas to another ([`focus`]).
+//! - **Which widgets there are** is known from the plugins' files ([`listed`]), and where each of
+//!   them is from what the window draws ([`placed`]). While the layout is edited every area is
+//!   locked: it draws, and nothing that is done there goes anywhere.
 
 mod acts;
 mod events;
 mod files;
 mod focus;
 mod jobs;
+mod listed;
+mod placed;
 mod record;
 mod tells;
+#[cfg(any(test, feature = "automation"))]
+mod traced;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use geppio_app_core::plugins::{Plugins, Report, RequestNo};
 use geppio_plugin_api::{Capability, Locale, SurfaceName};
 use geppio_plugin_host::InstallationId;
-use geppio_plugin_host::broker::{Edition, InterfaceChange, Placement};
+use geppio_plugin_host::broker::{self, Edition, InterfaceChange, Placement, Standing};
 use geppio_plugin_ui::{Run, Surface};
 use gpui::{AnyWindowHandle, App, Context, IntoElement, Subscription, Window};
 
-pub(crate) use files::ReadFiles;
+pub(crate) use files::{Files, ReadFiles};
 use focus::Asked;
 use jobs::Under;
+pub(crate) use listed::ListChanged;
+use listed::Listed;
+pub(crate) use placed::{Placed, Seen};
 use record::{Area, Latest, Left, Owner};
 pub(crate) use tells::Drawing;
 use tells::{Sent, Speaker};
@@ -62,6 +72,9 @@ pub(crate) struct Areas {
     /// The plugins that may have widgets, as the host told last: it says so of one that the window
     /// may hear of only in a later report, so this is no part of what is known of each.
     allowed: BTreeSet<InstallationId>,
+    /// Those that nothing starts until the person has them go on: paused, or suspended after they
+    /// failed. What they show answers nothing meanwhile, so it takes nothing.
+    quiet: BTreeSet<InstallationId>,
     /// What was sent and is to be answered.
     sent: BTreeMap<RequestNo, Sent>,
     /// What is being prepared.
@@ -73,6 +86,14 @@ pub(crate) struct Areas {
     favoured: bool,
     /// Where a plugin asked the focus to go.
     focus: Option<Asked>,
+    /// The layout is being edited.
+    locked: bool,
+    /// The widgets that the window was last told of, and whether something moved that they are
+    /// listed by.
+    listed: Vec<Listed>,
+    relist: bool,
+    /// The plugins' thread is over, and no other took its place: what is listed stays.
+    over: bool,
     /// How many areas were named.
     named: u64,
     left: Left,
@@ -108,12 +129,17 @@ impl Areas {
             says_locale: false,
             owners: BTreeMap::new(),
             allowed: BTreeSet::new(),
+            quiet: BTreeSet::new(),
             sent: BTreeMap::new(),
             under: None,
             last: None,
             acted: None,
             favoured: false,
             focus: None,
+            locked: false,
+            listed: Vec::new(),
+            relist: false,
+            over: false,
             named: 0,
             left: Left::default(),
             _heard: [language, acts::count_keys(cx)],
@@ -140,22 +166,43 @@ impl Areas {
         // It may come before what it goes with: while the window did not take the last of what
         // plugins drew, the host keeps that a surface closed, and says how a plugin stands.
         for (installation, standing) in report.standing {
-            self.stands(installation, standing.is_some_and(|own| own.widgets), cx);
+            self.stands(installation, standing, cx);
         }
         self.settle_focus(window, cx);
         self.go_on(cx);
     }
 
-    /// How `installation` stands moved, and it `may` have widgets now, or not: then none of its areas
-    /// shows anything of it, before the host says that they closed too. One that may have them again
-    /// shows its view files.
-    fn stands(&mut self, installation: InstallationId, may: bool, cx: &mut App) {
+    /// How `installation` stands moved; `None` when it is there no more. When it may have no widgets
+    /// now, none of its areas shows anything of it, before the host says that they closed too. One
+    /// that may have them again shows its view files.
+    fn stands(
+        &mut self,
+        installation: InstallationId,
+        standing: Option<Standing>,
+        cx: &mut Context<Self>,
+    ) {
+        let run = standing.map(|own| own.run);
+        let quiet = matches!(run, Some(broker::Run::Paused | broker::Run::Suspended));
+        let moved = if quiet {
+            self.quiet.insert(installation)
+        } else {
+            self.quiet.remove(&installation)
+        };
+        if moved {
+            // Whoever draws its areas locks them, or opens them again.
+            cx.notify();
+        }
+        // The person turned it off, as if it were not there: it has what it was given all the same.
+        let off = run == Some(broker::Run::Disabled);
+        let may = !off && standing.is_some_and(|own| own.widgets);
         let again = if may {
+            self.over = false;
             self.allowed.insert(installation)
         } else {
             self.allowed.remove(&installation);
             false
         };
+        self.relist = true;
         let Some(owner) = self.owners.get_mut(&installation) else {
             return;
         };
@@ -173,15 +220,16 @@ impl Areas {
         }
     }
 
+    /// The layout is being edited from now on, or not any more: whoever draws the areas locks them,
+    /// or opens them again.
+    pub(crate) fn lock(&mut self, locked: bool, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.locked, locked) != locked {
+            cx.notify();
+        }
+    }
+
     /// The window has its areas at `placements` from now on, and every other one is closed. It is
     /// said once a frame was drawn, never in one.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "the widgets of a layout are the first to be placed"
-        )
-    )]
     pub(crate) fn want(
         &mut self,
         placements: &BTreeMap<AreaKey, Placement>,
@@ -213,14 +261,15 @@ impl Areas {
 
     /// What draws the area `key`: none while it is closed, or while the files of its plugin are not
     /// read.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a widget of a layout is the first to be drawn")
-    )]
     pub(crate) fn area(&self, key: &AreaKey) -> Option<Surface> {
         let (installation, surface) = key;
         let owner = self.owners.get(installation)?;
         owner.areas.get(surface)?.surface.clone()
+    }
+
+    /// Whether something comes of what the person does in the area `key`.
+    pub(crate) fn answers(&self, key: &AreaKey) -> bool {
+        !self.locked && !self.quiet.contains(&key.0)
     }
 
     /// `surface` shows nothing, nor what is on its way there.
@@ -266,7 +315,8 @@ impl Areas {
         };
         if area.surface.is_none() {
             let name = files.name.get(self.locale).to_owned();
-            let own = events::surface(name, key.clone(), edition, cx);
+            let called = (area.id.clone(), name);
+            let own = events::surface(called, key.clone(), edition, cx);
             own.set(owner.values.clone(), cx);
             area.surface = Some(own);
             // Whoever draws the window has something to put in the area's place.
@@ -278,8 +328,10 @@ impl Areas {
 
     /// The plugins' thread is over: nothing that it told counts, and nobody hears of an act.
     fn is_over(&mut self, cx: &mut Context<Self>) {
+        self.over = true;
         self.sent.clear();
         self.allowed.clear();
+        self.quiet.clear();
         self.says_locale = false;
         let all: Vec<_> = self.owners.keys().copied().collect();
         for installation in all {
@@ -405,6 +457,7 @@ impl Areas {
             return;
         }
         self.says_locale = true;
+        self.relist = true;
         for owner in self.owners.values_mut() {
             let name = owner.files.as_ref().map(|files| files.name.get(locale));
             let mut again = Vec::new();
@@ -424,9 +477,10 @@ impl Areas {
         self.go_on(cx);
     }
 
-    /// Says what waits to be said, has read and prepared what waits for that, and lets go of what
-    /// left.
+    /// Lists the widgets when they moved, says what waits to be said, has read and prepared what
+    /// waits for that, and lets go of what left.
     fn go_on(&mut self, cx: &mut Context<Self>) {
+        self.lists(cx);
         self.tells();
         self.reads_views(cx);
         self.prepares(cx);

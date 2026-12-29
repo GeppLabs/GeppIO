@@ -46,8 +46,9 @@ pub(super) enum Given {
 pub(super) struct Owner {
     /// Which edition of it the host told of last; `None` while no host has it.
     pub(super) edition: Option<Edition>,
-    /// The files of that edition, once they are read.
+    /// The files of that edition, once they are read, and whether they are being read.
     pub(super) files: Option<Files>,
+    pub(super) awaited: bool,
     pub(super) texts: Given,
     /// What the plugin set, as its areas draw it.
     pub(super) values: Arc<Values>,
@@ -316,6 +317,7 @@ impl Owner {
             area.ends(left, cx);
         }
         self.unread.clear();
+        self.awaited = edition.is_some();
         (self.edition, self.texts, self.reading) = (edition, Given::Waits, false);
     }
 

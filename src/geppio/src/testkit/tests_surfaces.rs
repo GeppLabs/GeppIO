@@ -73,9 +73,8 @@ fn redrawn(
 ) {
     app.update(|wb, _, cx| {
         let mut surfaces = Surfaces::default();
-        for entry in crate::surfaces::entries() {
-            let factory = change(&entry.id, entry.factory.clone());
-            let mut entry = Surface { factory, ..entry };
+        for mut entry in crate::surfaces::entries() {
+            entry.factory = change(&entry.id, entry.factory.clone());
             if entry.id == TERMINAL {
                 entry = entry.with(Offer::Picture);
             }
@@ -288,7 +287,7 @@ fn a_place_that_no_entry_offers_says_so_and_a_picture_is_empty(cx: &mut TestAppC
     let profile = Profile::create();
     let mut app = with_widgets(cx, &profile);
     let app = &mut app;
-    let title = app.read(|wb, _| wb.surface_title(&nobody));
+    let title = app.read(|wb, _| i18n::current().arg(&wb.surface_called(&nobody)));
     assert_eq!(title, i18n::t(Msg::WidgetsUnavailable));
     // The height of what `id` draws in the place that the frame of Git changes gives it.
     let mut height = |id: &SurfaceId, at: Option<Presentation>| {

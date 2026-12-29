@@ -1,0 +1,9 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "notes.description": "O que foi anotado, uma linha para cada dia.",
+    "notes.none": "Nada foi anotado ainda",
+    "notes.title": "Anotações desde o começo do ano"
+  }
+}
