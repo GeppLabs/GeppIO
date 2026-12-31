@@ -232,6 +232,8 @@ impl Areas {
             self.left.add((done.tree, done.values));
             return self.go_on(cx);
         };
+        // Whether anything on screen is another now.
+        let mut shows = false;
         let (values, over) = (done.values, !under.values);
         if over {
             self.left.add(values);
@@ -242,6 +244,7 @@ impl Areas {
                 .filter_map(|area| area.surface.as_ref())
             {
                 surface.set(values.clone(), cx);
+                shows = true;
             }
             self.left.add(std::mem::replace(&mut owner.values, values));
         }
@@ -257,8 +260,12 @@ impl Areas {
             Some((surface, area, number)) => {
                 area.shown = number;
                 surface.show(done.tree, cx);
+                shows = true;
             }
             None => self.left.add(done.tree),
+        }
+        if shows {
+            self.is_timed();
         }
         self.settle_focus(window, cx);
         self.go_on(cx);

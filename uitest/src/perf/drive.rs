@@ -270,12 +270,16 @@ pub enum Follow {
         rows: &'static str,
         count: usize,
     },
+    /// A list that builds only its shown rows, `count` in all, each as tall as the first, whose
+    /// ids are `rows` and the row's number from 1: their places in the tree say where it is
+    /// ([`even`]).
+    Even { rows: &'static str, count: usize },
 }
 
 impl Follow {
     fn rows(self) -> &'static str {
         match self {
-            Self::Rows { rows, .. } | Self::State { rows, .. } => rows,
+            Self::Rows { rows, .. } | Self::State { rows, .. } | Self::Even { rows, .. } => rows,
         }
     }
 }
@@ -353,6 +357,29 @@ fn scrolled(s: &mut Session, field: &str) -> Result<Scrolled, Failure> {
     })
 }
 
+/// How far down the list in the box `list` is, whose rows are `row` pixels tall and have the id
+/// `rows` and their number from 1, by those that `tree` has. `None` when they are not one under the
+/// other, each at the place of its number within a pixel of rounding, or do not cover the box.
+pub fn even(tree: &Value, rows: &str, list: [f64; 4], row: f64) -> Option<f64> {
+    let mut there: Vec<(u32, f64, f64)> = Vec::new();
+    for one in elements_with(tree, rows) {
+        let number = one["id"].as_str()?.strip_prefix(rows)?;
+        let [_, y, _, height] = rect(one)?;
+        there.push((number.parse().ok()?, y, y + height));
+    }
+    there.sort_by_key(|(number, ..)| *number);
+    let (first, last) = (there.first()?, there.last()?);
+    let [_, top, _, height] = list;
+    let down = f64::from(first.0.checked_sub(1)?) * row - (first.1 - top);
+    let near = |a: f64, b: f64| (a - b).abs() <= 1.0;
+    let covers = first.1 <= top + 1.0 && last.2 >= top + height - 1.0;
+    let placed = (first.0..).zip(&there).all(|(number, (own, from, to))| {
+        let place = top + f64::from(number - 1) * row - down;
+        *own == number && near(*from, place) && near(*to, place + row)
+    });
+    (covers && placed).then_some(down)
+}
+
 /// Where the pointer rests over the scroll bar of a list whose box is `list` and one of whose
 /// rows is `row` (bounds `[x, y, width, height]`): the offset from the list's centre to the
 /// middle of the gutter right of the rows, at the centre's height. `None` when the gutter is
@@ -368,9 +395,14 @@ pub fn bar_rest(list: [f64; 4], row: [f64; 4]) -> Option<(i32, i32)> {
 }
 
 /// How far down the list is, by `follow`: the state's position, which the frame must have
-/// shown ([`Scrolled::shows_its_place`] for rows `row` pixels tall), or how far the row
-/// `mark` went up.
-fn position(s: &mut Session, follow: Follow, mark: &str, row: f64) -> Result<f64, Failure> {
+/// shown ([`Scrolled::shows_its_place`] for rows `row` pixels tall), how far the row `mark` went
+/// up, or where the rows of the list's box `list` are ([`even`]).
+fn position(
+    s: &mut Session,
+    follow: Follow,
+    list: [f64; 4],
+    (mark, row): (&str, f64),
+) -> Result<f64, Failure> {
     match follow {
         Follow::State { field, .. } => {
             let at = scrolled(s, field)?;
@@ -385,6 +417,11 @@ fn position(s: &mut Session, follow: Follow, mark: &str, row: f64) -> Result<f64
         }
         Follow::Rows { .. } => bounds(&s.tree()?, mark).map(|b| -b[1]).ok_or_else(|| {
             Failure::new(format!("the row `{mark}` followed while scrolling is gone"))
+        }),
+        Follow::Even { rows, .. } => even(&s.tree()?, rows, list, row).ok_or_else(|| {
+            Failure::new(format!(
+                "the rows `{rows}`, of {row:.0} px each, do not cover their list in order"
+            ))
         }),
     }
 }
@@ -454,6 +491,13 @@ pub fn scroll(
             ));
             at.max - at.top
         }
+        Follow::Even { count, .. } => {
+            run.notes.push(format!(
+                "the list builds only its shown rows: {recorded} of {count} in the frame, each \
+                 {row:.0} px tall"
+            ));
+            count as f64 * row - height
+        }
     };
     let rest = match pointer {
         Pointer::Centre => None,
@@ -478,7 +522,7 @@ pub fn scroll(
         "a page is {page} px; {capacity} pages fit below the view; runs of pages {warmup:?} \
          set aside, then {measured:?}"
     ));
-    let mut at = position(s, follow, &mark, row)?;
+    let mut at = position(s, follow, list, (&mark, row))?;
     let phases = [(warmup, true), (measured, false)];
     for (runs, aside) in phases {
         for pages in runs.into_iter().flat_map(commands) {
@@ -497,7 +541,7 @@ pub fn scroll(
             } else {
                 run.samples_us.extend(samples);
             }
-            let now = position(s, follow, &mark, row)?;
+            let now = position(s, follow, list, (&mark, row))?;
             if !numbers::moved_by_pages(now - at, pages, page) {
                 return Err(Failure::new(format!(
                     "{what}: the list moved {:.0} px where {:.0} px were expected; a step did \

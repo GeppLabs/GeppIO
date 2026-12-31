@@ -218,14 +218,18 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
     ] {
         assert!(on.contains(said), "{said}");
     }
-    assert!(before("show(surface: string)").contains("Accepted does not say that it opened"));
+    let show = before("show(surface: string)");
+    assert!(show.contains("A widget opens where the person placed it in the layout"));
+    assert!(show.contains("Accepted does not say that it opened"));
     let render = before("render(surface: string,");
-    assert!(render.contains("While the surface is closed, as every widget and panel still is,"));
+    assert!(render.contains("While the surface is closed, as a widget without a place in the"));
     assert!(render.contains("what is asked for in two events has no order"));
     assert!(
         render.contains("One past 38 levels of lists and objects, or 65,520 values, is not sent")
     );
     assert!(render.contains("at most 1,048,576 bytes (uiTrees)"));
+    assert!(render.contains("30 trees as they come and then about 15 a second (these numbers may"));
+    assert!(values.contains("What is set is shown at a pace like that of the trees"));
     for refused in ["focus(surface: string,", "show(surface: string)"] {
         let when =
             "handles activate, select, change or submit, less than 2,000 ms after the person";

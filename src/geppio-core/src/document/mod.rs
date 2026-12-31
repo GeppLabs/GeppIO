@@ -40,7 +40,7 @@ pub use draft::EndingsLedger;
 pub use edits::{InvalidChange, TextChange, apply_document_changes, apply_editor_text};
 pub use eol::{EolKind, apply_model_endings, document_eol, editor_text, model_endings};
 pub use history::DocumentHistoryBudget;
-pub use language::{DOCUMENT_LANGUAGES, DocumentLanguage, document_language};
+pub use language::{DOCUMENT_LANGUAGES, DocumentLanguage, document_language, is_prose};
 pub use status::{CursorPosition, document_cursor};
 
 /// Largest document, in bytes on disk including a byte-order mark (`DOCUMENT_LIMIT`).

@@ -12,7 +12,7 @@ use gpui::{AnyElement, Context, IntoElement, SharedString, Window, div};
 
 use crate::i18n::{Msg, TextArg};
 use crate::workbench::Workbench;
-use crate::{git_view, missing_view, search_view};
+use crate::{git_view, search_view};
 
 type Draw = fn(&mut Workbench, &Showing, &mut Window, &mut Context<Workbench>) -> AnyElement;
 
@@ -246,7 +246,7 @@ impl Workbench {
         match self.surfaces.factory(id, showing.at) {
             Some(draw) => draw(self, &showing, window, cx),
             None if matches!(showing.at, Presentation::Picture { .. }) => div().into_any_element(),
-            None => missing_view::notice(id, &showing),
+            None => self.missing_surface(id, &showing, cx),
         }
     }
 

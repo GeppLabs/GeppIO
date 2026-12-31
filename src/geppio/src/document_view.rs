@@ -40,7 +40,7 @@ use geppio_core::document::session::DRAFT_REFUSED;
 use geppio_core::document::status;
 use geppio_core::document::{
     DocumentError, DocumentHistoryBudget, DocumentLanguage, EndingsLedger, InvalidChange,
-    SESSION_COUNT, TextChange, codec, dialogs, registry,
+    SESSION_COUNT, TextChange, codec, dialogs, is_prose, registry,
 };
 use geppio_core::explorer::NodeId;
 use geppio_core::search::replace;
@@ -643,12 +643,12 @@ impl Workbench {
             } else {
                 Editing::Enabled
             };
-            let language = self
-                .documents
-                .registry
-                .get(id)
+            let document = self.documents.registry.get(id);
+            let language = document
                 .map(highlight_language)
                 .unwrap_or(geppui::editor::Language::PlainText);
+            let is_prose = document.is_some_and(|own| is_prose(&own.name));
+            editor.update(cx, |e, cx| e.set_prose(is_prose, cx));
             let (mode, style, shown) = {
                 let e = editor.read(cx);
                 (e.editing(), e.style().colors, e.language())

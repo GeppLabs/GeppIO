@@ -3,6 +3,7 @@
 //! ([`crate::status`]) name their contributors by it.
 use geppio_core::digest::{Sha256, hex};
 use geppio_core::workbench::registry::PLUGIN_TYPE;
+use geppio_plugin_api::SurfaceName;
 use geppio_plugin_host::{Installation, InstallationId};
 
 #[cfg(test)]
@@ -83,5 +84,16 @@ impl Owner {
     /// names it has. Another publisher's plugin gets another one even with the ids of this one.
     pub(crate) fn widget_type(&self, name: &str) -> String {
         format!("{PLUGIN_TYPE}{}:{name}", hex(&self.mark))
+    }
+
+    /// Whether `type_id`, which a layout stores, is of a widget of this installation, whatever the
+    /// installation declares now. It is compared with what this one's types begin with.
+    pub fn has_type(&self, type_id: &str) -> bool {
+        type_id.starts_with(&self.widget_type(""))
+    }
+
+    /// Whether `type_id`, which a layout stores, is of this installation's widget `name`.
+    pub fn is_type(&self, name: &SurfaceName, type_id: &str) -> bool {
+        type_id == self.widget_type(name.as_str())
     }
 }

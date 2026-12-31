@@ -186,6 +186,14 @@ impl Workbench {
         }
     }
 
+    /// What is over all of Main goes back to its place, unless it is the widget `id` itself.
+    pub(crate) fn maximize_uncovers(&mut self, id: &str, cx: &mut Context<Self>) {
+        let over = self.maximize.state.state().filter(|own| own.expanded());
+        if let Some(over) = over.map(|own| own.id.clone()).filter(|over| over != id) {
+            self.maximize_toggle(&over, cx);
+        }
+    }
+
     fn maximize_toggle(&mut self, id: &str, cx: &mut Context<Self>) {
         if !self.maximizable(id) {
             return;

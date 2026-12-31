@@ -274,6 +274,7 @@ impl Render for Shell {
         let first = super::frame(&self.drawing, window, cx);
         let (width, height) = self.size;
         let areas = self.areas.read(cx);
+        let painted = areas.paints.marker();
         let shown = self
             .open
             .iter()
@@ -309,6 +310,7 @@ impl Render for Shell {
             .child(first)
             .child(own)
             .children(places)
+            .child(painted)
     }
 }
 

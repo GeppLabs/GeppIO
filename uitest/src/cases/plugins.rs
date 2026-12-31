@@ -1,9 +1,11 @@
 //! The widgets of the test plugins (`GEPPIO_TEST_PLUGINS`) in the window: found in the catalog, placed,
-//! drawn by their plugin, used, maximized, and there again after the application reopens.
+//! drawn by their plugin, used, maximized, and there again after the application reopens; and the
+//! place of one whose plugin stopped working. The timed scenarios reach their widgets the same way.
+use std::time::Duration;
+
 use serde_json::Value;
 
 use super::Case;
-use super::code::element_named;
 use crate::{Failure, launch::Launch, session::Session};
 
 /// The cases of this module, in run order.
@@ -48,10 +50,19 @@ pub const CASES: &[Case] = &[
         skip: None,
         run: plugin_long_names,
     },
+    Case {
+        name: "plugin-stopped",
+        description: "a widget whose plugin stopped working: its place says so, and its button \
+                      starts it again",
+        launches: &[STOPS_LAUNCH, super::english(STOPS_LAUNCH, &[])],
+        snapshots: &["stopped", "started"],
+        skip: None,
+        run: plugin_stopped,
+    },
 ];
 
 /// The plugin `panel-form`: one widget, a form that says back what its field holds.
-const FORM_LAUNCH: Launch = Launch {
+pub(crate) const FORM_LAUNCH: Launch = Launch {
     hooks: &[("GEPPIO_TEST_PLUGINS", "panel-form")],
     ..Launch::PLAIN
 };
@@ -63,13 +74,27 @@ const LONG_LAUNCH: Launch = Launch {
     ..Launch::PLAIN
 };
 
-/// Whether the one area there is shows a tree of `whose`, and its plugin knows where it is.
-fn shows(state: &Value, whose: &str, at: &str) -> bool {
+/// The plugin `stops`: one widget, whose button ends its plugin.
+const STOPS_LAUNCH: Launch = Launch {
+    hooks: &[("GEPPIO_TEST_PLUGINS", "stops")],
+    ..Launch::PLAIN
+};
+
+/// Whether there are `count` areas, each shows a tree of `whose`, and its plugin knows that it is
+/// where `at` says.
+pub(crate) fn show(state: &Value, count: usize, [whose, at]: [&str; 2]) -> bool {
     let areas = state["plugins"]["areas"].as_array();
-    let Some([own]) = areas.map(Vec::as_slice) else {
-        return false;
-    };
-    own["shows"] == whose && own["told"] == at
+    areas.is_some_and(|areas| {
+        areas.len() == count
+            && areas
+                .iter()
+                .all(|own| own["shows"] == whose && own["told"] == at)
+    })
+}
+
+/// The same of the one area there is.
+fn shows(state: &Value, whose: &str, at: &str) -> bool {
+    show(state, 1, [whose, at])
 }
 
 fn editing(state: &Value) -> bool {
@@ -78,11 +103,13 @@ fn editing(state: &Value) -> bool {
 
 pub fn plugin_widget(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["editing", "plugins", "maximized", "maximizePhase"]);
-    placed(s, "form", ("desenvolvimento", "main"))?;
+    edits(s, &["form"], "desenvolvimento")?;
+    s.snapshot("catalog")?;
+    puts(s, "main")?;
     // In Edit it shows the plugin's own file: nothing starts to try a place.
     s.wait_for("the view file in it", |st| shows(st, "file", "hidden"))?;
     s.snapshot("placed")?;
-    concluded(s)?;
+    concluded(s, 1)?;
     s.snapshot("shown")?;
 
     let note = super::id_with(s, "plugin-area-1-note")?;
@@ -110,21 +137,95 @@ pub fn plugin_widget(s: &mut Session) -> Result<(), Failure> {
 
 pub fn plugin_long_names(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["editing", "plugins"]);
-    placed(s, "notes", ("anotacoes", "sidebar"))?;
-    concluded(s)?;
+    edits(s, &["notes"], "anotacoes")?;
+    s.snapshot("catalog")?;
+    puts(s, "sidebar")?;
+    concluded(s, 1)?;
     s.snapshot("shown")
 }
 
-/// Edits the layout, and puts `widget`, the one that there is of a plugin, where `category` and
-/// `area` say: in the catalog, whose image is `catalog`, and in the layout.
-fn placed(s: &mut Session, widget: &str, (category, area): (&str, &str)) -> Result<(), Failure> {
-    s.wait_for("the widget listed", |st| {
-        st["plugins"]["listed"] == serde_json::json!([widget])
+/// How often the button is pressed at most: three failures suspend the plugin, and a press may come
+/// to a run that is over already.
+const PRESSES: usize = 6;
+/// How long the plugin may take to be there again: GeppIO starts it by itself 1 s after it failed
+/// once, and 10 s after it failed twice.
+const AGAIN: Duration = Duration::from_secs(25);
+
+/// The button of the widget ends its plugin, which GeppIO starts again by itself until it failed too
+/// often.
+pub fn plugin_stopped(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["editing", "plugins"]);
+    edits(s, &["stops"], "desenvolvimento")?;
+    puts(s, "main")?;
+    concluded(s, 1)?;
+    let mut starts = works(s, 0)?;
+    let mut presses = 0;
+    loop {
+        if presses == PRESSES {
+            return Err(Failure::new(format!(
+                "its place says nothing after {presses} presses"
+            )));
+        }
+        presses += 1;
+        s.click("plugin-area-1-stop")?;
+        let what = "the plugin at work again, or its place to say so";
+        match s.look_for(AGAIN, what, |tree, state| {
+            let stopped = shows(state, "reason", "shown");
+            let again = started(tree).filter(|now| *now > starts);
+            stopped.then_some(None).or(again.map(Some))
+        })? {
+            Some(None) => break,
+            Some(Some(now)) => starts = now,
+            None => {}
+        }
+    }
+    s.snapshot("stopped")?;
+    s.click("plugin-notice-1-start")?;
+    works(s, starts)?;
+    s.snapshot("started")
+}
+
+/// How many times the plugin `stops` had started when it drew what is on screen: its widget says so,
+/// since what it drew stays there from its end to its next start. The digits alone are read: marks
+/// that are not seen are around what is put into a text.
+fn started(tree: &Value) -> Option<usize> {
+    let mut all = tree["elements"].as_array()?.iter();
+    let own = all.find(|own| own["id"] == "plugin-area-1-works")?;
+    let digits = own["name"].as_str()?.chars().filter(char::is_ascii_digit);
+    digits.collect::<String>().parse().ok()
+}
+
+/// Waits for the plugin `stops` to have drawn after another start than the first `starts`; says how
+/// many there were.
+fn works(s: &mut Session, starts: usize) -> Result<usize, Failure> {
+    let what = format!("the plugin at work after {starts} starts");
+    let now = s.look_for(super::CONDITION, &what, |tree, _| {
+        started(tree).filter(|now| *now > starts)
+    })?;
+    now.ok_or_else(|| Failure::new("it did not draw"))
+}
+
+/// Edits the layout once `listed` are the widgets that there are of plugins, in any order, with the
+/// catalog at `category`.
+pub(crate) fn edits(s: &mut Session, listed: &[&str], category: &str) -> Result<(), Failure> {
+    s.wait_for("the widgets listed", |st| {
+        let there = st["plugins"]["listed"].as_array();
+        there.is_some_and(|there| {
+            there.len() == listed.len() && listed.iter().all(|own| there.contains(&(*own).into()))
+        })
     })?;
     s.click("edit-layout")?;
     s.wait_for("edit mode", editing)?;
-    s.click(&format!("catalog-category-{category}"))?;
-    s.snapshot("catalog")?;
+    shelf(s, category)
+}
+
+/// Has the catalog show the widgets of `category`.
+pub(crate) fn shelf(s: &mut Session, category: &str) -> Result<(), Failure> {
+    s.click(&format!("catalog-category-{category}"))
+}
+
+/// Puts the one widget of a plugin that the catalog shows in `area` of the layout.
+pub(crate) fn puts(s: &mut Session, area: &str) -> Result<(), Failure> {
     let tile = super::id_with(s, "catalog-tile-plugin-")?;
     s.click(&tile)?;
     s.wait_for("the areas to choose from", |st| {
@@ -133,25 +234,21 @@ fn placed(s: &mut Session, widget: &str, (category, area): (&str, &str)) -> Resu
     s.click(&format!("catalog-place-{area}"))
 }
 
-/// Ends the edit and waits for the plugin to have drawn.
-fn concluded(s: &mut Session) -> Result<(), Failure> {
+/// Ends the edit and waits for the plugins of the `count` areas to have drawn.
+pub(crate) fn concluded(s: &mut Session, count: usize) -> Result<(), Failure> {
     s.click("edit-conclude")?;
     s.wait_for("what the plugin drew", |st| {
-        !editing(st) && shows(st, "plugin", "shown")
+        !editing(st) && show(st, count, ["plugin", "shown"])
     })?;
     Ok(())
 }
 
-/// Waits for the plugin to have written `text` back.
-fn said(s: &mut Session, text: &str) -> Result<(), Failure> {
-    for _ in 0..200 {
-        let tree = s.tree()?;
-        if element_named(&tree, "plugin-area-1-said", text).is_some() {
-            return Ok(());
-        }
-        s.wait_idle()?;
-    }
-    Err(Failure::new(format!(
-        "the plugin did not say `{text}` back"
-    )))
+/// Waits for the plugin of `panel-form` to have written `text` back.
+pub(crate) fn said(s: &mut Session, text: &str) -> Result<(), Failure> {
+    let back = s.look_for(super::CONDITION, "what the plugin says back", |tree, _| {
+        let mut all = tree["elements"].as_array()?.iter();
+        let own = all.find(|own| own["id"] == "plugin-area-1-said")?;
+        (own["name"] == text).then_some(())
+    })?;
+    back.ok_or_else(|| Failure::new(format!("the plugin did not say `{text}` back")))
 }

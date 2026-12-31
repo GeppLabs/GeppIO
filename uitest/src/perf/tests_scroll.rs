@@ -3,7 +3,7 @@
 //! over a scroll bar.
 use serde_json::{Value, json};
 
-use super::drive::{Scrolled, bar_rest};
+use super::drive::{Scrolled, bar_rest, even};
 use super::numbers;
 
 fn report() -> Value {
@@ -85,6 +85,44 @@ fn a_frame_shows_the_rows_at_its_place() {
     assert!(!at(1100.0, (50, 50)).shows_its_place(22.0));
     assert!(!at(1100.0, (50, 75)).shows_its_place(0.0));
     assert!(!at(1100.0, (50, 75)).shows_its_place(f64::NAN));
+}
+
+/// The rows `numbers` of a list of rows of 28 px, that is `down` pixels down in a box from y 100.
+fn rows(numbers: std::ops::RangeInclusive<u32>, down: f64) -> Value {
+    let row = |number: u32| {
+        let y = 100.0 + f64::from(number - 1) * 28.0 - down;
+        json!({"id": format!("list-row-{number}"), "bounds": [10.0, y, 250.0, 28.0]})
+    };
+    json!({"elements": numbers.map(row).collect::<Vec<_>>()})
+}
+
+#[test]
+fn rows_of_one_height_say_where_their_list_is() {
+    let list = [10.0, 100.0, 265.0, 300.0];
+    let read = |tree: &Value| even(tree, "list-row-", list, 28.0);
+    // At the top, and three pages of 300 px down, where row 33 is the first.
+    assert_eq!(read(&rows(1..=13, 0.0)), Some(0.0));
+    assert_eq!(read(&rows(33..=44, 900.0)), Some(900.0));
+    // The tree may name them in any order, and has more of them than the box shows.
+    let mut more = rows(30..=50, 900.0);
+    more["elements"].as_array_mut().unwrap().reverse();
+    assert_eq!(read(&more), Some(900.0));
+    // None at all, a gap at either end of the box or between two rows, a row out of its place, one
+    // of another height, one without a number and one without bounds.
+    assert_eq!(read(&json!({"elements": []})), None);
+    assert_eq!(read(&rows(34..=44, 900.0)), None);
+    assert_eq!(read(&rows(33..=42, 900.0)), None);
+    let spoilt = |change: &dyn Fn(&mut Vec<Value>)| {
+        let mut tree = rows(33..=44, 900.0);
+        change(tree["elements"].as_array_mut().unwrap());
+        read(&tree)
+    };
+    assert_eq!(spoilt(&|_| {}), Some(900.0));
+    assert_eq!(spoilt(&|rows| drop(rows.remove(4))), None);
+    assert_eq!(spoilt(&|rows| rows[4]["bounds"][1] = json!(120.0)), None);
+    assert_eq!(spoilt(&|rows| rows[4]["bounds"][3] = json!(40.0)), None);
+    assert_eq!(spoilt(&|rows| rows[4]["id"] = json!("list-row-own")), None);
+    assert_eq!(spoilt(&|rows| rows[4]["bounds"] = Value::Null), None);
 }
 
 #[test]

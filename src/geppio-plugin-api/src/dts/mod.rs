@@ -228,11 +228,15 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              {} bytes ({}), and so do those asked for in one delivery. One past {} levels of \
              lists and objects, or {} values, is not sent. A fault in it is refused at its node: \
              field is /tree/children/3/label, and what is wrong there is in the plugin's log. \
-             While the surface is closed, as every widget and panel still is, since GeppIO shows \
-             none yet, \"unavailable\", unless the plugin just asked to show it; right after an \
-             update too, and a visible event comes once it can be drawn. Accepted is not drawn: of \
-             several, the one that reached GeppIO last is, and what is asked for in two events has \
-             no order (enforced by the host).",
+             While the surface is closed, as a widget without a place in the layout is, and every \
+             panel, since GeppIO shows none yet, \"unavailable\", unless the plugin just asked to \
+             show it; right after an update too, and a visible event comes once it can be drawn. \
+             Accepted is not drawn: of several, the one that reached GeppIO last is, and what is \
+             asked for in two events has no order. Each surface shows 30 trees as they come and \
+             then about 15 a second (these numbers may change until the contract is stable), \
+             always the latest; what the person does in a surface of the plugin gives all of its \
+             surfaces the 30 again, and each change of a text that they type one more (enforced \
+             by the host).",
             grouped(limits::TREE_NODES as u64),
             limits::TREE_DEPTH,
             grouped(limits::FRAME_BYTES as u64),
@@ -251,7 +255,9 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              shows any more. A text that the status item shows keeps the rules of its own, one \
              line of at most {} units, and what is wrong with it is in the plugin's log. The \
              request is at most {} bytes ({}), and the plugin's values at most {} fields and {} \
-             bytes ({}); one that is refused sets nothing (enforced by the host).",
+             bytes ({}); one that is refused sets nothing. What is set is shown at a pace like \
+             that of the trees, one for all the widgets and panels of the plugin (enforced by the \
+             host).",
             limits::UI_VALUES.start(),
             limits::UI_VALUES.end(),
             grouped(limits::TEXT_DATA_UNITS as u64),
@@ -269,9 +275,10 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             after_an_act(),
         )),
         Method::UiShow => Some(format!(
-            "{} one surface for each act, otherwise \"unavailable\". A closed one opens where the \
-             host chooses, and takes a tree and a focus at once. Accepted does not say that it \
-             opened, and GeppIO opens none yet (enforced by the host).",
+            "{} one surface for each act, otherwise \"unavailable\". A closed one takes a tree and a \
+             focus at once. A widget opens where the person placed it in the layout, and a panel \
+             where the host chooses. Accepted does not say that it opened: a widget without a \
+             place there does not, nor does any panel yet (enforced by the host).",
             after_an_act(),
         )),
         Method::ProjectsList => Some(String::from(

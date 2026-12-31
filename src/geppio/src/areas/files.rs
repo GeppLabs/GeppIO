@@ -36,7 +36,8 @@ pub(crate) struct Files {
 
 impl Files {
     /// What `read` has of the plugin that is in the `place` of the installed ones, by its
-    /// `manifest`; `None` when a text table is not there, or does not fit the manifest.
+    /// `manifest`; `None` when a text table that it names is not there, or does not fit it. One that
+    /// names none contributes nothing, so it has no widget.
     ///
     /// No name here can be GeppIO's: that of the plugin comes from the manifest, whose reader
     /// refuses it, and the titles of the widgets from [`Manifest::shown`], which does too.
@@ -45,12 +46,16 @@ impl Files {
         (installation, manifest): (&Installation, &Manifest),
         read: ReadFile,
     ) -> Option<Files> {
-        let tables = manifest.texts()?;
-        let pt_br = match tables.pt_br() {
-            Some(path) => Some(read(path)?),
-            None => None,
+        let texts = match manifest.texts() {
+            Some(tables) => {
+                let pt_br = match tables.pt_br() {
+                    Some(path) => Some(read(path)?),
+                    None => None,
+                };
+                Texts::parse(&read(tables.en())?, pt_br.as_deref()).ok()?
+            }
+            None => Texts::none(),
         };
-        let texts = Texts::parse(&read(tables.en())?, pt_br.as_deref()).ok()?;
         let mut shown = manifest.shown(&texts).ok()?;
         let contributes = manifest.contributions();
         let widgets = contributes.widgets().iter();
@@ -165,7 +170,7 @@ impl Areas {
             match area.filter(|area| matches!(area.view, View::Asked)) {
                 Some(area) => {
                     area.view = View::Read(tree);
-                    let may = self.allowed.contains(&of);
+                    let may = self.standing.may(&of);
                     owner.shows_file(surface, may, &mut self.left);
                 }
                 // It was closed meanwhile.

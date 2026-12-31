@@ -14,7 +14,7 @@ use std::rc::Rc;
 use geppio_app_core::plugins::{Answer, Message, Plugins, RequestNo, SendProblem};
 use geppio_plugin_api::SurfaceName;
 use geppio_plugin_host::InstallationId;
-use geppio_plugin_host::broker::{Edition, Placement};
+use geppio_plugin_host::broker::{Edition, Placement, Run};
 use gpui::App;
 
 use super::Areas;
@@ -127,6 +127,15 @@ impl Areas {
         Ok(())
     }
 
+    /// The person has the plugin `of` go on after its failures, and only after these: a frame can be
+    /// older than what they decided since. When there is no room to say so, what they pressed is there
+    /// still.
+    pub(crate) fn starts_again(&mut self, of: InstallationId) {
+        if self.standing.run(&of) == Some(Run::Suspended) {
+            let _ = self.speaker.say(Message::Resume(of));
+        }
+    }
+
     /// The host answered the message `no`.
     pub(super) fn answered(&mut self, no: RequestNo, answer: &Answer, cx: &mut App) {
         let Some(Sent { of, what }) = self.sent.remove(&no) else {
@@ -151,7 +160,7 @@ impl Areas {
                     self.empties(of, &surface, cx);
                 } else if done && placement != Placement::Closed {
                     // One that the host closed shows its view file once it is open again.
-                    let may = self.allowed.contains(&of);
+                    let may = self.standing.may(&of);
                     owner.shows_file(&surface, may, &mut self.left);
                 }
             }

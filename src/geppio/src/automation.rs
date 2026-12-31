@@ -76,6 +76,8 @@ pub enum Shown {
     Git,
     /// The result of an Explorer operation, such as a folder's listing, once it ended.
     Explorer,
+    /// What a plugin drew or set, or its areas as they come back into view.
+    Plugin,
 }
 
 #[cfg(feature = "automation")]
@@ -86,6 +88,7 @@ impl Shown {
             Self::Text => "text",
             Self::Git => "git",
             Self::Explorer => "explorer",
+            Self::Plugin => "plugin",
         }
     }
 }
@@ -239,11 +242,7 @@ impl Automation {
                         }
                         "open" => this.regions.open_peek(),
                         "close" => this.regions.close_peek(),
-                        "bottom" => {
-                            if let Some(p) = this.regions.toggle_bottom() {
-                                this.publish(p, cx);
-                            }
-                        }
+                        "bottom" => this.toggle_bottom(cx),
                         "theme" => this.toggle_theme(cx),
                         _ => {
                             if let Some(id) = action.strip_prefix("app:") {

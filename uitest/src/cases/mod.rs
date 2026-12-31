@@ -7,7 +7,7 @@ mod fixtures;
 mod git;
 mod layout;
 mod menus;
-mod plugins;
+pub(crate) mod plugins;
 mod search_replace;
 mod tools;
 mod workbench;

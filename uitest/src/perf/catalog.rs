@@ -1,5 +1,7 @@
 //! The timed scenarios of the Issue's budgets, in run order, and choosing them by name.
-use super::{Budget, Drive, MEASURED, Scenario, WARMUP, explorer, follow, scenarios, shown};
+use super::{
+    Budget, Drive, MEASURED, Scenario, WARMUP, explorer, follow, plugins, scenarios, shown,
+};
 use crate::Failure;
 
 /// A scenario sampled with [`WARMUP`] samples set aside and [`MEASURED`] kept.
@@ -49,6 +51,14 @@ pub const SCENARIOS: &[Scenario] = &[
         drive: Drive::Run(scenarios::typing_at_carets),
     },
     Scenario {
+        name: "t1-plugin",
+        budget_id: "T1",
+        covers: "one keystroke at a time in the field of a plugin's form",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(plugins::typing),
+    },
+    Scenario {
         name: "t2-explorer-1024",
         budget_id: "T2",
         covers: "the same as t2-explorer at 1,024 nodes",
@@ -95,6 +105,14 @@ pub const SCENARIOS: &[Scenario] = &[
         budget: Budget::P95Us(4_000),
         samples: SAMPLED,
         drive: Drive::Run(scenarios::search_scroll),
+    },
+    Scenario {
+        name: "t2-plugin",
+        budget_id: "T2",
+        covers: "one page per wheel step in the list of a plugin's form, 500 rows",
+        budget: Budget::P95Us(4_000),
+        samples: SAMPLED,
+        drive: Drive::Run(plugins::scroll),
     },
     Scenario {
         name: "t3-drag",
@@ -309,6 +327,22 @@ pub const SCENARIOS: &[Scenario] = &[
         budget: MEASURE,
         samples: SHOWN,
         drive: Drive::Run(follow::large),
+    },
+    Scenario {
+        name: "t-plugin-answer",
+        budget_id: UNBUDGETED,
+        covers: "a press in a plugin's form to the first frame with what the plugin answered",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(plugins::answer),
+    },
+    Scenario {
+        name: "t-plugin-back",
+        budget_id: UNBUDGETED,
+        covers: "GeppIO Code left for the Workbench to its first frame, two widgets of plugins in it",
+        budget: MEASURE,
+        samples: SHOWN,
+        drive: Drive::Run(plugins::back),
     },
     Scenario {
         name: "t-explorer-create",

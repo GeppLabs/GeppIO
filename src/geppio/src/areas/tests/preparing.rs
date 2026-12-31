@@ -6,6 +6,7 @@ use std::sync::Weak;
 use geppio_plugin_host::broker::DataChoice;
 
 use super::*;
+use crate::automation::Shown;
 
 /// What began to be prepared and what showed since the last time, in that order: a tree that began
 /// has `false` and one that showed `true`.
@@ -493,6 +494,40 @@ fn what_leaves_an_area_is_let_go_of_off_the_interface(cx: &mut TestAppContext) {
         assert!(there(&fifth), "not in this step");
     });
     assert!(!there(&fifth));
+}
+
+/// What the timed scenarios count is what shows. A tree that is over before it was prepared, and
+/// values that no area is there for, are no frame of the plugin's.
+#[gpui::test]
+fn only_what_shows_is_timed(cx: &mut TestAppContext) {
+    let mut held = Held::new(cx);
+    held.shows(&["one"]);
+    let paints = held
+        .app
+        .read(|shell, cx| shell.areas.read(cx).paints.clone());
+    let timed = |held: &mut Held| {
+        held.app.update(|_, window, _| window.refresh());
+        let since = paints.since_input().expect("there was an input");
+        since.shown.iter().any(|(what, _)| *what == Shown::Plugin)
+    };
+    // The area closes while what it was to show is prepared.
+    paints.input();
+    held.draws("one", &column(&[text("t", "late"), count()]));
+    held.asks("one", counts("1"));
+    let report = told(&mut held);
+    at_once(&mut held, vec![report], |areas, cx| {
+        assert!(areas.under.is_some());
+        areas.want(&BTreeMap::new(), cx);
+    });
+    assert!(!timed(&mut held));
+    // It opens again, with its view file; and then a value alone changes what shows.
+    held.shows(&["one"]);
+    assert!(timed(&mut held));
+    paints.input();
+    assert!(!timed(&mut held));
+    held.asks("one", counts("2"));
+    held.look();
+    assert!(timed(&mut held));
 }
 
 /// Values and trees that come while something is prepared go with the next tree, the last of each:

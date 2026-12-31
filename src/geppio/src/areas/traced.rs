@@ -6,20 +6,26 @@ use geppio_plugin_host::broker::Placement;
 use geppio_plugin_ui::Run;
 use serde_json::{Value, json};
 
-use super::Areas;
 use super::record::Area;
+use super::{Areas, Why};
 
 impl Areas {
     pub(crate) fn traced(&self) -> Value {
         let listed = self.listed().iter().map(|own| own.key.1.as_str());
         let owners = self.owners.values();
-        let areas = owners.clone().flat_map(|owner| &owner.areas);
-        let areas = areas.map(|(surface, area)| {
+        let areas = self.owners.iter().flat_map(|(of, owner)| {
+            let own = owner.areas.iter();
+            own.map(|(surface, area)| ((*of, surface.clone()), area))
+        });
+        let areas = areas.map(|(key, area)| {
             json!({
-                "surface": surface.as_str(),
+                "surface": key.1.as_str(),
                 "at": placed(area.wanted),
                 "told": placed(area.told),
-                "shows": shows(area),
+                "shows": match self.place(&key) {
+                    Err(why) if why != Why::Loading => "reason",
+                    _ => shows(area),
+                },
             })
         });
         json!({
@@ -41,7 +47,7 @@ fn placed(at: Placement) -> &'static str {
     }
 }
 
-/// Whose tree is on screen: the plugin's, that of its view file, or none.
+/// Whose tree is on screen where no reason is: the plugin's, that of its view file, or none.
 fn shows(area: &Area) -> &'static str {
     match &area.latest {
         Some(latest) if area.shown == area.came => {

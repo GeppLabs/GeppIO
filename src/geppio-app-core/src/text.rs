@@ -239,6 +239,8 @@ fn labels(tr: Tr) -> geppui::Labels {
         clear: tr.t(Msg::CommonClear),
         value_missing: tr.t(Msg::CommonFieldRequired),
         spacing: tr.t(Msg::EditGuideSpacing),
+        to_the_end: tr.t(Msg::CommonToTheEnd),
+        new_below: tr.t(Msg::CommonNewBelow),
         editor: editor_labels(tr),
         rich_text: rich_text_labels(tr),
     }

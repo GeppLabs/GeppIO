@@ -1,0 +1,49 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.1",
+  "id": "acme.stops",
+  "name": {
+    "en": "Test plugin",
+    "pt-BR": "Plugin de teste"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "texts": {
+    "en": "texts/en.json",
+    "pt-BR": "texts/pt-br.json"
+  },
+  "capabilities": [
+    {
+      "name": "ui.widget",
+      "purpose": {
+        "en": "Shows a button.",
+        "pt-BR": "Mostra um botão."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": [],
+  "contributes": {
+    "widgets": [
+      {
+        "name": "stops",
+        "title": "stops.title",
+        "category": "development",
+        "sizes": {
+          "min": {
+            "width": 240,
+            "height": 120
+          },
+          "default": {
+            "width": 320,
+            "height": 160
+          }
+        },
+        "regions": ["main", "sidebar"],
+        "view": "views/stops.json"
+      }
+    ]
+  }
+}

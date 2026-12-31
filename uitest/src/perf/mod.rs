@@ -11,7 +11,8 @@
 //!   scrolled, a file created and renamed in it, the memory of the nodes it holds, and a tree
 //!   at the Explorer's ceiling listed, refreshed, unfolded and scrolled); [`follow`], what
 //!   another program does: it writes the file of an open tab, changes a folder of the tree or a
-//!   file of a repository, or builds in a folder that Git ignores.
+//!   file of a repository, or builds in a folder that Git ignores; [`plugins`], the areas of
+//!   plugins.
 //! - [`drive`]: a timed command between two `stats` readings at rest, and what scenarios
 //!   share.
 //! - [`fixtures`]: the generated projects.
@@ -32,6 +33,7 @@ pub mod follow;
 pub mod fresh;
 pub mod machine;
 pub mod numbers;
+pub mod plugins;
 pub mod report;
 pub mod scenarios;
 pub mod shown;

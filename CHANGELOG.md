@@ -2,6 +2,18 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.127
+
+- **The colours of a line of code cannot close GeppIO or hold it up any more.** A line with thousands of tags of a script language, one in another, could close it. One with many beginnings and no end could keep it from answering, and so could a document with many brackets that close none. A line that takes too long to read has no colours from some point on.
+- The editor marks a blank that is no space, such as a no-break space, and a letter of which nothing is seen, since code does not take them for a space. In a text (`.txt`, `.md`, `.markdown`) a no-break space has no mark, except between the code fences of a Markdown document. The file keeps what it has.
+- In PowerShell a `#` within a word begins no comment, and neither does one after a blank or a sign that a backtick makes a letter.
+- GeppIO builds with GeppUI 0.1.19 now, up from 0.1.18.
+- Every stored file is read and written as before. There is still no way to install a plugin: what follows of plugins shows only in GeppIO's test build.
+- The place of a plugin's widget now says why it is empty: the plugin is turned off, is paused, may not show widgets, does not have that widget any more or could not be read. It said until now that a plugin was not installed, also of one that is. While the widget is on its way there it says nothing.
+- A plugin that failed three times within ten minutes says in its widget's place that it stopped working, with a button beside it that starts it again.
+- A plugin can bring a widget of its own into view, only in answer to what you just did in it, and not once you did something else or scrolled: the region of the widget opens and scrolls to it. One that has no place in your layout is not put there: GeppIO tells you where to add it.
+- The timed runs cover a plugin's widget too: a key in its field, a step of the wheel in its list, the answer to a press, and the way back from GeppIO Code.
+
 ## 0.2.0-beta.126
 
 - Nothing visible changes, and every stored file is read and written as before.

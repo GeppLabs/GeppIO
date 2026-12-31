@@ -1,0 +1,16 @@
+{
+  "kind": "geppio-plugin-view",
+  "version": 1,
+  "view": {
+    "kind": "column",
+    "gap": 8,
+    "padding": 12,
+    "children": [
+      {
+        "kind": "button",
+        "key": "stop",
+        "label": { "text": "stops.stop" }
+      }
+    ]
+  }
+}

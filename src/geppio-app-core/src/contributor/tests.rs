@@ -1,4 +1,4 @@
-use geppio_plugin_api::{PluginId, PluginRef, Publisher};
+use geppio_plugin_api::{PluginId, PluginRef, Publisher, SurfaceName};
 use geppio_plugin_host::{Installation, InstallationId};
 
 use super::*;
@@ -49,6 +49,28 @@ fn two_identities_never_share_a_name() {
             assert_ne!(one.widget_type("board"), other.widget_type("board"));
         }
         assert_ne!(one.widget_type("board"), one.widget_type("boards"));
+    }
+}
+
+/// A layout may have a widget that its plugin does not declare any more: it is the plugin's still, and
+/// no other's.
+#[test]
+fn a_type_of_the_layout_is_known_by_whose_it_is() {
+    let key = format!("key:{}", "ab".repeat(32));
+    let own = owner(LOCAL, "acme.notes", 1);
+    let others = [
+        owner(LOCAL, "acme.notes", 2),
+        owner(LOCAL, "acme.tasks", 1),
+        owner(&key, "acme.notes", 1),
+    ];
+    let board = SurfaceName::parse("board").expect("a name");
+    let stored = own.widget_type("board");
+    assert!(own.has_type(&stored) && own.is_type(&board, &stored));
+    assert!(others.iter().all(|other| !other.has_type(&stored)));
+    let gone = own.widget_type("boards");
+    assert!(own.has_type(&gone) && !own.is_type(&board, &gone));
+    for of_geppio in ["host:terminal", "plugin:board", ""] {
+        assert!(!own.has_type(of_geppio), "{of_geppio}");
     }
 }
 

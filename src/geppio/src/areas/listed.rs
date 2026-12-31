@@ -22,7 +22,7 @@ use gpui::{
 };
 
 use super::files::Files;
-use super::{AreaKey, Areas};
+use super::{AreaKey, Areas, Why};
 use crate::contributed::Contributed;
 use crate::i18n::Msg;
 use crate::workbench::Workbench;
@@ -33,7 +33,7 @@ pub(crate) struct Listed {
     /// The place of its plugin among the installed ones.
     place: usize,
     pub(super) key: AreaKey,
-    id: SurfaceId,
+    pub(super) id: SurfaceId,
     /// What the person knows its plugin as.
     pub(super) plugin: SharedString,
     pub(super) widget: surfaces::Widget,
@@ -57,7 +57,7 @@ impl Areas {
         }
         let mut next = Vec::new();
         let own = self.owners.iter();
-        for (of, owner) in own.filter(|(of, _)| self.allowed.contains(of)) {
+        for (of, owner) in own.filter(|(of, _)| self.standing.may(of)) {
             match &owner.files {
                 Some(files) => next.extend(files.lists(self.locale)),
                 None if owner.awaited => {
@@ -184,15 +184,17 @@ impl Workbench {
         };
     }
 
-    /// The area `key` in its frame. Around it is something that can have the focus, which is where
-    /// the keyboard goes when what had it in the area is there no more, however that went. Another
-    /// picture of the widget in one frame is empty: an area is one element.
+    /// The area `key` in its frame, or why nothing of its plugin shows there. Around it is something
+    /// that can have the focus, which is where the keyboard goes when what had it in the area is
+    /// there no more, however that went. Another picture of the widget in one frame is empty: an
+    /// area is one element.
     fn plugin_area(&mut self, key: &AreaKey, s: &Showing, cx: &mut Context<Self>) -> AnyElement {
         if !s.at.live() {
             return div().into_any_element();
         }
         let around = self.plugins.around(key, cx);
         let areas = self.plugins.areas.as_ref().map(|areas| areas.read(cx));
+        let shown = areas.map_or(Err(Why::NotRunning), |areas| areas.place(key));
         let open = areas.is_some_and(|areas| areas.answers(key));
         let lock = match (open, self.dragging()) {
             (true, _) => Lock::Open,
@@ -200,11 +202,14 @@ impl Workbench {
             (false, true) => Lock::Crossed,
             (false, false) => Lock::Locked,
         };
-        let area = areas.and_then(|areas| areas.area(key));
+        let shown = match shown {
+            Ok(area) => area.element(lock).into_any_element(),
+            Err(why) => self.empty_place(&around.notice, why.says(), why.starts(), s, cx),
+        };
         div()
             .size_full()
-            .track_focus(&around)
-            .children(area.map(|area| area.element(lock)))
+            .track_focus(&around.focus)
+            .child(shown)
             .into_any_element()
     }
 }

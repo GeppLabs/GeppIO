@@ -4,6 +4,7 @@
 
 use geppio_app_core::contributor;
 use geppio_app_core::surfaces;
+use geppio_core::workbench::model::UserBar;
 use geppio_core::workbench::product;
 use geppio_plugin_host::Control;
 use geppio_plugin_host::broker::DataChoice;
@@ -14,13 +15,19 @@ use gpui::{Bounds, Modifiers, Pixels, Point, WindowVisibility, point};
 use super::*;
 use crate::app_host::SWITCH_DEFER_MS;
 use crate::identity::kebab;
+use crate::plugins_start::{self, Had};
 use crate::testkit::{self, Profile};
 use crate::workbench::Workbench;
 
+mod asked;
 mod edited;
+mod timed;
+mod why;
 
 /// The widget that the tests place, of the first plugin.
 const WIDGET: &str = "one";
+/// What the first widget of a plugin that the window had in a frame says in the place of its area.
+const NOTICE: &str = "plugin-notice-1";
 
 /// The window, over a data folder of its own, and the host of its plugins.
 struct Desk {
@@ -49,6 +56,27 @@ fn draws() -> Script {
             guest.request(render(event.surface.as_str(), &own));
         }
     })()
+}
+
+/// A plugin that draws that in what comes into view, and fails with each press.
+fn fails() -> Script {
+    let own = drawn();
+    answering(move |event, guest| match &event.what {
+        UiHappened::Visible { shown: true } => {
+            guest.request(render(event.surface.as_str(), &own));
+        }
+        UiHappened::Activate { .. } => guest.breach(Breach::Trap),
+        _ => {}
+    })()
+}
+
+/// The plugins of the tests as GeppIO has them when it opens, each `enabled` or not.
+fn had(enabled: bool) -> Had {
+    let all = (0..PLUGINS.len()).map(|n| Installed {
+        enabled,
+        ..installed(n, "1.0.0")
+    });
+    plugins_start::tests::had(all.collect())
 }
 
 /// The type that the layout has for `widget`.
@@ -104,6 +132,7 @@ impl Desk {
             ..Folder::default()
         }));
         app.update(|wb, window, cx| {
+            wb.plugins.known = Known::of(&had(true));
             wb.show_plugins(reads(&views), window, cx);
             wb.follow_plugins(window, cx);
         });
@@ -164,7 +193,12 @@ impl Desk {
     /// The same in `area`.
     fn places_in(&mut self, area: &str) {
         self.app.click("edit-layout");
-        self.app.click(&tile(WIDGET));
+        self.puts(WIDGET, area);
+    }
+
+    /// Puts `widget` in `area` from the catalog, while the layout is edited.
+    fn puts(&mut self, widget: &str, area: &str) {
+        self.app.click(&tile(widget));
         self.app.click(&format!("catalog-place-{area}"));
         self.follow();
     }
@@ -201,16 +235,21 @@ impl Desk {
 
     /// Where the host was told that [`WIDGET`] is.
     fn told(&self) -> Placement {
-        self.placement(|area| area.told)
+        self.told_of(WIDGET)
+    }
+
+    /// The same of `widget`.
+    fn told_of(&self, widget: &str) -> Placement {
+        self.placement(widget, |area| area.told)
     }
 
     /// Where the window has [`WIDGET`], which the host may not have heard yet.
     fn wanted(&self) -> Placement {
-        self.placement(|area| area.wanted)
+        self.placement(WIDGET, |area| area.wanted)
     }
 
-    fn placement(&self, of_area: impl FnOnce(&Area) -> Placement) -> Placement {
-        let (of, surface) = at(WIDGET);
+    fn placement(&self, widget: &str, of_area: impl FnOnce(&Area) -> Placement) -> Placement {
+        let (of, surface) = at(widget);
         self.areas(|areas| {
             let own = areas.owners.get(&of);
             let area = own.and_then(|own| own.areas.get(&surface));
@@ -231,9 +270,63 @@ impl Desk {
         self.follow();
     }
 
+    /// The person presses the button of `widget`.
+    fn presses(&mut self, widget: &str) {
+        let (of, surface) = at(widget);
+        let button = self.areas(|areas| {
+            let area = &areas.owners[&of].areas[&surface];
+            format!("{}-send", area.id)
+        });
+        self.app.click(&button);
+        self.follow();
+    }
+
+    /// The plugin of `widget`, which [`fails`], does so until it is suspended.
+    fn stops_working(&mut self, widget: &str) {
+        for failure in 1..=3 {
+            if failure > 1 {
+                self.pass(60_000);
+            }
+            self.presses(widget);
+        }
+    }
+
+    /// Whether the keyboard is in the frame of `widget`.
+    fn is_in(&mut self, widget: &str) -> bool {
+        self.app.update(|wb, window, cx| {
+            let around = wb.plugins.around(&at(widget), cx);
+            around.focus.contains_focused(window, cx)
+        })
+    }
+
+    /// While the layout is edited, the person makes the bar `own` with the widgets of the types
+    /// `members`, which is in use from then on.
+    fn makes_bar(&mut self, own: &str, members: Vec<String>) {
+        let bar = UserBar {
+            id: format!("bar:{own}"),
+            name: own.into(),
+            user_named: true,
+            icon: "widgets".into(),
+            archived: false,
+            members,
+            positions: Default::default(),
+        };
+        self.app.update(|wb, _, cx| {
+            let store = &mut wb.store.waited();
+            let saved = wb.session.save_bar(&bar, &wb.ports.surfaces, store);
+            saved.expect("the bar in the draft");
+            cx.notify();
+        });
+    }
+
     /// The view that [`WIDGET`] has in the layout, as the ids on screen name it.
     fn view(&self) -> String {
-        let type_id = type_of(WIDGET);
+        self.view_of(WIDGET)
+    }
+
+    /// The same of `widget`.
+    fn view_of(&self, widget: &str) -> String {
+        let type_id = type_of(widget);
         self.app.read(|wb, _| {
             let mut views = wb.session.draft().organization.views.iter();
             let own = views.find(|view| view.type_id == type_id);
@@ -270,6 +363,30 @@ impl Desk {
         let (left, none) = (MouseButton::Left, Modifiers::none());
         self.app.cx().simulate_mouse_up(at, left, none);
         self.app.advance(Duration::from_secs(1));
+    }
+
+    /// What the place of [`WIDGET`] says of its plugin; `None` while the plugin's area is there.
+    fn reason(&mut self) -> Option<String> {
+        self.app.update(|_, window, _| window.refresh());
+        self.seen()
+    }
+
+    /// What the element `id` says in the last frame.
+    fn says(&mut self, id: &str) -> Option<String> {
+        let mut all = self.app.elements().into_iter();
+        let own = all.find(|own| own.id == id)?;
+        own.name.map(|name| name.to_string())
+    }
+
+    /// What the place of [`WIDGET`] says of its plugin in the last frame, which nothing here has
+    /// drawn: whoever changed it did.
+    fn seen(&mut self) -> Option<String> {
+        let missing = format!("missing-plugin-{}", self.view());
+        let all = self.app.elements().into_iter();
+        let mut says = all.filter(|own| own.id == missing.as_str() || own.id == NOTICE);
+        let own = says.next()?;
+        assert!(says.next().is_none(), "one place says one thing");
+        own.name.map(|name| name.to_string())
     }
 
     /// The plugin of [`WIDGET`] is another version from now on, whose manifest is that of the first
@@ -495,17 +612,7 @@ fn the_widgets_stay_when_the_plugins_thread_is_over(cx: &mut TestAppContext) {
 /// so many of them suspend the plugin.
 #[gpui::test]
 fn a_failed_plugin_keeps_its_widget_and_its_place(cx: &mut TestAppContext) {
-    let mut desk = Desk::alone(cx, |runtime| {
-        let own = drawn();
-        let fails = answering(move |event, guest| match &event.what {
-            UiHappened::Visible { shown: true } => {
-                guest.request(render(event.surface.as_str(), &own));
-            }
-            UiHappened::Activate { .. } => guest.breach(Breach::Trap),
-            _ => {}
-        });
-        runtime.script(FIRST, fails);
-    });
+    let mut desk = Desk::alone(cx, |runtime| runtime.script(FIRST, fails));
     desk.placed();
     let place = desk.frame();
     for failure in 1..=2 {
@@ -522,8 +629,8 @@ fn a_failed_plugin_keeps_its_widget_and_its_place(cx: &mut TestAppContext) {
     assert!(!desk.areas(|areas| areas.answers(&at(WIDGET))));
 }
 
-/// A plugin that is paused is not turned off: what it has stays, and takes nothing. Its view file
-/// would look as if it answered.
+/// A plugin that is paused is not turned off: its widget is there still, and takes nothing. Its view
+/// file would look as if it answered.
 #[gpui::test]
 fn a_paused_plugin_takes_no_act(cx: &mut TestAppContext) {
     let mut desk = Desk::alone(cx, |_| {});
@@ -531,10 +638,8 @@ fn a_paused_plugin_takes_no_act(cx: &mut TestAppContext) {
     let of = id(owner(WIDGET));
     desk.control().pause(of).expect("it is there");
     desk.follow();
-    assert!(desk.shows("file"), "what it drew went with its run");
-    let said = desk.said();
-    desk.click("send");
-    assert_eq!(desk.said(), said);
+    assert!(!desk.shows("drawn") && !desk.shows("file"));
+    assert!(!desk.areas(|areas| areas.answers(&at(WIDGET))));
     desk.control().resume(of).expect("it is there");
     desk.follow();
     let said = desk.said();
@@ -673,7 +778,7 @@ fn a_widget_out_of_view_is_hidden_from_its_plugin(cx: &mut TestAppContext) {
 fn the_focus_of_an_area_that_goes_has_a_place(cx: &mut TestAppContext) {
     // What takes it away, whether its frame stays, and whether its plugin draws there again.
     type Way = fn(&mut Desk, InstallationId);
-    let ways: [(&str, Way, bool, bool); 4] = [
+    let ways: [(&str, Way, bool, bool); 6] = [
         (
             "stopped",
             |desk, of| desk.control().stop(of).expect("it is there"),
@@ -683,6 +788,23 @@ fn the_focus_of_an_area_that_goes_has_a_place(cx: &mut TestAppContext) {
         ("updated", |desk, _| desk.updates(|_| {}), true, true),
         ("over", |desk, _| desk.ends(), true, false),
         (
+            "paused",
+            |desk, of| desk.control().pause(of).expect("it is there"),
+            true,
+            false,
+        ),
+        (
+            "stopped working",
+            |desk, _| {
+                desk.pass(60_000);
+                desk.presses(WIDGET);
+                desk.pass(60_000);
+                desk.presses(WIDGET);
+            },
+            true,
+            false,
+        ),
+        (
             "turned off",
             |desk, of| desk.control().disable(of).expect("it is there"),
             false,
@@ -690,14 +812,18 @@ fn the_focus_of_an_area_that_goes_has_a_place(cx: &mut TestAppContext) {
         ),
     ];
     for (way, goes, in_its_frame, again) in ways {
-        let mut desk = Desk::alone(cx, |_| {});
+        // The first press is a failure of its own there.
+        let mut desk = match way {
+            "stopped working" => Desk::alone(cx, |runtime| runtime.script(FIRST, fails)),
+            _ => Desk::alone(cx, |_| {}),
+        };
         desk.placed();
         desk.click("send");
         let focused = |desk: &mut Desk| {
             desk.app.update(|wb, window, cx| {
                 let around = wb.plugins.around(&at(WIDGET), cx);
                 let somewhere = window.focused(cx).is_some();
-                (around.contains_focused(window, cx), somewhere)
+                (around.focus.contains_focused(window, cx), somewhere)
             })
         };
         assert_eq!(focused(&mut desk), (true, true), "{way}");

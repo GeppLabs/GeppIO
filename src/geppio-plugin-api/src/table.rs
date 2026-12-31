@@ -175,7 +175,7 @@ impl TextTable {
     }
 }
 
-/// A plugin's checked texts. Only [`Texts::parse`] builds one.
+/// A plugin's checked texts. [`Texts::parse`] alone builds one with any text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Texts {
     en: TextTable,
@@ -183,6 +183,14 @@ pub struct Texts {
 }
 
 impl Texts {
+    /// Those of a plugin without text tables, which contributes nothing.
+    pub fn none() -> Texts {
+        Texts {
+            en: TextTable(BTreeMap::new()),
+            pt_br: None,
+        }
+    }
+
     /// Reads the English table and the pt-BR one, if the plugin gives one.
     pub fn parse(en: &[u8], pt_br: Option<&[u8]>) -> Result<Texts, ApiError> {
         let en = TextTable::parse(en, Locale::En)?;

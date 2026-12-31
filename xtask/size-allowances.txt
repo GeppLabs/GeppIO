@@ -1,5 +1,5 @@
 ../GeppUI/src/geppui-board/src/reflow.rs 818
-../GeppUI/src/geppui/src/editor/view.rs 2536
+../GeppUI/src/geppui/src/editor/view.rs 2489
 ../GeppUI/src/geppui/src/editor/view/find_widget.rs 1057
 src/geppio-core/src/workbench/commands.rs 841
 src/geppio-core/src/workbench/presentations.rs 851

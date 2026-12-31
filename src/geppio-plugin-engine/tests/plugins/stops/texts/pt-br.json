@@ -1,0 +1,9 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "stops.stop": "Parar de funcionar",
+    "stops.title": "Paradas",
+    "stops.works": "Início {0}"
+  }
+}

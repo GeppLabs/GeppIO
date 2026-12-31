@@ -17,11 +17,14 @@
 //! - **Which widgets there are** is known from the plugins' files ([`listed`]), and where each of
 //!   them is from what the window draws ([`placed`]). While the layout is edited every area is
 //!   locked: it draws, and nothing that is done there goes anywhere.
+//! - **An empty place says why** ([`why`]), and a widget **comes into view** when its plugin asks for
+//!   that as the answer to the last thing that the person did ([`into_view`]).
 
 mod acts;
 mod events;
 mod files;
 mod focus;
+mod into_view;
 mod jobs;
 mod listed;
 mod pace;
@@ -30,18 +33,20 @@ mod record;
 mod tells;
 #[cfg(any(test, feature = "automation"))]
 mod traced;
+mod why;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use geppio_app_core::plugins::{Plugins, Report, RequestNo};
 use geppio_plugin_api::{Capability, Locale, SurfaceName};
 use geppio_plugin_host::InstallationId;
-use geppio_plugin_host::broker::{self, Edition, InterfaceChange, Placement, Standing};
+use geppio_plugin_host::broker::{Edition, InterfaceChange, Placement, Standing};
 use geppio_plugin_ui::{Run, Surface};
 use gpui::{AnyWindowHandle, App, Context, IntoElement, Subscription, Task, Window};
 
 pub(crate) use files::{Files, ReadFiles};
 use focus::Asked;
+pub(crate) use into_view::ShowAsked;
 use jobs::Under;
 pub(crate) use listed::ListChanged;
 use listed::Listed;
@@ -49,6 +54,8 @@ pub(crate) use placed::{Placed, Seen};
 use record::{Area, Latest, Left, Owner};
 pub(crate) use tells::Drawing;
 use tells::{Sent, Speaker};
+use why::Standings;
+pub(crate) use why::{Known, Why};
 
 /// One area: a widget or a panel of an installed plugin.
 pub(crate) type AreaKey = (InstallationId, SurfaceName);
@@ -70,12 +77,9 @@ pub(crate) struct Areas {
     /// Whether the plugins' thread is to be told of the language.
     says_locale: bool,
     owners: BTreeMap<InstallationId, Owner>,
-    /// The plugins that may have widgets, as the host told last: it says so of one that the window
-    /// may hear of only in a later report, so this is no part of what is known of each.
-    allowed: BTreeSet<InstallationId>,
-    /// Those that nothing starts until the person has them go on: paused, or suspended after they
-    /// failed. What they show answers nothing meanwhile, so it takes nothing.
-    quiet: BTreeSet<InstallationId>,
+    standing: Standings,
+    /// The plugins that a host refused as it started.
+    refused: BTreeSet<InstallationId>,
     /// What was sent and is to be answered.
     sent: BTreeMap<RequestNo, Sent>,
     /// What is being prepared.
@@ -101,6 +105,9 @@ pub(crate) struct Areas {
     named: u64,
     left: Left,
     _heard: [Subscription; 2],
+    /// What times the frame that shows what a plugin drew.
+    #[cfg(any(test, feature = "automation"))]
+    pub(crate) paints: crate::channel::paint::Paints,
     /// What was prepared, in the order in which each began and showed.
     #[cfg(test)]
     prepared: Vec<(SurfaceName, bool)>,
@@ -134,8 +141,8 @@ impl Areas {
             locale: locale(crate::i18n::choice(cx).locale()),
             says_locale: false,
             owners: BTreeMap::new(),
-            allowed: BTreeSet::new(),
-            quiet: BTreeSet::new(),
+            standing: Standings::default(),
+            refused: BTreeSet::new(),
             sent: BTreeMap::new(),
             under: None,
             later: None,
@@ -150,6 +157,8 @@ impl Areas {
             named: 0,
             left: Left::default(),
             _heard: [language, acts::count_keys(cx)],
+            #[cfg(any(test, feature = "automation"))]
+            paints: crate::channel::paint::Paints::default(),
             #[cfg(test)]
             prepared: Vec::new(),
             #[cfg(test)]
@@ -165,6 +174,10 @@ impl Areas {
         // host started since.
         if report.over.is_some() {
             self.is_over(cx);
+        }
+        for (installation, _) in report.refused {
+            self.refused.insert(installation);
+            cx.notify();
         }
         for (no, answer) in report.answers {
             self.answered(no, &answer, cx);
@@ -190,27 +203,16 @@ impl Areas {
         standing: Option<Standing>,
         cx: &mut Context<Self>,
     ) {
-        let run = standing.map(|own| own.run);
-        let quiet = matches!(run, Some(broker::Run::Paused | broker::Run::Suspended));
-        let moved = if quiet {
-            self.quiet.insert(installation)
-        } else {
-            self.quiet.remove(&installation)
-        };
-        if moved {
-            // Whoever draws its areas locks them, or opens them again.
+        let before = self.standing.may(&installation);
+        if self.standing.told(installation, standing) {
+            // Whoever draws its areas locks them or opens them again, or says why they are empty.
             cx.notify();
         }
-        // The person turned it off, as if it were not there: it has what it was given all the same.
-        let off = run == Some(broker::Run::Disabled);
-        let may = !off && standing.is_some_and(|own| own.widgets);
-        let again = if may {
+        let may = self.standing.may(&installation);
+        if may {
             self.over = false;
-            self.allowed.insert(installation)
-        } else {
-            self.allowed.remove(&installation);
-            false
-        };
+        }
+        let again = may && !before;
         self.relist = true;
         let Some(owner) = self.owners.get_mut(&installation) else {
             return;
@@ -276,9 +278,15 @@ impl Areas {
         owner.areas.get(surface)?.surface.clone()
     }
 
+    /// The next frame shows what a plugin drew or set: test builds time it.
+    fn is_timed(&self) {
+        #[cfg(any(test, feature = "automation"))]
+        self.paints.note(crate::automation::Shown::Plugin);
+    }
+
     /// Whether something comes of what the person does in the area `key`.
     pub(crate) fn answers(&self, key: &AreaKey) -> bool {
-        !self.locked && !self.quiet.contains(&key.0)
+        !self.locked && !self.standing.quiet(&key.0)
     }
 
     /// `surface` shows nothing, nor what is on its way there.
@@ -331,7 +339,7 @@ impl Areas {
             // Whoever draws the window has something to put in the area's place.
             cx.notify();
         }
-        let may = self.allowed.contains(installation);
+        let may = self.standing.may(installation);
         owner.shows_file(surface, may, &mut self.left);
     }
 
@@ -339,8 +347,9 @@ impl Areas {
     fn is_over(&mut self, cx: &mut Context<Self>) {
         self.over = true;
         self.sent.clear();
-        self.allowed.clear();
-        self.quiet.clear();
+        self.standing.clear();
+        // What is empty says why, also where nothing was drawn.
+        cx.notify();
         self.says_locale = false;
         let all: Vec<_> = self.owners.keys().copied().collect();
         for installation in all {
@@ -408,8 +417,12 @@ impl Areas {
                 act,
                 left_ms,
             } => self.asks_focus((installation, surface), target, (act, left_ms), cx),
-            // Nothing opens because a plugin asks for it yet.
-            InterfaceChange::Show { .. } => {}
+            InterfaceChange::Show {
+                installation,
+                surface,
+                act,
+                left_ms,
+            } => Self::asks_show((installation, surface), (act, left_ms), cx),
         }
     }
 
@@ -444,7 +457,7 @@ impl Areas {
             cx.notify();
             self.reads(installation, edition, cx);
         } else {
-            let may = self.allowed.contains(&installation);
+            let may = self.standing.may(&installation);
             owner.is_over(may, &mut self.left, cx);
         }
     }

@@ -12,9 +12,11 @@ use std::time::{Duration, Instant};
 
 use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem, Viewers};
 use geppio_fs::{Disk, Profile, Writer};
-use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, Window};
+use geppio_plugin_host::broker::Placement;
+use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, SharedString, Window};
 
-use crate::areas::{self, AreaKey, Areas, Files, ListChanged, Placed, Seen};
+use crate::areas::{self, AreaKey, Areas, Files, Known, ListChanged, Placed, Seen, ShowAsked, Why};
+use crate::automation::Shown;
 use crate::crash::now_seconds;
 use crate::plugins_start::{self, Had};
 use crate::plugins_told::Told;
@@ -78,7 +80,18 @@ pub struct PluginsHere {
     pub(crate) owes_list: bool,
     /// What is around each of them in its frame: one for each widget that was in a frame since the
     /// window opened, so no more than the installed plugins have declared.
-    around: BTreeMap<AreaKey, FocusHandle>,
+    around: BTreeMap<AreaKey, Around>,
+    /// The plugins that GeppIO has, for what the place of a widget says that nobody lists.
+    pub(crate) known: Vec<Known>,
+}
+
+/// What is around an area in its frame.
+#[derive(Clone)]
+pub(crate) struct Around {
+    pub(crate) focus: FocusHandle,
+    /// The id of what its place says while nothing of its plugin shows there. It is made of a number
+    /// of its own, never of a name that a plugin gives: two of them may give the same.
+    pub(crate) notice: SharedString,
 }
 
 impl PluginsHere {
@@ -93,17 +106,34 @@ impl PluginsHere {
     }
 
     /// What is around the area `key` in its frame.
-    pub(crate) fn around(&mut self, key: &AreaKey, cx: &App) -> FocusHandle {
+    pub(crate) fn around(&mut self, key: &AreaKey, cx: &App) -> Around {
+        let number = self.around.len() + 1;
         let around = self.around.entry(key.clone());
-        around.or_insert_with(|| cx.focus_handle()).clone()
+        let around = around.or_insert_with(|| Around {
+            focus: cx.focus_handle(),
+            notice: format!("plugin-notice-{number}").into(),
+        });
+        around.clone()
+    }
+
+    /// Why the layout's widget of the type `type_id`, which is a plugin's, is not listed.
+    pub(crate) fn why_missing(&self, type_id: &str, cx: &App) -> Why {
+        let Some(known) = Known::find(&self.known, type_id) else {
+            return Why::NotInstalled;
+        };
+        match &self.areas {
+            Some(areas) => areas.read(cx).why_missing(known, type_id),
+            None => known.untold(false, false),
+        }
     }
 }
 
 impl Workbench {
     /// Starts the plugins of `had`, and the task that takes what their thread tells; each of them
     /// sees the projects that the person shared with it. When none is to run there is none of this,
-    /// and the list of projects is not read for it.
+    /// and the list of projects is not read for it; the window knows all the same which there are.
     pub(crate) fn start_plugins(&mut self, had: &Had, window: &Window, cx: &mut Context<Self>) {
+        self.plugins.known = Known::of(had);
         if !had.runs() {
             return;
         }
@@ -145,8 +175,16 @@ impl Workbench {
         let plugins = self.plugins.held.thread.clone();
         let window = (window.window_handle(), self.plugins.drawing.clone());
         let areas = cx.new(|cx| Areas::new(plugins, read, window, cx));
+        #[cfg(any(test, feature = "automation"))]
+        areas.update(cx, |areas, _| {
+            areas.paints = self.automation.paints.clone();
+        });
         cx.subscribe(&areas, |wb, _, _: &ListChanged, cx| wb.list_plugins(cx))
             .detach();
+        cx.subscribe(&areas, |wb, _, asked: &ShowAsked, cx| {
+            wb.brings_into_view(asked, cx);
+        })
+        .detach();
         self.plugins.areas = Some(areas);
     }
 
@@ -175,6 +213,9 @@ impl Workbench {
         };
         if let Some((placements, locked)) = self.plugins.placed.moved(seen, &frames) {
             let placements = placements.clone();
+            if placements.values().any(|at| *at == Placement::Shown) {
+                self.automation.shown(Shown::Plugin);
+            }
             cx.defer_in(window, move |_, _, cx| {
                 areas.update(cx, |areas, cx| {
                     areas.lock(locked, cx);

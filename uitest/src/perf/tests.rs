@@ -230,7 +230,10 @@ fn scenarios_are_selected_by_name_or_budget() {
     let slow = |s: &&Scenario| s.budget_id == super::catalog::BY_NAME;
     let slow = SCENARIOS.iter().filter(slow).count();
     assert_eq!(selected(&[]).len(), SCENARIOS.len() - slow);
-    assert_eq!(selected(&["t1"]), ["t1-typing", "t1-find", "t1-carets"]);
+    assert_eq!(
+        selected(&["t1"]),
+        ["t1-typing", "t1-find", "t1-carets", "t1-plugin"]
+    );
     assert_eq!(
         selected(&["t2"]),
         [
@@ -239,7 +242,8 @@ fn scenarios_are_selected_by_name_or_budget() {
             "t2-explorer",
             "t2-explorer-bar",
             "t2-explorer-folder",
-            "t2-search"
+            "t2-search",
+            "t2-plugin"
         ]
     );
     assert_eq!(selected(&["t2-explorer"]), ["t2-explorer"]);

@@ -43,6 +43,8 @@ fn the_scenarios_without_a_budget_are_chosen_together_or_by_name() {
             "t-open-file-1m",
             "t-follow-file",
             "t-follow-file-1m",
+            "t-plugin-answer",
+            "t-plugin-back",
             "t-explorer-create",
             "t-explorer-follow",
             "t-explorer-follow-20000"

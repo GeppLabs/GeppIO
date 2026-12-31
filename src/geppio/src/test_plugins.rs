@@ -73,6 +73,11 @@ const PLUGINS: &[TestPlugin] = &[
         ["texts/en.json", "texts/pt-br.json", "views/form.json"]
     ),
     plugin!("long-names", 0xf2, ["texts/en.json", "texts/pt-br.json"]),
+    plugin!(
+        "stops",
+        0xf3,
+        ["texts/en.json", "texts/pt-br.json", "views/stops.json"]
+    ),
 ];
 
 /// Why a start with test plugins ends before its window.

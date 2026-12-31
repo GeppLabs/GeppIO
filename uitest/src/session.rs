@@ -400,6 +400,29 @@ impl Session {
         })
     }
 
+    /// Waits until `finds` has something in the elements on screen (`tree`) and the application state,
+    /// read one after the other, for at most `limit`: what a plugin drew is in no state. `None` once
+    /// that time is over.
+    pub fn look_for<T>(
+        &mut self,
+        limit: Duration,
+        description: &str,
+        finds: impl Fn(&Value, &Value) -> Option<T>,
+    ) -> Result<Option<T>, Failure> {
+        self.step(format!("look for {description}"), |s| {
+            let deadline = Instant::now() + limit;
+            loop {
+                let tree = s.request(json!({"cmd": "tree"}), Duration::ZERO)?;
+                let state = s.request(json!({"cmd": "state"}), Duration::ZERO)?;
+                let found = finds(&tree, &state);
+                if found.is_some() || Instant::now() >= deadline {
+                    return Ok(found);
+                }
+                s.idle()?;
+            }
+        })
+    }
+
     /// The state fields every later snapshot keeps (besides the elements on screen).
     pub fn keep_state(&mut self, fields: &[&'static str]) {
         self.fields = fields.to_vec();

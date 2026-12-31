@@ -7,7 +7,7 @@ use std::slice::from_ref;
 use std::time::Duration;
 
 use geppio_app_core::questions::test_dialogs;
-use geppio_core::document::groups::close_tabs_feedback;
+use geppio_core::document::groups::{Side, close_tabs_feedback};
 use geppio_core::document::registry::{DocumentId, SaveStatus, named_error};
 use geppio_core::document::session::DRAFT_REFUSED;
 use geppio_core::document::{DocumentError, SESSION_COUNT, dialogs};
@@ -18,7 +18,7 @@ use gpui::{SharedString, TestAppContext};
 
 use super::tests_document_follow::{NEXT, QUIET, deletes, follow, types, writes};
 use super::tests_explorer::{open_project, row_of};
-use super::tests_explorer_saved::{close_tab, current};
+use super::tests_explorer_saved::{close_tab, current, rename_to};
 use super::tests_said::{Said, Voice, says, so};
 use crate::document_follow::REST;
 use crate::i18n::{Msg, Text};
@@ -361,6 +361,33 @@ fn a_save_as_the_tab_closes_is_said_with_the_file_s_name(cx: &mut TestAppContext
         voice.said(app),
         [about("notes.txt", SaveStatus::Saved.label())]
     );
+}
+
+/// A blank that is no space has a mark in code, where it does something else than a space, and none in
+/// prose. Which of them a document is goes by its name, also by one that it gets while it is open.
+#[gpui::test]
+fn a_blank_that_is_no_space_has_a_mark_but_in_prose(cx: &mut TestAppContext) {
+    let mut opened = open_project(cx);
+    let (app, project) = opened.parts();
+    let text = "rm\u{a0}-r\n";
+    std::fs::write(project.join("notes.txt"), text).expect("a file of the test project");
+    follow(app, "notes.txt");
+    let shown = |app: &mut ViewTest<Workbench>| {
+        let id = app.read(|wb, _| wb.documents.current_id());
+        let id = id.expect("an open document").0;
+        let editor = format!("editor-{:?}-{id}", Side::Left).to_lowercase();
+        let all = app.elements().into_iter();
+        all.filter(|own| own.id == editor).find_map(|own| own.value)
+    };
+    assert_eq!(shown(app).as_deref(), Some("rm\u{a0}-r"));
+    rename_to(app, "notes.ps1");
+    app.advance(QUIET);
+    assert_eq!(shown(app).as_deref(), Some("rm\u{fffd}-r"));
+    rename_to(app, "notes.MD");
+    app.advance(QUIET);
+    assert_eq!(shown(app).as_deref(), Some("rm\u{a0}-r"));
+    let kept = std::fs::read_to_string(project.join("notes.MD")).expect("the file");
+    assert_eq!(kept, text, "a mark is never in the text");
 }
 
 /// A text that is too large for a tab: each key is refused, which is said once, and again after a

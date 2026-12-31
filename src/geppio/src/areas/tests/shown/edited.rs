@@ -1,7 +1,6 @@
 //! Editing the layout starts no plugin: one that was at work goes on, and one whose run ends
 //! meanwhile, however that came, is back as Edit ends, or later when the person stopped it.
 
-use geppio_core::workbench::model::UserBar;
 use geppio_plugin_host::broker::IDLE_MS;
 
 use super::*;
@@ -129,21 +128,7 @@ fn a_widget_of_two_bars_is_on_screen_once(cx: &mut TestAppContext) {
     let mut desk = Desk::alone(cx, |_| {});
     desk.places_in("sidebar");
     for (own, members) in [("with", vec![type_of(WIDGET)]), ("without", Vec::new())] {
-        let bar = UserBar {
-            id: format!("bar:{own}"),
-            name: own.into(),
-            user_named: true,
-            icon: "widgets".into(),
-            archived: false,
-            members,
-            positions: Default::default(),
-        };
-        desk.app.update(|wb, _, cx| {
-            let store = &mut wb.store.waited();
-            let saved = wb.session.save_bar(&bar, &wb.ports.surfaces, store);
-            saved.expect("the bar in the draft");
-            cx.notify();
-        });
+        desk.makes_bar(own, members);
     }
     desk.click_on("edit-conclude");
     // The one that was made last is in use.

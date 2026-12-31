@@ -1,0 +1,9 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "stops.stop": "Stop working",
+    "stops.title": "Stops",
+    "stops.works": "Start {0}"
+  }
+}

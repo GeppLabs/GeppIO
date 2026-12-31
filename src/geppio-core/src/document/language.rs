@@ -88,10 +88,28 @@ pub fn document_language(name: &str) -> DocumentLanguage {
     }
 }
 
+/// Whether a file of this name is prose, by its last extension, case-insensitive. Anything else may be
+/// code, where a blank that is no space makes a difference and is marked.
+pub fn is_prose(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let extension = name.rsplit_once('.').map(|(_, own)| own);
+    matches!(extension, Some("txt" | "md" | "markdown"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use geppio_i18n::{Locale, text};
+
+    #[test]
+    fn prose_goes_by_the_extension() {
+        for name in ["notes.txt", "README.MD", "a.b.markdown"] {
+            assert!(is_prose(name), "{name}");
+        }
+        for name in ["a.rs", "a.md.ps1", "Makefile", "txt", "a.md."] {
+            assert!(!is_prose(name), "{name}");
+        }
+    }
 
     #[test]
     fn extensions_ids_and_labels() {
