@@ -124,17 +124,17 @@ pub(crate) fn restore_button(
     t: Theme,
     window: &gpui::Window,
     cx: &mut gpui::App,
-) -> gpui::Stateful<Div> {
+) -> geppui::Pressable {
     let focus = geppui::focus::handle(&id, window, cx);
-    div()
-        .automation_id(kebab(&id))
-        .accessible(gpui::Role::Button, aria)
-        .when(!disabled, |el| el.track_focus(&focus))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
+    geppui::pressable(kebab(&id))
+        .name(aria)
+        .disabled(disabled)
+        .dimmed(Some(0.45))
+        .focus(Some(focus))
+        .hover_style(move |s| {
+            s.bg(t.accent_soft)
+                .border_color(t.accent_border)
+                .text_color(t.accent)
         })
         .flex_1()
         .min_w_0()
@@ -151,13 +151,5 @@ pub(crate) fn restore_button(
         .text_size(m.px(9.0))
         .font_weight(css_weight(600.0))
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .when(disabled, |el| el.opacity(0.45))
-        .when(!disabled, |el| {
-            el.cursor_pointer().hover(move |s| {
-                s.bg(t.accent_soft)
-                    .border_color(t.accent_border)
-                    .text_color(t.accent)
-            })
-        })
         .child(label)
 }

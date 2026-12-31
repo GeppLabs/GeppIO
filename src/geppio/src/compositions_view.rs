@@ -22,7 +22,7 @@ use geppio_core::workbench::portable_compositions::{
 };
 use geppio_core::workbench::{ApplyMode, Composition, CompositionMode, WorkbenchSnapshot};
 use geppui::{
-    Accessible, AnchorHandle, Announce, AutomationId, DialogButtonKind, Metrics, Placement,
+    Accessible, AnchorHandle, Announce, AutomationId, DialogButtonKind, Metrics, Placement, Ring,
     TextField, Theme, Transition, anchor_probe, checkbox, css_weight, dialog, dialog_button, icon,
     menu_item, popover, text_action,
 };
@@ -1335,6 +1335,7 @@ impl Workbench {
                 // The tile button is focusable: Enter applies the format and
                 // Alt+arrows reorder.
                 let focus = geppui::focus::handle(format!("composition-tile-{id}"), window, cx);
+                let ring = Ring::of(&focus, gpui::px(2.0), window, cx);
                 let saved_panel = !favorites_tab;
                 // `IconButton` names: `aria-label` and `title`.
                 let pin_label = tr.f(
@@ -1397,98 +1398,98 @@ impl Workbench {
                     }))
                     .child(anchor_probe(&anchor))
                     .child(
-                        div()
-                            .automation_id(kebab(&format!("composition-tile-{tile_id}")))
-                            .accessible_role(gpui::Role::Button)
-                            .accessible_name(tr.f(Msg::CompositionsApplyFormatNamed, &[&name]))
-                            .w_full()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .px(m.px(7.0))
-                            .py(m.px(8.0))
-                            .rounded(m.px(9.0))
-                            .border(m.border(1.0))
-                            .border_color(if editing_this {
-                                t.accent
-                            } else if item.system && editing_this {
-                                t.accent_border
-                            } else {
-                                t.border
-                            })
-                            .when(editing_this, |el| el.bg(t.accent_soft))
-                            .when(!editing_this, |el| el.hover(move |s| s.bg(t.control_hover)))
-                            .text_size(m.px(11.0))
-                            .line_height(m.px(18.0))
-                            .track_focus(&focus)
-                            .focus_visible(move |s| {
-                                s.shadow(vec![
-                                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.accent)
-                                        .spread_radius(m.px(2.0)),
-                                ])
-                            })
-                            .when(reorder, |el| el.cursor_grab())
-                            .when(!reorder, |el| el.cursor_pointer())
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, e: &MouseDownEvent, _, cx| {
-                                    if !this.library_reorder_enabled(cx) {
+                        ring.around(
+                            div()
+                                .automation_id(kebab(&format!("composition-tile-{tile_id}")))
+                                .accessible_role(gpui::Role::Button)
+                                .accessible_name(tr.f(Msg::CompositionsApplyFormatNamed, &[&name]))
+                                .w_full()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .px(m.px(7.0))
+                                .py(m.px(8.0))
+                                .rounded(m.px(9.0))
+                                .border(m.border(1.0))
+                                .border_color(if editing_this {
+                                    t.accent
+                                } else if item.system && editing_this {
+                                    t.accent_border
+                                } else {
+                                    t.border
+                                })
+                                .when(editing_this, |el| el.bg(t.accent_soft))
+                                .when(!editing_this, |el| el.hover(move |s| s.bg(t.control_hover)))
+                                .text_size(m.px(11.0))
+                                .line_height(m.px(18.0))
+                                .track_focus(&focus)
+                                .when(reorder, |el| el.cursor_grab())
+                                .when(!reorder, |el| el.cursor_pointer())
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, e: &MouseDownEvent, _, cx| {
+                                        if !this.library_reorder_enabled(cx) {
+                                            return;
+                                        }
+                                        let m = this.metrics;
+                                        let pos = (m.css(e.position.x), m.css(e.position.y));
+                                        let origin = this
+                                            .compositions
+                                            .anchors
+                                            .get(&tile_id2)
+                                            .and_then(AnchorHandle::bounds)
+                                            .map_or(pos, |b| {
+                                                (m.css(b.origin.x), m.css(b.origin.y))
+                                            });
+                                        this.library_tile_down(
+                                            &tile_id2,
+                                            pos,
+                                            origin,
+                                            order_for_drag.clone(),
+                                        );
+                                    }),
+                                )
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if this
+                                        .compositions
+                                        .landing
+                                        .as_ref()
+                                        .is_some_and(|l| l.id == tile_id)
+                                    {
                                         return;
                                     }
-                                    let m = this.metrics;
-                                    let pos = (m.css(e.position.x), m.css(e.position.y));
-                                    let origin = this
-                                        .compositions
-                                        .anchors
-                                        .get(&tile_id2)
-                                        .and_then(AnchorHandle::bounds)
-                                        .map_or(pos, |b| (m.css(b.origin.x), m.css(b.origin.y)));
-                                    this.library_tile_down(
-                                        &tile_id2,
-                                        pos,
-                                        origin,
-                                        order_for_drag.clone(),
-                                    );
-                                }),
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                if this
-                                    .compositions
-                                    .landing
-                                    .as_ref()
-                                    .is_some_and(|l| l.id == tile_id)
-                                {
-                                    return;
-                                }
-                                this.apply_library(&tile_id, ApplyMode::Format, cx)
-                            }))
-                            .on_key_down(cx.listener(move |this, e: &gpui::KeyDownEvent, _, cx| {
-                                let k = &e.keystroke;
-                                if !k.modifiers.alt {
-                                    return;
-                                }
-                                let offset = match k.key.as_str() {
-                                    "left" => -1,
-                                    "right" => 1,
-                                    "up" => -3,
-                                    "down" => 3,
-                                    _ => return,
-                                };
-                                this.reorder_by(&key_id, offset, cx);
-                                cx.stop_propagation();
-                            }))
-                            .child(thumbnail(item, thumb_w.max(10.0), 46.0, m, t))
-                            .child(
-                                div()
-                                    .mt(m.px(6.0))
-                                    .w_full()
-                                    .text_center()
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .opacity(name_opacity)
-                                    .child(name.clone()),
-                            ),
+                                    this.apply_library(&tile_id, ApplyMode::Format, cx)
+                                }))
+                                .on_key_down(cx.listener(
+                                    move |this, e: &gpui::KeyDownEvent, _, cx| {
+                                        let k = &e.keystroke;
+                                        if !k.modifiers.alt {
+                                            return;
+                                        }
+                                        let offset = match k.key.as_str() {
+                                            "left" => -1,
+                                            "right" => 1,
+                                            "up" => -3,
+                                            "down" => 3,
+                                            _ => return,
+                                        };
+                                        this.reorder_by(&key_id, offset, cx);
+                                        cx.stop_propagation();
+                                    },
+                                ))
+                                .child(thumbnail(item, thumb_w.max(10.0), 46.0, m, t))
+                                .child(
+                                    div()
+                                        .mt(m.px(6.0))
+                                        .w_full()
+                                        .text_center()
+                                        .overflow_hidden()
+                                        .whitespace_nowrap()
+                                        .text_ellipsis()
+                                        .opacity(name_opacity)
+                                        .child(name.clone()),
+                                ),
+                        ),
                     )
                     // "Formato" / "Widgets".
                     .child(
@@ -1786,6 +1787,9 @@ impl Workbench {
                     .min_h_0()
                     .mx(m.px(11.0))
                     .px(m.px(11.0))
+                    // The ring of the first row and that of the last one have room.
+                    .my(gpui::px(-2.0))
+                    .py(gpui::px(2.0))
                     .overflow_y_scroll()
                     .track_scroll(&self.compositions.scroll)
                     .child(
@@ -1880,6 +1884,7 @@ impl Workbench {
         &mut self,
         m: Metrics,
         t: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let tr = crate::i18n::tr(cx);
@@ -1923,6 +1928,7 @@ impl Workbench {
                 .grid
                 .bounds()
                 .map_or(139.0, |b| (m.css(b.size.width) - 18.0) / 3.0);
+            let under_drag = m.px(-8.0);
             out.push(
                 crate::layers::drag_picture(
                     div()
@@ -1946,7 +1952,7 @@ impl Workbench {
                                 gpui::hsla(0.0, 0.0, 0.0, 0.4),
                             )
                             .blur_radius(m.px(22.0))
-                            .spread_radius(m.px(-8.0)),
+                            .spread_radius(under_drag),
                         ])
                         .text_size(m.px(11.0))
                         .line_height(m.px(18.0))
@@ -2065,7 +2071,7 @@ impl Workbench {
             out.push(self.save_dialog(m, t, tr, cx));
         }
         if let Some(replace) = self.compositions.replace.clone() {
-            out.push(self.replace_dialog(&replace, &all, m, t, tr, cx));
+            out.push(self.replace_dialog(&replace, &all, m, t, window, cx));
         }
         if self.compositions.import.is_some() {
             out.push(self.import_dialog(m, t, tr, cx));
@@ -2312,9 +2318,10 @@ impl Workbench {
         all: &[Composition],
         m: Metrics,
         t: Theme,
-        tr: Tr,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let tr = crate::i18n::tr(cx);
         let org = self.session.draft().organization.clone();
         let name = all
             .iter()
@@ -2333,24 +2340,15 @@ impl Workbench {
                 let pin = org.default_composition.as_deref() == Some(item.id.as_str());
                 let key = SharedString::from(format!("composition-replace-{id}"));
                 let focus = self.controls.handle(&key, cx);
-                div()
+                let ring = Ring::of(&focus, gpui::px(2.0), window, cx);
+                let card = div()
                     .automation_id(kebab(&key))
                     .accessible_role(gpui::Role::Button)
                     .accessible_name(
                         tr.f(Msg::CompositionsReplaceNamed, &[&display_name(item, tr)]),
                     )
-                    .accessible_toggled(if pressed {
-                        gpui::Toggled::True
-                    } else {
-                        gpui::Toggled::False
-                    })
+                    .accessible_toggled(pressed.into())
                     .track_focus(&focus)
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
                     .relative()
                     .flex_1()
                     .min_w_0()
@@ -2394,8 +2392,8 @@ impl Workbench {
                                     .rotate_half_turns(0.25),
                             ),
                         )
-                    })
-                    .into_any_element()
+                    });
+                ring.around(card).into_any_element()
             })
             .collect();
         let mut rows = Vec::new();

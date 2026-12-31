@@ -3,10 +3,10 @@
 //! lists come with the snapshot.
 use geppio_core::git::labels::{self, Group, Layer};
 use geppio_core::git::{GitChange, GitSnapshot};
-use geppui::{Accessible, Metrics, Theme, titled};
+use geppui::{Accessible, Metrics, titled};
 use gpui::{
     Context, Div, InteractiveElement, ParentElement, SharedString, StatefulInteractiveElement,
-    Styled, div, prelude::FluentBuilder,
+    Styled, Window, div, prelude::FluentBuilder,
 };
 
 use super::{Surface, file_label::file_label, plain_control};
@@ -29,7 +29,8 @@ impl Workbench {
         surface: Surface,
         snapshot: &GitSnapshot,
         live: bool,
-        look: (Metrics, Theme),
+        m: Metrics,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         // The whole project's answer, owed or on its way, will replace these rows. While some
@@ -42,10 +43,11 @@ impl Workbench {
             list = list.child(div().child(crate::i18n::tr(cx).t(labels::CLEAN)));
         }
         for (group, rows) in snapshot.groups() {
-            let mut shown = Self::git_heading(surface, group, look.0, cx);
+            let mut shown = Self::git_heading(surface, group, m, cx);
             let place = (surface, group.layer);
             for change in rows {
-                shown = shown.child(self.git_row(place, change, (disabled, waits), look, cx));
+                let flags = (disabled, waits);
+                shown = shown.child(self.git_row(place, change, flags, m, window, cx));
             }
             list = list.child(shown);
         }
@@ -77,7 +79,8 @@ impl Workbench {
         (surface, layer): (Surface, Layer),
         change: &GitChange,
         (disabled, waits): (bool, bool),
-        (m, t): (Metrics, Theme),
+        m: Metrics,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let tr = crate::i18n::tr(cx);
@@ -92,7 +95,7 @@ impl Workbench {
         let tip = tr.t(labels::action_tip(change, layer, waits));
         let (id, trigger) = (change.id, file_id.clone());
         let from_window = surface == Surface::Window;
-        let file = plain_control(file_id.clone(), disabled, t, self.controls, cx)
+        let file = plain_control(file_id.clone(), disabled, self.controls, window, cx)
             .accessible_name(own_path(&change.name))
             .flex()
             .flex_1()
@@ -117,16 +120,22 @@ impl Workbench {
             );
         let action_disabled = disabled || !allowed;
         let stage = layer == Layer::Working;
-        let action = plain_control(action_id.clone(), action_disabled, t, self.controls, cx)
-            .accessible_name(tr.f(labels::action_named(layer), &[&change.name]))
-            .flex_none()
-            .p(m.px(4.0))
-            .text_size(m.px(10.0))
-            .line_height(m.px(13.0))
-            .when(!action_disabled, |el| {
-                el.on_click(cx.listener(move |this, _, _, cx| this.git_mutate(stage, id, cx)))
-            })
-            .child(label);
+        let action = plain_control(
+            action_id.clone(),
+            action_disabled,
+            self.controls,
+            window,
+            cx,
+        )
+        .accessible_name(tr.f(labels::action_named(layer), &[&change.name]))
+        .flex_none()
+        .p(m.px(4.0))
+        .text_size(m.px(10.0))
+        .line_height(m.px(13.0))
+        .when(!action_disabled, |el| {
+            el.on_click(cx.listener(move |this, _, _, cx| this.git_mutate(stage, id, cx)))
+        })
+        .child(label);
         let names = change.previous.iter().chain([&change.name]);
         let names: Vec<&str> = names.map(String::as_str).collect();
         let title = joined(&names, " → ");

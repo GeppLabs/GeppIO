@@ -87,6 +87,8 @@ mod tests_quick_open;
 #[cfg(test)]
 pub(crate) mod tests_rest;
 #[cfg(test)]
+mod tests_rings;
+#[cfg(test)]
 mod tests_said;
 #[cfg(test)]
 mod tests_status;

@@ -64,6 +64,7 @@ impl Workbench {
         m: Metrics,
         t: Theme,
         rail: geppio_core::Rect,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let tr = crate::i18n::tr(cx);
@@ -115,7 +116,7 @@ impl Workbench {
             })
             .collect();
         // The account controls both rails share.
-        let footer = self.rail_account(m, t, tr, cx).into();
+        let footer = self.rail_account(m, t, tr, window, cx).into();
         let scroll = self.apps.ui.rail_scroll.clone();
         self.rail_frame(
             m,

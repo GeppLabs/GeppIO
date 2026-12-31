@@ -15,9 +15,9 @@ use geppio_app_core::ui::{as_button, chip};
 use geppio_core::workbench::active_placements;
 use geppio_core::workbench::names::widget_count;
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, Brightness, DialogButtonKind, TextField, checkbox,
-    css_weight, dialog, dialog_button, icon, menu_item, own_order, popover, popover_heading,
-    select, switch, text_action, wrapped_text,
+    Accessible, AnchorHandle, AutomationId, Brightness, DialogButtonKind, Ring, TextField,
+    checkbox, css_weight, dialog, dialog_button, icon, input_frame, menu_item, own_order, popover,
+    popover_heading, select, switch, text_action, wrapped_text,
 };
 use gpui::{
     AnyElement, App, AppContext, Context, Div, Entity, FocusHandle, InteractiveElement,
@@ -220,14 +220,14 @@ impl Workbench {
         };
         vec![match menu {
             Menu::Profile => self.profile_menu(m, t, tr, cx),
-            Menu::About => self.about_dialog(m, t, tr, cx),
-            Menu::Settings => self.settings_dialog(m, t, tr, cx),
+            Menu::About => self.about_dialog(m, t, tr, window, cx),
+            Menu::Settings => self.settings_dialog(m, t, tr, window, cx),
             Menu::Notifications => self.notification_center(m, t, tr, window, cx),
             Menu::Project => self.project_menu(m, t, tr, cx),
-            Menu::Rename => self.rename_dialog(m, t, tr, window, cx),
+            Menu::Rename => self.rename_dialog(m, t, tr, cx),
             Menu::Info => self.info_dialog(m, t, tr, cx),
             Menu::Plugins => self.plugins_popover(tr, cx),
-            Menu::Apps => self.apps_popover(m, t, cx),
+            Menu::Apps => self.apps_popover(m, t, window, cx),
             Menu::OrganizeTabs => self.document_organize_menu(m, cx),
             Menu::DraftRecovery => self.recovery_popover(m, window, cx),
         }]
@@ -335,6 +335,7 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         tr: Tr,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let done = div()
@@ -359,7 +360,8 @@ impl Workbench {
             )
             .child(tr.t(Msg::AboutDone));
         let focus = self.controls.handle("about-done", cx);
-        let done = as_button(done, &focus, tr.t(Msg::AboutDone), t);
+        let (done, ring) = as_button(done, &focus, tr.t(Msg::AboutDone), window, cx);
+        let done = ring.around(done);
         dialog("about", tr.t(Msg::AboutTitle))
             .on_dismiss(self.close_handler(cx))
             .child(
@@ -413,6 +415,7 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         tr: Tr,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let dark = t.brightness == Brightness::Dark;
@@ -488,7 +491,7 @@ impl Workbench {
                     "settings-theme-dark"
                 };
                 let pressed = light == !dark;
-                as_button(
+                let (card, ring) = as_button(
                     card.expect("theme card"),
                     &self.controls.handle(id, cx),
                     tr.t(if light {
@@ -496,10 +499,14 @@ impl Workbench {
                     } else {
                         Msg::SettingsThemeDark
                     }),
-                    t,
+                    window,
+                    cx,
+                );
+                ring.around(
+                    card.accessible_role(gpui::Role::RadioButton)
+                        .accessible_toggled(pressed.into())
+                        .flex_1(),
                 )
-                .accessible_role(gpui::Role::RadioButton)
-                .accessible_toggled(pressed.into())
             };
             let light_card = wrap(light_card, true);
             let dark_card = wrap(dark_card, false);
@@ -516,8 +523,8 @@ impl Workbench {
                                 .mt(m.px(18.0))
                                 .flex()
                                 .gap(m.px(11.0))
-                                .child(light_card.flex_1())
-                                .child(dark_card.flex_1()),
+                                .child(light_card)
+                                .child(dark_card),
                         ),
                 )
                 .child(
@@ -592,6 +599,9 @@ impl Workbench {
                 geppui::button(id).label(label).text(13.0, 400.0)
             };
             let message = tr.text(self.session.message());
+            let import_focus = self.controls.handle("settings-import-layout", cx);
+            let import_ring =
+                Ring::of(&import_focus, gpui::px(2.0), window, cx).enabled(!self.editing());
             div()
                 .child(
                     text_action("settings-back", tr.t(Msg::SettingsBack)).on_click(cx.listener(
@@ -645,39 +655,29 @@ impl Workbench {
                             ),
                         )
                         .child(
-                            div()
-                                .automation_id("settings-import-layout")
-                                .when(!self.editing(), |el| {
-                                    el.accessible(
-                                        gpui::Role::Button,
-                                        tr.t(Msg::SettingsImportLayout),
-                                    )
-                                    .track_focus(
-                                        &self.controls.handle("settings-import-layout", cx),
-                                    )
-                                    .focus_visible(move |s| {
-                                        s.shadow(vec![
-                                            gpui::BoxShadow::new(
-                                                gpui::px(0.0),
-                                                gpui::px(0.0),
-                                                t.ring,
-                                            )
-                                            .spread_radius(gpui::px(2.0)),
-                                        ])
+                            import_ring.around(
+                                div()
+                                    .automation_id("settings-import-layout")
+                                    .when(!self.editing(), |el| {
+                                        el.accessible(
+                                            gpui::Role::Button,
+                                            tr.t(Msg::SettingsImportLayout),
+                                        )
+                                        .track_focus(&import_focus)
                                     })
-                                })
-                                .m(m.px(12.0))
-                                .text_size(m.px(10.0))
-                                .line_height(m.px(13.0))
-                                .when(!self.editing(), |el| {
-                                    el.cursor_pointer().on_click(cx.listener(
-                                        |this, _, window, cx| {
-                                            this.set_menu(None, None, Some(window), cx);
-                                            this.import_layout(cx);
-                                        },
-                                    ))
-                                })
-                                .child(tr.t(Msg::SettingsImportLayout)),
+                                    .m(m.px(12.0))
+                                    .text_size(m.px(10.0))
+                                    .line_height(m.px(13.0))
+                                    .when(!self.editing(), |el| {
+                                        el.cursor_pointer().on_click(cx.listener(
+                                            |this, _, window, cx| {
+                                                this.set_menu(None, None, Some(window), cx);
+                                                this.import_layout(cx);
+                                            },
+                                        ))
+                                    })
+                                    .child(tr.t(Msg::SettingsImportLayout)),
+                            ),
                         ),
                 )
                 .into_any_element()
@@ -1073,10 +1073,8 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         tr: Tr,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let focused = self.panels.rename_field.read(cx).is_focused(window);
         let title = tr.t(if self.explorer.root_name().is_some() {
             Msg::WorkbenchRenameLayoutTitle
         } else {
@@ -1101,24 +1099,9 @@ impl Workbench {
                     .font_weight(css_weight(600.0))
                     .child(tr.t(Msg::ProjectNameLabel))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .min_h(m.px(38.0))
-                            .px(m.px(11.0))
-                            .rounded(m.px(8.0))
-                            .border(m.border(1.0))
-                            .border_color(t.input_border)
-                            .bg(t.input)
-                            .font_weight(css_weight(400.0))
-                            .when(focused, |el| {
-                                el.shadow(vec![
-                                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                                        .spread_radius(m.px(2.0)),
-                                ])
-                            })
-                            .relative()
-                            .child(self.panels.rename_field.clone())
+                        input_frame(&self.panels.rename_field)
+                            .height(38.0, 8.0)
+                            .weight(400.0)
                             .children(self.required_bubble(
                                 crate::workbench::RequiredField::Rename,
                                 self.panels.rename_field.read(cx).text().is_empty(),

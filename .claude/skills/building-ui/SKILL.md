@@ -20,7 +20,7 @@ Read first: `docs/architecture/crates.md` (library rules) and the public API of 
 ## Every interactive element has
 
 - a stable id (see the `testing-ui` skill);
-- a visible keyboard focus ring and a keyboard path (Tab order, Enter/Space, arrows where a list or menu);
+- a visible keyboard focus ring and a keyboard path (Tab order, Enter/Space, arrows where a list or menu). A GeppUI component draws its ring; a control that draws itself puts `geppui::Ring` around itself last, or has `geppio_app_core::ui::ring_inside` as a child of its own where the edge of a scroller would cut the ring. `check policy` refuses one that is drawn as a shadow;
 - keys as data: a GeppUI component declares actions and a key context and takes its keys from the installed `geppui::Keymap` (defaults in `geppui::keymap`, the application's in `src/geppio/src/keymap.rs`); never a key if-chain inside a component for something that is an action;
 - an accessibility role, name and state;
 - its label from the application's text (see the `writing-text` skill), never a literal in a library.

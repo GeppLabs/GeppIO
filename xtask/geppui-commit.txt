@@ -3,4 +3,4 @@
 # `../GeppUI`. `check geppui` compares `../GeppUI`'s HEAD with it and CI checks GeppUI out at
 # it. A GeppUI change is delivered in GeppUI first; the GeppIO delivery that uses it records
 # its commit here.
-e4f352e065a96ad440e362fb09ed3f7b2d0db5cf4a8039fc89b3bfd05b23991e
+6b500c371c7c2f669a4dfed641d43345285baffd1d5684b5dfa81f3885111aef

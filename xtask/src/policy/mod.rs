@@ -6,10 +6,10 @@
 //! no value type of the JSON library, libraries that name no product and hold all their code in
 //! their own folders, Rust files that these checks read as the compiler does, messages of the
 //! interface said through the library's one way, paint priorities set only by the library's layer
-//! stack, the file of the project list named by its one module, the grant on the open folder taken
-//! and brought back by the Explorer alone, the title of a widget without whose it is read by one
-//! module, and the absence of cargo configuration directories. The libraries' files are GeppUI's,
-//! beside the repository ([`crate::sibling`]).
+//! stack, focus rings drawn by the library's ring alone, the file of the project list named by its
+//! one module, the grant on the open folder taken and brought back by the Explorer alone, the title
+//! of a widget without whose it is read by one module, and the absence of cargo configuration
+//! directories. The libraries' files are GeppUI's, beside the repository ([`crate::sibling`]).
 
 mod containment;
 mod directions;
@@ -25,6 +25,7 @@ mod projects;
 mod purity;
 mod readable;
 mod records;
+mod rings;
 mod sources;
 mod test_plugins;
 mod test_support;
@@ -144,6 +145,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(sources::check_model_disk(path, text));
         violations.extend(sources::check_messages(path, text));
         violations.extend(layers::check_paint_priorities(path, text));
+        violations.extend(rings::check_focus_rings(path, text));
         violations.extend(projects::check_project_list(path, text));
         violations.extend(grant::check_grant(path, text));
         violations.extend(containment::check_source(path, text));

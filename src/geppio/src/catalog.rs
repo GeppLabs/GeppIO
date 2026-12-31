@@ -5,8 +5,9 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use geppio_app_core::ui::ring_inside;
 use geppui::{Accessible, AutomationId};
-use geppui::{AnchorHandle, Metrics, Theme, anchor_probe, css_weight, icon, titled};
+use geppui::{AnchorHandle, Metrics, Ring, Theme, Titled, anchor_probe, css_weight, icon, titled};
 use gpui::{
     AnyElement, App, ClickEvent, Div, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent,
     MouseButton, MouseDownEvent, ParentElement, ScrollHandle, SharedString, Stateful,
@@ -253,25 +254,20 @@ pub(crate) fn region_icon(area: Option<Area>, m: Metrics, color: gpui::Hsla) -> 
         .into_any_element()
 }
 
-/// A control that takes keyboard focus (Enter/Space click it) and shows the focus ring.
+/// `el` as a control with the tooltip `title`: while it is enabled it takes the keyboard focus (Enter
+/// and Space click it) and shows the ring.
 pub(crate) fn focusable(
     el: Stateful<Div>,
-    id: &str,
+    id: impl Into<SharedString>,
     enabled: bool,
-    t: Theme,
+    title: Option<SharedString>,
     window: &mut Window,
     cx: &mut App,
-) -> Stateful<Div> {
-    if !enabled {
-        return el;
-    }
-    let handle = geppui::focus::handle(id, window, cx);
-    let ring = t.ring;
-    el.track_focus(&handle).focus_visible(move |s| {
-        s.shadow(vec![
-            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring).spread_radius(gpui::px(2.0)),
-        ])
-    })
+) -> Titled {
+    let id = id.into();
+    let handle = geppui::focus::handle(id.clone(), window, cx);
+    let ring = Ring::of(&handle, gpui::px(2.0), window, cx).enabled(enabled);
+    titled(el.when(enabled, |el| el.track_focus(&handle)), id, title).ring(ring)
 }
 
 /// The focus handle of a catalog control by id (`catalog-tile-{type}`, `catalog-place-{area}`).
@@ -302,19 +298,13 @@ pub fn render(
         let other = tab_handles[1 - index].clone();
         let first = tab_handles[0].clone();
         let last = tab_handles[1].clone();
-        let ring = t.ring;
-        div()
+        let ring = Ring::of(&tab_handles[index], gpui::px(2.0), window, cx);
+        let tab = div()
             .automation_id(tab_ids[index])
             .accessible(gpui::Role::Tab, i18n::t(label))
             .accessible_selected(selected)
             // A roving tab stop: only the selected tab is in the Tab order.
             .track_focus(&tab_handles[index].clone().tab_stop(selected))
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
             .flex_1()
             .flex()
             .items_center()
@@ -359,7 +349,8 @@ pub fn render(
             } else {
                 t.text_muted
             }))
-            .child(i18n::t(label))
+            .child(i18n::t(label));
+        ring.around(tab)
     };
     let tabs = [
         tab_button(CatalogTab::Widgets, Msg::CommonWidgets, 0),
@@ -422,8 +413,10 @@ pub fn render(
             let current = state.category == key;
             let choose = a.choose_category.clone();
             let id = format!("catalog-category-{}", crate::catalog_category::key(key));
-            let el = div()
-                .automation_id(id.clone())
+            let focus = control_focus(&id, window, cx);
+            div()
+                .automation_id(id)
+                .track_focus(&focus)
                 .accessible(gpui::Role::Button, label.clone())
                 .accessible_selected(current)
                 .flex()
@@ -467,8 +460,8 @@ pub fn render(
                             t.text_muted,
                             i18n::text(&geppio_core::workbench::names::widget_count(count)),
                         )),
-                );
-            focusable(el, &id, true, t, window, cx)
+                )
+                .children(ring_inside(&focus, m.px(5.0), window, cx))
         };
     let slot_label = extra.slot_label.clone().unwrap_or_default();
     let tile_view = |tile: &Tile, window: &mut Window, cx: &mut App| {
@@ -553,10 +546,13 @@ pub fn render(
                     .justify_center()
                     .child(whose::tile_label(tile, m, t)),
             );
+        let tooltip = (!disabled).then_some(tooltip);
+        let focus = control_focus(&key, window, cx);
+        let ring = ring_inside(&focus, m.px(8.0), window, cx).filter(|_| !disabled);
         let tile_el = titled(
-            focusable(el, &key, !disabled, t, window, cx),
-            key.clone(),
-            (!disabled).then_some(tooltip),
+            el.when(!disabled, |el| el.track_focus(&focus)),
+            key,
+            tooltip,
         );
         // Presences: "Remover {0} da região {1}".
         let presences = tile.presences.iter().map(|(view, area)| {
@@ -582,7 +578,7 @@ pub fn render(
                     remove(view.clone(), w, cx);
                 })
                 .child(region_icon(Some(*area), m, t.accent));
-            titled(focusable(el, &pid, true, t, window, cx), pid, Some(label))
+            focusable(el, pid, true, Some(label), window, cx)
         });
         let presence_row = div()
             .id(SharedString::from(format!("catalog-presences-{}", tile.id)))
@@ -599,7 +595,9 @@ pub fn render(
             .gap(m.px(4.0))
             .min_h(m.px(14.0))
             .children(presences.collect::<Vec<_>>());
-        div().relative().child(tile_el).child(presence_row)
+        // The ring is beside the tile, whose border would be outside it.
+        let tile_el = div().relative().child(tile_el).children(ring);
+        tile_el.child(presence_row)
     };
     let area_button = |area: Option<Area>, window: &mut Window, cx: &mut App| {
         let pressed = match area {
@@ -641,7 +639,7 @@ pub fn render(
                 m,
                 if pressed { t.accent } else { t.text_muted },
             ));
-        titled(focusable(el, &id, true, t, window, cx), id, Some(label))
+        focusable(el, id, true, Some(label), window, cx)
     };
     let areas_label = if state.areas.is_empty() {
         i18n::t(Msg::CatalogAllAreas).to_string()
@@ -662,33 +660,29 @@ pub fn render(
         let cancel = a.cancel_slot.clone();
         let keep = a.inside.clone();
         let (opacity, dy) = extra.motion.banner.unwrap_or((1.0, 0.0));
-        let close = titled(
-            focusable(
-                div()
-                    .automation_id("catalog-slot-cancel")
-                    .accessible_role(gpui::Role::Button)
-                    .accessible_name(i18n::t(Msg::CatalogCancelSlotChoice))
-                    .size(m.px(28.0))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .rounded(m.px(8.0))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(t.control_hover))
-                    .on_click(move |e, w, cx| {
-                        keep(w, cx);
-                        cancel(e, w, cx);
-                    })
-                    .child(icon("x-mark", m).size(16.0).color(t.text)),
-                "catalog-slot-cancel",
-                true,
-                t,
-                window,
-                cx,
-            ),
+        let close = focusable(
+            div()
+                .automation_id("catalog-slot-cancel")
+                .accessible_role(gpui::Role::Button)
+                .accessible_name(i18n::t(Msg::CatalogCancelSlotChoice))
+                .size(m.px(28.0))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(m.px(8.0))
+                .cursor_pointer()
+                .hover(move |s| s.bg(t.control_hover))
+                .on_click(move |e, w, cx| {
+                    keep(w, cx);
+                    cancel(e, w, cx);
+                })
+                .child(icon("x-mark", m).size(16.0).color(t.text)),
             "catalog-slot-cancel",
+            true,
             Some(i18n::t(Msg::CatalogCancelSlotChoice)),
+            window,
+            cx,
         );
         div()
             .flex()
@@ -772,7 +766,7 @@ pub fn render(
                 .child(icon("chevron-right", m).size(14.0).color(t.accent)),
             "catalog-explore",
             true,
-            t,
+            None,
             window,
             cx,
         )
@@ -854,7 +848,7 @@ pub fn render(
                             })
                     })
                     .child(i18n::t(area.label()));
-                titled(focusable(el, &id, enabled, t, window, cx), id, title)
+                focusable(el, id, enabled, title, window, cx)
             })
             .collect();
         div()

@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use geppio_app_core::surfaces::GIT_CHANGES;
+use geppio_app_core::ui::ring_inside;
 use geppio_core::apps::code::GitMode;
 use geppio_core::explorer::NodeId;
 use geppio_core::explorer::follow::Millis;
@@ -360,20 +361,18 @@ impl DiffColors {
 fn plain_control(
     id: SharedString,
     disabled: bool,
-    t: Theme,
     controls: geppui::focus::Registry,
+    window: &Window,
     cx: &mut Context<Workbench>,
 ) -> gpui::Stateful<Div> {
-    let ring = t.ring;
     let focus: FocusHandle = controls.handle(&id, cx);
     div()
         .automation_id(id)
         .accessible_role(gpui::Role::Button)
-        .when(!disabled, |el| el.track_focus(&focus).cursor_pointer())
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), ring).spread_radius(px(2.0)),
-            ])
+        .when(!disabled, |el| {
+            el.track_focus(&focus)
+                .cursor_pointer()
+                .children(ring_inside(&focus, px(0.0), window, cx))
         })
         .when(disabled, |el| el.opacity(0.5).accessible_disabled())
 }
@@ -851,8 +850,8 @@ impl Workbench {
         surface: Surface,
         interactive: bool,
         locked: bool,
-        m: Metrics,
-        t: Theme,
+        (m, t): (Metrics, Theme),
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let git = &self.git;
@@ -1008,9 +1007,9 @@ impl Workbench {
                 if page.unborn {
                     panel = panel.child(div().flex_none().child(tr.t(Msg::GitNoCommits)));
                 } else {
-                    let list = self.git_history_list(surface, page, live, m, t, cx);
+                    let list = self.git_history_list(surface, page, live, (m, t), window, cx);
                     panel = panel.child(
-                        div().flex_1().min_h_0().child(
+                        div().flex_1().min_h_0().ml(px(-2.0)).child(
                             geppui::scroll_area(id("history-scroll"), scroll)
                                 .thin()
                                 .locked(!interactive)
@@ -1039,7 +1038,7 @@ impl Workbench {
                         .automation_id(id("first-changes"))
                         .accessible(gpui::Role::Label, text)
                 }));
-            let list = self.git_changes(surface, snapshot, live, (m, t), cx);
+            let list = self.git_changes(surface, snapshot, live, m, window, cx);
             panel = panel.child(
                 div().flex_1().min_h_0().child(
                     geppui::scroll_area(id("scroll"), scroll)
@@ -1058,8 +1057,8 @@ impl Workbench {
         surface: Surface,
         page: &Page,
         live: bool,
-        m: Metrics,
-        t: Theme,
+        (m, t): (Metrics, Theme),
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let git = &self.git;
@@ -1067,13 +1066,14 @@ impl Workbench {
         let key = surface.key();
         let disabled = git.occupied() || !live;
         let from_window = surface == Surface::Window;
-        let mut list = div().flex().flex_col();
+        // The ring of the button at its end has room at the left of the list and below it.
+        let mut list = div().flex().flex_col().pl(px(2.0));
         for entry in &page.commits {
             let entry_id = SharedString::from(format!("git-{key}-commit-{}", entry.id));
             let id = entry.id;
             let expanded = git.commit.as_ref().filter(|c| c.id == entry.id);
             let subject = git_text::subject(tr, &entry.subject);
-            let row = plain_control(entry_id, disabled, t, self.controls, cx)
+            let row = plain_control(entry_id, disabled, self.controls, window, cx)
                 .accessible_expanded(expanded.is_some())
                 .accessible_name(SharedString::from(format!("{} {subject}", entry.hash)))
                 .w_full()
@@ -1154,28 +1154,29 @@ impl Workbench {
                     let (fid, trigger) = (file.id, file_id.clone());
                     let status = git_text::status(tr, labels::status_label(file.status));
                     let name = crate::i18n::own_path(&file.name);
-                    let control = plain_control(file_id.clone(), disabled, t, self.controls, cx)
-                        .accessible_name(name.clone())
-                        .w_full()
-                        .flex()
-                        .gap(m.px(6.0))
-                        .justify_between()
-                        .py(m.px(6.0))
-                        .px(m.px(2.0))
-                        .when(!disabled, |el| {
-                            el.on_click(cx.listener(move |this, _, _, cx| {
-                                this.git_compare(fid, trigger.clone(), from_window, cx)
-                            }))
-                        })
-                        .child(file_label::file_label(&file_id, &file.name))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(m.px(10.0))
-                                .line_height(m.px(13.0))
-                                .opacity(0.75)
-                                .child(status),
-                        );
+                    let control =
+                        plain_control(file_id.clone(), disabled, self.controls, window, cx)
+                            .accessible_name(name.clone())
+                            .w_full()
+                            .flex()
+                            .gap(m.px(6.0))
+                            .justify_between()
+                            .py(m.px(6.0))
+                            .px(m.px(2.0))
+                            .when(!disabled, |el| {
+                                el.on_click(cx.listener(move |this, _, _, cx| {
+                                    this.git_compare(fid, trigger.clone(), from_window, cx)
+                                }))
+                            })
+                            .child(file_label::file_label(&file_id, &file.name))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(m.px(10.0))
+                                    .line_height(m.px(13.0))
+                                    .opacity(0.75)
+                                    .child(status),
+                            );
                     section = section.child(titled(control, file_id, Some(name)));
                 }
                 item = item.child(section);
@@ -1184,7 +1185,7 @@ impl Workbench {
         }
         if page.cursor.is_some() {
             list = list.child(
-                div().mt(m.px(6.0)).flex().child(
+                div().mt(m.px(6.0)).pb(px(2.0)).flex().child(
                     button(SharedString::from(format!("git-{key}-more")))
                         .label(tr.t(Msg::GitLoadMore))
                         .text(12.0, 400.0)

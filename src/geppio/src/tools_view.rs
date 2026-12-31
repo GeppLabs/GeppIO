@@ -15,6 +15,7 @@
 use std::collections::HashMap;
 
 use geppio_app_core::surfaces::PROJECT_REPORTS;
+use geppio_app_core::ui::ring_inside;
 use geppio_core::workspace_tools::{Block, ReadResult, Session, texts};
 use geppui::{
     Accessible, Announce, AutomationId, Metrics, Theme, button, own_lines, own_order, select,
@@ -158,7 +159,7 @@ impl Workbench {
         &mut self,
         m: Metrics,
         t: Theme,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tr = crate::i18n::tr(cx);
@@ -233,7 +234,7 @@ impl Workbench {
                 .blocks
                 .iter()
                 .enumerate()
-                .map(|(i, block)| self.tools_block(i, block, m, t, cx))
+                .map(|(i, block)| self.tools_block(i, block, m, t, window, cx))
                 .collect();
             div()
                 .automation_id("tools-article")
@@ -282,6 +283,7 @@ impl Workbench {
         block: &Block,
         m: Metrics,
         t: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match block {
@@ -310,7 +312,6 @@ impl Workbench {
                 let scroll = self.tools.tables.entry(index).or_default().clone();
                 let key = SharedString::from(format!("tools-table-{index}"));
                 let focus = self.controls.handle(&key, cx);
-                let ring = t.ring;
                 let count = columns.len().max(1);
                 let cell = |text: &str, head: bool| {
                     div()
@@ -360,20 +361,18 @@ impl Workbench {
                     .border_color(t.border)
                     .child(row(columns, true))
                     .children(rows.iter().map(|r| row(r, false)));
-                div()
+                let region = div()
                     .id(key)
                     .accessible(gpui::Role::Region, crate::i18n::tr(cx).t(texts::TABLE))
                     .track_focus(&focus)
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
                     .w_full()
                     .overflow_x_scroll()
                     .track_scroll(&scroll)
-                    .child(table)
+                    .child(table);
+                // Beside what scrolls, so that it stays as the table goes by.
+                div()
+                    .child(region)
+                    .children(ring_inside(&focus, gpui::px(0.0), window, cx))
                     .into_any_element()
             }
         }

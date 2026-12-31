@@ -18,9 +18,9 @@ use geppio_core::workbench::{
     HOME, UserBar, WorkbenchSnapshot, delete_bar, reorder_bar, update_bar,
 };
 use geppui::{
-    Accessible, AnchorHandle, AutomationId, DialogButtonKind, Placement, TextField, Transition,
-    anchor_probe, checkbox, css_weight, dialog, dialog_button, icon, icon_button, menu_item,
-    popover, popover_heading, select, text_action,
+    Accessible, AnchorHandle, AutomationId, DialogButtonKind, Placement, Ring, TextField,
+    Transition, anchor_probe, checkbox, css_weight, dialog, dialog_button, icon, icon_button,
+    input_frame, menu_item, popover, popover_heading, select, text_action,
 };
 use gpui::{
     AnyElement, AppContext, Context, Div, Entity, InteractiveElement, IntoElement, KeyDownEvent,
@@ -710,11 +710,12 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         rail: geppio_core::Rect,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         // GeppIO Code's activity rail takes the same frame.
         if self.code_active() {
-            return self.code_rail(m, t, rail, cx);
+            return self.code_rail(m, t, rail, window, cx);
         }
         let tr = crate::i18n::tr(cx);
         let now = geppui::now(cx);
@@ -934,7 +935,7 @@ impl Workbench {
                 .on_click(cx.listener(|this, _, _, cx| this.new_bar(cx)))
                 .into_any_element(),
         ];
-        footer.extend(self.rail_account(m, t, tr, cx));
+        footer.extend(self.rail_account(m, t, tr, window, cx));
         let zones: Vec<AnyElement> = reorder_zone
             .into_iter()
             .chain(restore_zone)
@@ -1260,18 +1261,13 @@ impl Workbench {
                 .find(|(f, _)| *f == id)
                 .map(|(_, h)| h.clone())
                 .expect("a focus handle per filter");
-            div()
+            let ring = Ring::of(&focus, px(2.0), window, cx);
+            let button = div()
                 .automation_id(format!("bar-filter-{id}"))
                 .accessible_role(gpui::Role::Button)
                 .accessible_name(format!("{} {}", tr.t(label), count(id)))
                 .accessible_toggled(pressed.into())
                 .track_focus(&focus)
-                .focus_visible(move |s| {
-                    s.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                            .spread_radius(gpui::px(2.0)),
-                    ])
-                })
                 .flex_1()
                 .flex()
                 .items_center()
@@ -1296,7 +1292,8 @@ impl Workbench {
                         .text_size(m.px(10.0))
                         .opacity(0.8)
                         .child(count(id).to_string()),
-                )
+                );
+            ring.around(button)
         };
         for bar in &filtered {
             self.bars.card_anchors.entry(bar.id.clone()).or_default();
@@ -1345,6 +1342,7 @@ impl Workbench {
                         .color(t.text_muted)
                 });
                 let action_enabled = !archived || can_restore;
+                let ring = Ring::of(&action_focus, px(2.0), window, cx).enabled(action_enabled);
                 let action = div()
                     .automation_id(format!("bar-card-action-{}", kebab(&bar.id)))
                     .accessible_role(gpui::Role::Button)
@@ -1354,12 +1352,6 @@ impl Workbench {
                         Msg::CommonEdit
                     }))
                     .when(action_enabled, |el| el.track_focus(&action_focus))
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
                     .flex_1()
                     .flex()
                     .items_center()
@@ -1445,7 +1437,7 @@ impl Workbench {
                 let actions_el = div()
                     .flex()
                     .gap(m.px(5.0))
-                    .child(action)
+                    .child(ring.around(action))
                     .when(archived && editing, |el| {
                         el.child(
                             small_button(format!("bar-card-grip-{}", kebab(&grip_id)))
@@ -1770,7 +1762,6 @@ impl Workbench {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let name_focused = self.bars.name_field.read(cx).is_focused(window);
         // `.custom-bar-widget-viewport` takes focus (`tabIndex=0`) and scrolls by keyboard.
         let viewport_focus = self.controls.handle("bar-widget-viewport", cx);
         let name_empty = self.bars.name_field.read(cx).text().trim().is_empty();
@@ -1949,23 +1940,6 @@ impl Workbench {
                         .children((row.len()..7).map(|_| div().flex_1()))
                 }))
         });
-        let field_box = |focused: bool| {
-            div()
-                .flex()
-                .items_center()
-                .h(m.px(36.0))
-                .px(m.px(11.0))
-                .rounded(m.px(7.0))
-                .border(m.border(1.0))
-                .border_color(t.input_border)
-                .bg(t.input)
-                .font_weight(css_weight(400.0))
-                .when(focused, |el| {
-                    el.shadow(vec![
-                        gpui::BoxShadow::new(px(0.0), px(0.0), t.ring).spread_radius(m.px(2.0)),
-                    ])
-                })
-        };
         let editing_existing = original.id != HOME && !original.name.is_empty();
         let archived = original.archived;
         let close = std::rc::Rc::new(cx.listener(|this, _: &(), _, cx| {
@@ -2018,8 +1992,9 @@ impl Workbench {
                                                     .child(tr.t(Msg::CommonName)),
                                             )
                                             .child(
-                                                field_box(name_focused)
-                                                    .child(self.bars.name_field.clone()),
+                                                input_frame(&self.bars.name_field)
+                                                    .height(36.0, 7.0)
+                                                    .weight(400.0),
                                             ),
                                     )
                                     .child(

@@ -1,6 +1,7 @@
 //! The rows of a project search's results: the checkbox that includes a match in the
 //! replacement (while the replace section is open) and the result button with the file,
 //! its line and column and the highlighted snippet. And the header of a replacement's preview.
+use geppio_app_core::ui::ring_inside;
 use geppio_core::search::scan::SearchMatch;
 use geppio_core::search::text::char_to_byte;
 use geppio_core::search::{self, replace};
@@ -9,10 +10,10 @@ use geppui::{
 };
 use gpui::{
     AnyElement, Context, FocusHandle, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 
-use crate::search_view::Surface;
+use crate::search_view::{Surface, mix};
 use crate::workbench::Workbench;
 
 /// One result (`li`): with "Substituir ocorrências" open, its "Incluir na substituição"
@@ -25,13 +26,13 @@ pub(crate) fn result_row(
     found: &SearchMatch,
     locked: bool,
     selected: Option<(bool, bool)>,
-    mark: Hsla,
     m: Metrics,
     t: Theme,
     controls: geppui::focus::Registry,
+    window: &Window,
     cx: &mut Context<Workbench>,
 ) -> AnyElement {
-    let button = result_button(surface, index, found, locked, mark, m, t, controls, cx);
+    let button = result_button(surface, index, found, locked, m, t, controls, window, cx);
     let Some((checked, disabled)) = selected else {
         return button;
     };
@@ -75,10 +76,10 @@ fn result_button(
     index: usize,
     found: &SearchMatch,
     locked: bool,
-    mark: Hsla,
     m: Metrics,
     t: Theme,
     controls: geppui::focus::Registry,
+    window: &Window,
     cx: &mut Context<Workbench>,
 ) -> AnyElement {
     let key = SharedString::from(format!("{}-result-{index}", surface.key()));
@@ -88,6 +89,7 @@ fn result_button(
     let snippet = own_order(found.snippet.clone());
     let start = char_to_byte(&snippet, found.highlight_start);
     let end = char_to_byte(&snippet, found.highlight_end).max(start);
+    let mark = mix(t.accent, t.surface, 0.42);
     let run = |len: usize, bold: bool| gpui::TextRun {
         len,
         font: gpui::Font {
@@ -113,22 +115,16 @@ fn result_button(
     .map(|(len, bold)| run(len, bold))
     .collect();
     let id = found.id;
-    let ring = t.ring;
     div()
         .automation_id(key)
         .accessible(gpui::Role::Button, label)
         .when(!locked, |el| {
             el.track_focus(&focus)
+                .children(ring_inside(&focus, gpui::px(0.0), window, cx))
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| this.search_open(id, cx)))
         })
         .when(locked, |el| el.opacity(0.5))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
         .w_full()
         .min_w_0()
         .px(m.px(3.0))

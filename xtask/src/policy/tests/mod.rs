@@ -12,6 +12,7 @@ mod projects;
 mod purity;
 mod readable;
 mod records;
+mod rings;
 mod sources;
 mod test_plugins;
 mod titles;

@@ -170,7 +170,7 @@
       "states": ["on"]
     },
     {
-      "bounds": [74.0, 279.0, 231.0, 476.0],
+      "bounds": [72.0, 279.0, 233.0, 476.0],
       "id": "git-code-history-scroll",
       "name": null,
       "role": null,
@@ -226,7 +226,7 @@
       "states": ["on"]
     },
     {
-      "bounds": [799.0, 211.0, 438.0, 226.0],
+      "bounds": [797.0, 211.0, 440.0, 226.0],
       "id": "git-window-history-scroll",
       "name": null,
       "role": null,

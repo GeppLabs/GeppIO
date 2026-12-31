@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use geppui::{
-    Accessible, AutomationId, Brightness, Metrics, Shadow, Theme, button::hover_state, css_weight,
-    icon,
+    Accessible, AutomationId, Brightness, Metrics, Ring, Shadow, Theme, button::hover_state,
+    css_weight, icon,
 };
 use gpui::{
     AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
@@ -78,8 +78,9 @@ fn history_button(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    let (focus, outline): (Option<FocusHandle>, Hsla) = (None, b.hover);
     let key = SharedString::from(id);
+    let focus = geppui::focus::handle(key.clone(), window, cx);
+    let ring = Ring::of(&focus, m.px(2.0), window, cx).color(b.hover);
     let (state, hovered, _) = hover_state(&key, window, cx);
     let (bg, fg) = if !enabled {
         (None, b.muted)
@@ -88,15 +89,10 @@ fn history_button(
     } else {
         (Some(b.control), b.foreground)
     };
-    div()
-        .automation_id(key.clone())
+    let button = div()
+        .automation_id(key)
         .accessible(gpui::Role::Button, label.clone())
-        .track_focus(&geppui::focus::control(&key, focus.clone(), window, cx))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(m.px(2.0)),
-            ])
-        })
+        .track_focus(&focus)
         .size(m.px(26.0))
         .flex()
         .items_center()
@@ -110,8 +106,8 @@ fn history_button(
         })
         .on_hover(geppui::button::hover_listener(state))
         .tooltip(move |_, cx| geppui::button::tooltip_view(label.clone(), cx))
-        .child(icon(glyph, m).size(16.0).color(fg))
-        .into_any_element()
+        .child(icon(glyph, m).size(16.0).color(fg));
+    ring.around(button).into_any_element()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -129,15 +125,12 @@ fn action(
     let (fg, bg, border, hover) = colors;
     let key = SharedString::from(id);
     let (state, hovered, _) = hover_state(&key, window, cx);
-    div()
-        .automation_id(key.clone())
+    let focus = geppui::focus::control(&key, focus, window, cx);
+    let ring = Ring::of(&focus, m.px(2.0), window, cx).color(outline);
+    let button = div()
+        .automation_id(key)
         .accessible(gpui::Role::Button, label.clone())
-        .track_focus(&geppui::focus::control(&key, focus.clone(), window, cx))
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(m.px(2.0)),
-            ])
-        })
+        .track_focus(&focus)
         .h(m.px(26.0))
         .px(m.px(9.0))
         .flex()
@@ -147,8 +140,9 @@ fn action(
         .border_color(border)
         .bg(if hovered { hover } else { bg })
         .when(hovered, |el| {
+            let under_pointer = m.px(2.0);
             el.shadow(vec![
-                gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(m.px(2.0)),
+                gpui::BoxShadow::new(px(0.0), px(0.0), outline).spread_radius(under_pointer),
             ])
         })
         .text_size(m.px(11.0))
@@ -159,8 +153,8 @@ fn action(
         .cursor_pointer()
         .on_hover(geppui::button::hover_listener(state))
         .on_click(move |e, w, cx| handler(e, w, cx))
-        .child(label)
-        .into_any_element()
+        .child(label);
+    ring.around(button).into_any_element()
 }
 
 /// The banner centred in the global header (`top: 3px`), compact at ≤1400px.

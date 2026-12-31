@@ -6,7 +6,7 @@ use geppio_core::layout::{Axis, Region};
 use geppio_core::workbench::commands::{ResizePair, resize_pair, swap_views};
 use geppio_core::workbench::model::{WorkbenchSnapshot, active_placements};
 use geppio_core::workbench::presentations::panel_ids;
-use geppui::{Accessible, AutomationId, Metrics, Rect, Theme};
+use geppui::{Accessible, AutomationId, Metrics, Rect, Ring, Theme};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -689,6 +689,7 @@ impl Workbench {
         called: &TextArg,
         m: Metrics,
         t: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let p = &self.edit.pairs;
@@ -699,19 +700,13 @@ impl Workbench {
         let (down_id, click_id) = (id.to_owned(), id.to_owned());
         let label = crate::whose::about(Msg::EditSwapNamed, called);
         let tip: SharedString = crate::i18n::t(Msg::EditSwapHint);
-        let ring = t.ring;
         let handle = self.controls.handle(&key, cx);
+        let ring = Ring::of(&handle, gpui::px(2.0), window, cx);
         let el = div()
             .automation_id(key.clone())
             .accessible(gpui::Role::Button, label)
             .accessible_toggled(gpui::Toggled::True)
             .track_focus(&handle)
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
             .absolute()
             .left(gpui::relative(0.5))
             .top(gpui::relative(0.5))
@@ -754,7 +749,11 @@ impl Workbench {
                     .size(22.0)
                     .color(gpui::rgb(0x243347).into()),
             );
-        Some(geppui::titled(el, key, Some(tip)).into_any_element())
+        Some(
+            geppui::titled(el, key, Some(tip))
+                .ring(ring)
+                .into_any_element(),
+        )
     }
 
     /// The label that follows a swap drag (`.widget-swap-preview`) and the drag cover that

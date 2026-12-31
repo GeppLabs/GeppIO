@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.130
+
+- **The ring that shows where the keyboard is fills nothing any more.** Around a control without a background of its own it was a block of one colour behind the words. In the light theme nobody could read them there: buttons such as "Cancel", the name of the project in the title bar, the list of apps, the library of bars, the catalog, the compositions, the changes and the history of Git, the results of a search in the project. It is a line around the control now, and at the edge of a list or of the main area it lies inside, so that no side of it is cut. Elsewhere a control with a background of its own looks as before, but for a composition in the catalog.
+- The ring of a composition in the catalog has the colour of all the others now.
+- While its menu is open, the picture of your profile has a line around it, no longer a disc behind it.
+- GeppIO builds with GeppUI 0.1.20 now, up from 0.1.19.
+- Every stored file is read and written as before.
+
 ## 0.2.0-beta.129
 
 - What the application shows does not change, and every stored file is read and written as before. There is still no way to install a plugin: what follows is of the area of one, which only GeppIO's test build shows.

@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use geppio_app_core::surfaces::Presentation;
+use geppio_app_core::ui::{inside, ring_inside, search_box};
 use geppio_core::layout::regions;
 use geppio_core::layout::{PerRegion, Region, Size};
 use geppio_core::shell::ShellLayout;
@@ -13,7 +14,7 @@ use geppio_core::workbench::compositions::SlotIntention;
 use geppio_core::workbench::model::{Operation, PlacementRefusal, evaluate_placement};
 use geppio_core::workbench::presentations::panel_ids;
 use geppio_core::workbench::{Presence, SessionSlot, SessionSurfaces, WorkbenchSnapshot};
-use geppui::{Accessible, AutomationId, Metrics, Rect, Theme, motion};
+use geppui::{Accessible, AutomationId, Metrics, Rect, Ring, Theme, motion};
 use geppui_board_view::{self as board_view, Entering, WidgetFrame};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
@@ -929,22 +930,16 @@ impl Workbench {
                 let group = SharedString::from(format!("slot-{id}"));
                 let key = format!("session-slot-{}", kebab(&id));
                 let focus = catalog::control_focus(&key, window, cx);
-                let ring = t.ring;
                 let spread = pulse.filter(|_| chosen.as_deref() == Some(slot.id.as_str()));
                 div()
                     .automation_id(key)
                     .accessible(gpui::Role::Button, tr.t(Msg::EditAddWidget))
                     .track_focus(&focus)
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
                     .when_some(spread, |el, spread| {
+                        let slot_pulse = m.px(spread);
                         el.shadow(vec![
                             gpui::BoxShadow::new(m.px(0.0), m.px(0.0), t.accent_soft)
-                                .spread_radius(m.px(spread)),
+                                .spread_radius(slot_pulse),
                         ])
                     })
                     .group(group.clone())
@@ -1021,6 +1016,7 @@ impl Workbench {
                                     .child(tr.f(Msg::EditSlotNamed, &[&(i + 1).to_string()])),
                             ),
                     )
+                    .children(ring_inside(&focus, m.px(9.0), window, cx))
                     .into_any_element()
             })
             .collect()
@@ -1101,7 +1097,6 @@ impl Workbench {
             let look = widgets::FrameLook {
                 selected: s.state.selected,
                 invalid: s.state.blocked,
-                focused: s.state.focused,
                 locked: editing,
                 fill: self.surface_scrolls(&f.surface),
                 compact,
@@ -1109,6 +1104,14 @@ impl Workbench {
                 ..Default::default()
             };
             let frame = widgets::frame(&f.surface, heading, m, t, content, &scroll, look);
+            // The grip is small and shows its own ring; the frame that its keys move has one too,
+            // inside, since the frame can stand at the edge of its region.
+            let grip = window.focused(cx).filter(|_| s.state.focused);
+            let ring = grip.map(|grip| {
+                let width = m.px(2.0);
+                let ring = Ring::whatever_came(&grip, width, window, cx);
+                inside(ring, width, m.px(widgets::RADIUS) - width)
+            });
             let id = f.id.clone();
             let group = self.edit.board.group(&id);
             // The component's chrome: the move heading, the resize zones the region's
@@ -1119,7 +1122,8 @@ impl Workbench {
                 let zones = constraint.as_ref().map(zones_for).unwrap_or_default();
                 self.board_chrome(&id, &called, region, zones, cx)
             });
-            let body = std::iter::once(frame.into_any_element()).chain(maximize);
+            let body = std::iter::once(frame.into_any_element());
+            let body = body.chain(ring).chain(maximize);
             let mut el = self
                 .edit
                 .board
@@ -1145,9 +1149,9 @@ impl Workbench {
                         .swap
                         .as_ref()
                         .is_some_and(|d| d.target.as_deref() == Some(id.as_str()));
-                let swap_control = self.swap_control(&id, &called, m, t, cx);
+                let swap_control = self.swap_control(&id, &called, m, t, window, cx);
                 let presentation = if region == Region::Main {
-                    self.presentation_control(&id, false, false, m, t, cx)
+                    self.presentation_control(&id, false, false, (m, t), window, cx)
                 } else {
                     None
                 };
@@ -1409,32 +1413,11 @@ impl Workbench {
                     catalog::shake_offset(now - at).map(|offset| (id, offset))
                 }),
             };
-            let search_focused = self.edit.search_focused;
             let search = div()
                 .id("catalog-search")
                 .flex_1()
-                .flex()
-                .items_center()
-                .gap(m.px(9.0))
-                .h(m.px(36.0))
-                .px(m.px(11.0))
-                .rounded(m.px(8.0))
-                .border(m.border(1.0))
-                .border_color(t.input_border)
-                .bg(t.input)
-                .when(search_focused, |el| {
-                    el.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                            .spread_radius(m.px(2.0)),
-                    ])
-                })
                 .cursor_text()
-                .child(
-                    geppui::icon("magnifying-glass", m)
-                        .size(16.0)
-                        .color(t.text_muted),
-                )
-                .child(div().flex_1().min_w_0().child(self.edit.search.clone()))
+                .child(search_box(&self.edit.search))
                 .into_any_element();
             let extra = CatalogExtra {
                 compositions,
@@ -1484,6 +1467,10 @@ impl Workbench {
             } else {
                 Msg::EditShowCatalog
             });
+            // `:is(:hover, :focus-visible)`: the focus Edit moves here after a pointer action
+            // keeps it faint.
+            let focus = catalog::control_focus("catalog-toggle", window, cx);
+            let by_key = focus.is_focused(window) && window.last_input_was_keyboard();
             let toggle = catalog::focusable(
                 div()
                     .automation_id("catalog-toggle")
@@ -1499,7 +1486,7 @@ impl Workbench {
                     .border(m.border(1.0))
                     .border_color(t.border)
                     .bg(t.surface)
-                    .opacity(0.25)
+                    .opacity(if by_key { 1.0 } else { 0.25 })
                     .hover(|s| s.opacity(1.0))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -1519,23 +1506,11 @@ impl Workbench {
                     ),
                 "catalog-toggle",
                 true,
-                t,
+                Some(tip),
                 window,
                 cx,
-            )
-            // `:is(:hover, :focus-visible)`: the focus Edit moves here after a pointer action
-            // keeps it faint (this replaces the ring style `focusable` set, so both are here).
-            .focus_visible({
-                let ring = t.ring;
-                move |s| {
-                    s.opacity(1.0).shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                            .spread_radius(gpui::px(2.0)),
-                    ])
-                }
-            });
-            below_header
-                .push(geppui::titled(toggle, "catalog-toggle", Some(tip)).into_any_element());
+            );
+            below_header.push(toggle.into_any_element());
             top.push(board_view::edit_outline(&t, m).into_any_element());
             let view = cx.entity().downgrade();
             let handler = |command: &'static str| -> catalog::Click {

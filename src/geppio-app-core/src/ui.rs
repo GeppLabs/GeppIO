@@ -1,8 +1,8 @@
 //! Small controls that a part of the interface needs beside GeppUI's, and that know no part.
-use geppui::{Accessible, TextField};
+use geppui::{Accessible, Ring, TextField};
 use gpui::{
-    Div, Entity, FocusHandle, InteractiveElement, ParentElement, SharedString, Styled, div,
-    prelude::FluentBuilder,
+    AnyElement, App, Div, Entity, FocusHandle, InteractiveElement, IntoElement, ParentElement,
+    Pixels, SharedString, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 /// `.workspace-search`: GeppUI's 36px input frame with a 16px magnifier and the field.
@@ -44,23 +44,40 @@ pub fn chip(
         })
 }
 
-/// A panel control built from a div that has its own look: a button for assistive technology, with
-/// the focus ring, clicked by Enter or Space. `handle` is the one that the caller keeps for the id
-/// of `el`; it is a tab stop when that one is. A control without a look of its own is
-/// [`geppui::pressable`].
+/// A panel control built from a div that has its own look: a button for assistive technology, clicked
+/// by Enter or Space, and its focus ring, which goes around it last ([`Ring::around`]). `handle` is
+/// the one that the caller keeps for the id of `el`; it is a tab stop when that one is. A control
+/// without a look of its own is [`geppui::pressable`].
 pub fn as_button(
     el: gpui::Stateful<Div>,
     handle: &FocusHandle,
     label: SharedString,
-    t: geppui::Theme,
-) -> gpui::Stateful<Div> {
-    let ring = t.ring;
-    el.accessible(gpui::Role::Button, label)
-        .track_focus(handle)
-        .focus_visible(move |s| {
-            s.shadow(vec![
-                gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                    .spread_radius(gpui::px(2.0)),
-            ])
-        })
+    window: &Window,
+    cx: &App,
+) -> (gpui::Stateful<Div>, Ring) {
+    let el = el.accessible(gpui::Role::Button, label).track_focus(handle);
+    (el, Ring::of(handle, px(2.0), window, cx))
 }
+
+/// The focus ring of what goes to the edge of a part that scrolls or hides what is outside, as a row
+/// of a list does: around it the ring would be cut, so a child of its own draws it inside the edges, or
+/// nothing. The corners of the control are rounder than `radius` by the ring's two pixels.
+pub fn ring_inside(
+    focus: &FocusHandle,
+    radius: Pixels,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    let width = px(2.0);
+    let shown = focus.is_focused(window);
+    shown.then(|| inside(Ring::of(focus, width, window, cx), width, radius))
+}
+
+/// The same of a `ring` that is there already, `width` wide.
+pub fn inside(ring: Ring, width: Pixels, radius: Pixels) -> AnyElement {
+    let edges = div().absolute().inset(width).rounded(radius);
+    ring.around(edges).into_any_element()
+}
+
+#[cfg(test)]
+mod tests;

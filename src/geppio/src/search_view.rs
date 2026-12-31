@@ -335,7 +335,7 @@ impl SearchUi {
 }
 
 /// `color-mix(in srgb, a p, b)`.
-fn mix(a: Hsla, b: Hsla, p: f32) -> Hsla {
+pub(crate) fn mix(a: Hsla, b: Hsla, p: f32) -> Hsla {
     let (a, b) = (a.to_rgb(), b.to_rgb());
     Rgba {
         r: a.r * p + b.r * (1.0 - p),
@@ -1664,7 +1664,6 @@ impl Workbench {
                     .child(filters),
             )
             .child(actions);
-        let mark = mix(t.accent, t.surface, 0.42);
         let include = ui.replace_open;
         let (applying_rows, focus) = (s.review.applying, self.controls);
         let results = (!s.matches.is_empty()).then(|| {
@@ -1675,7 +1674,7 @@ impl Workbench {
                 .map(|(i, found)| {
                     let selected =
                         include.then(|| (s.review.selected.contains(&found.id), applying_rows));
-                    result_row(surface, i, found, locked, selected, mark, m, t, focus, cx)
+                    result_row(surface, i, found, locked, selected, m, t, focus, window, cx)
                 })
                 .collect();
             div()

@@ -1,9 +1,9 @@
 //! The frame of the rail in both experiences: the primary area (the header cell and the
 //! scrolling tools column), the footer, and the account controls at its foot.
-use geppui::{Accessible, AutomationId, anchor_probe, icon_button};
+use geppui::{Accessible, AutomationId, Ring, anchor_probe, icon_button};
 use gpui::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 
 use crate::bars::TOOLS_TOP;
@@ -19,18 +19,23 @@ impl Workbench {
         m: geppui::Metrics,
         t: geppui::Theme,
         tr: Tr,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> [AnyElement; 2] {
         let profile_open = self.menu == Some(crate::panels::Menu::Profile);
         let settings_open = self.menu == Some(crate::panels::Menu::Settings);
-        let ring = t.ring;
-        let accent_ring = t.accent_border;
+        let focus = &self.triggers.profile;
+        let ring = Ring::of(focus, px(2.0), window, cx);
+        // Around the avatar while its menu is open; the ring of the focus takes the same place.
+        let opened =
+            profile_open && !(focus.is_focused(window) && window.last_input_was_keyboard());
+        let width = m.px(2.0);
         let avatar = geppui::titled(
             div()
                 .automation_id("rail-profile")
                 .accessible(gpui::Role::Button, tr.t(Msg::RailProfileMenu))
                 .accessible_expanded(profile_open)
-                .track_focus(&self.triggers.profile)
+                .track_focus(focus)
                 .relative()
                 .mt(m.px(2.0))
                 .flex()
@@ -40,17 +45,15 @@ impl Workbench {
                 .rounded_full()
                 .cursor_pointer()
                 .hover(move |s| s.bg(t.control_hover))
-                .when(profile_open, |el| {
-                    el.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), accent_ring)
-                            .spread_radius(m.px(2.0)),
-                    ])
-                })
-                .focus_visible(move |s| {
-                    s.shadow(vec![
-                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                            .spread_radius(gpui::px(2.0)),
-                    ])
+                .when(opened, |el| {
+                    el.child(
+                        div()
+                            .absolute()
+                            .inset(-width)
+                            .rounded_full()
+                            .border(width)
+                            .border_color(t.accent_border),
+                    )
                 })
                 .on_click(cx.listener(|this, _, window, cx| {
                     if this.menu == Some(crate::panels::Menu::Profile) {
@@ -69,7 +72,8 @@ impl Workbench {
                 ),
             "rail-profile",
             Some("Dev".into()),
-        );
+        )
+        .ring(ring);
         let gear = div().mt(m.px(2.0)).child(
             icon_button("rail-settings", "cog-6-tooth")
                 .label(tr.t(Msg::SettingsTitle))

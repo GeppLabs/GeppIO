@@ -15,7 +15,7 @@ use geppio_core::apps::{
 };
 use geppio_core::workbench::WorkbenchChrome;
 use geppui::{
-    Accessible, AnchorHandle, Announce, AutomationId, Metrics, Segment, Theme, anchor_probe,
+    Accessible, AnchorHandle, Announce, AutomationId, Metrics, Ring, Segment, Theme, anchor_probe,
     checkbox, css_weight, icon, icon_button, menu_item, popover, segmented,
 };
 use gpui::{
@@ -361,7 +361,13 @@ impl Workbench {
     /// "Aplicativos": every app of the registry with its pin. A row opens its app and closes
     /// the list; the pin toggle does not open it. Arrow keys move through rows and pins,
     /// Escape returns focus to the chevron.
-    pub(crate) fn apps_popover(&self, m: Metrics, t: Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(crate) fn apps_popover(
+        &self,
+        m: Metrics,
+        t: Theme,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let tr = crate::i18n::tr(cx);
         let current = self.apps.experience;
         let pinned = self.prefs.pinned();
@@ -378,7 +384,7 @@ impl Workbench {
                     items.push(pin_id.clone());
                 }
                 let focus = self.controls.handle(&open_id, cx);
-                let ring = t.ring;
+                let ring = Ring::of(&focus, gpui::px(2.0), window, cx);
                 let tile = div()
                     .flex()
                     .flex_none()
@@ -428,12 +434,6 @@ impl Workbench {
                     .accessible(gpui::Role::MenuItem, tr.t(e.name()))
                     .when(is_current, |el| el.accessible_selected(true))
                     .track_focus(&focus)
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
                     .flex()
                     .flex_1()
                     .min_w_0()
@@ -488,17 +488,12 @@ impl Workbench {
                         };
                         let label = tr.t(if on { Msg::AppsPinned } else { Msg::AppsPin });
                         let pin_focus = self.controls.handle(&pin_id, cx);
+                        let ring = Ring::of(&pin_focus, gpui::px(2.0), window, cx);
                         geppui::titled(
                             trailing(div().automation_id(pin_id.clone()))
                                 .accessible(gpui::Role::Button, label.clone())
                                 .accessible_toggled(on.into())
                                 .when(!full, |el| el.track_focus(&pin_focus))
-                                .focus_visible(move |s| {
-                                    s.shadow(vec![
-                                        gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                                            .spread_radius(gpui::px(2.0)),
-                                    ])
-                                })
                                 .border(m.border(1.0))
                                 .border_color(if on { t.accent_border } else { t.input_border })
                                 .text_color(if on { t.accent } else { t.text_muted })
@@ -519,6 +514,7 @@ impl Workbench {
                             pin_id,
                             Some(tip),
                         )
+                        .ring(ring.enabled(!full))
                         .into_any_element()
                     }
                 };
@@ -529,7 +525,7 @@ impl Workbench {
                     .pr(m.px(6.0))
                     .rounded(m.px(9.0))
                     .when(is_current, |el| el.bg(t.accent_soft))
-                    .child(opener)
+                    .child(ring.around(opener))
                     .child(pin)
                     .into_any_element()
             })

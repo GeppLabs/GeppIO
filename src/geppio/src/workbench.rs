@@ -8,7 +8,7 @@ use geppio_app_core::place::{abs, normal_line, rect};
 use geppio_app_core::status::{StatusFrame, StatusItems};
 use geppio_core::shell::{self, Responsive, ShellLayout, Tracks};
 use geppui::{
-    Accessible, AnchorHandle, Announcer, AutomationId, Metrics, TextField, Transition,
+    Accessible, AnchorHandle, Announcer, AutomationId, Metrics, Ring, TextField, Transition,
     anchor_probe, button, css_weight, icon, icon_button,
     motion::{self, duration},
     spaced_text,
@@ -849,7 +849,7 @@ impl Workbench {
     /// project folder and the layout's options). Centre: the app switcher and, while copies
     /// wait, the draft-recovery notice. Right: Plugins, the edit pencil (Workbench only), the
     /// bell, a separator and the window controls.
-    fn header(&self, c: &Ctx, cx: &mut Context<Self>) -> Div {
+    fn header(&self, c: &Ctx, window: &Window, cx: &mut Context<Self>) -> Div {
         let (m, t) = (c.m, c.t);
         let tr = i18n::tr(cx);
         let view = cx.entity().downgrade();
@@ -896,18 +896,12 @@ impl Workbench {
             .map(|c| c.to_uppercase().collect())
             .unwrap_or_default();
         let project_open = self.menu == Some(Menu::Project);
-        let ring = t.ring;
+        let ring = Ring::of(&self.triggers.project, gpui::px(2.0), window, cx);
         let chip = div()
             .automation_id("project-chip")
             .accessible(gpui::Role::Button, tr.f(Msg::ProjectCurrentNamed, &[&name]))
             .accessible_expanded(project_open)
             .track_focus(&self.triggers.project)
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
             .occlude()
             .relative()
             .flex()
@@ -980,7 +974,7 @@ impl Workbench {
                     .mr(m.px(4.0))
                     .child(icon("workspace", m).size(18.0).color(t.text_muted)),
             )
-            .child(chip);
+            .child(ring.around(chip));
         let center = div()
             .flex()
             .flex_none()
@@ -1151,10 +1145,11 @@ impl Workbench {
             .child(right)
     }
 
-    fn empty_region(&self, c: &Ctx, id: &'static str, cx: &mut Context<Self>) -> Div {
+    fn empty_region(&self, c: &Ctx, id: &str, window: &Window, cx: &mut Context<Self>) -> Div {
         let (m, t) = (c.m, c.t);
         let disabled = self.session.recovery() && !self.editing();
         let choose_focus = self.controls.handle(format!("{id}-choose"), cx);
+        let ring = Ring::of(&choose_focus, gpui::px(2.0), window, cx).enabled(!disabled);
         div()
             .size_full()
             .flex()
@@ -1177,31 +1172,27 @@ impl Workbench {
                     .child(i18n::t(Msg::WorkbenchEmptyRegion)),
             )
             .child(
-                div()
-                    .automation_id(format!("{id}-choose"))
-                    .accessible(gpui::Role::Button, i18n::t(Msg::WorkbenchChooseWidgets))
-                    .when(!disabled, |el| el.track_focus(&choose_focus))
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), t.ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
-                    .flex()
-                    .items_start()
-                    .min_h(m.px(28.0))
-                    .px(m.px(6.0))
-                    .py(m.px(4.0))
-                    .rounded(m.px(6.0))
-                    .text_size(m.px(11.0))
-                    .line_height(m.px(18.0))
-                    .when(disabled, |el| el.opacity(0.5))
-                    .when(!disabled, |el| {
-                        el.cursor_pointer()
-                            .hover(move |s| s.bg(t.control_hover).text_color(t.text))
-                            .on_click(cx.listener(|this, _, _, cx| this.choose_widgets(cx)))
-                    })
-                    .child(i18n::t(Msg::WorkbenchChooseWidgets)),
+                ring.around(
+                    div()
+                        .automation_id(format!("{id}-choose"))
+                        .accessible(gpui::Role::Button, i18n::t(Msg::WorkbenchChooseWidgets))
+                        .when(!disabled, |el| el.track_focus(&choose_focus))
+                        .flex()
+                        .items_start()
+                        .min_h(m.px(28.0))
+                        .px(m.px(6.0))
+                        .py(m.px(4.0))
+                        .rounded(m.px(6.0))
+                        .text_size(m.px(11.0))
+                        .line_height(m.px(18.0))
+                        .when(disabled, |el| el.opacity(0.5))
+                        .when(!disabled, |el| {
+                            el.cursor_pointer()
+                                .hover(move |s| s.bg(t.control_hover).text_color(t.text))
+                                .on_click(cx.listener(|this, _, _, cx| this.choose_widgets(cx)))
+                        })
+                        .child(i18n::t(Msg::WorkbenchChooseWidgets)),
+                ),
             )
     }
 
@@ -1215,6 +1206,7 @@ impl Workbench {
         frames: Vec<AnyElement>,
         world: f32,
         code_panel: Option<AnyElement>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Div {
         let (m, t) = (c.m, c.t);
@@ -1302,6 +1294,7 @@ impl Workbench {
                             } else {
                                 "sidebar"
                             },
+                            window,
                             cx,
                         ))
                 } else {
@@ -1653,7 +1646,7 @@ impl Render for Workbench {
             // A maximized surface drawn by its layer still belongs to Main: no "Nenhum
             // widget nesta área" behind it (it showed through a restore's motion).
             abs(m, main_rect)
-                .child(self.empty_region(&c, "main", cx))
+                .child(self.empty_region(&c, "main", window, cx))
                 .into_any_element()
         } else {
             // An infeasible projection keeps the arranged geometry: Main scrolls on both axes with
@@ -1726,7 +1719,8 @@ impl Render for Workbench {
                             .child(if code {
                                 self.code_terminal(tray, m, t, window, cx)
                             } else if bottom_frames.is_empty() {
-                                self.empty_region(&c, "bottom", cx).into_any_element()
+                                self.empty_region(&c, "bottom", window, cx)
+                                    .into_any_element()
                             } else {
                                 div()
                                     .id("bottom-port")
@@ -1832,6 +1826,7 @@ impl Render for Workbench {
                         sidebar_frames,
                         sidebar_world,
                         docked_code,
+                        window,
                         cx,
                     ))
                     .into_any_element(),
@@ -1868,13 +1863,14 @@ impl Render for Workbench {
                         floating_frames,
                         floating_world,
                         floating_code.take(),
+                        window,
                         cx,
                     ))
                     .into_any_element(),
             );
         }
         layers.push(
-            self.rail(m, t, s.rail, cx)
+            self.rail(m, t, s.rail, window, cx)
                 .id("rail-nav")
                 .accessible_role(gpui::Role::Navigation)
                 .accessible_name(if code {
@@ -1902,7 +1898,7 @@ impl Render for Workbench {
         // The floating windows, over the work area and under the menus and dialogs.
         let windows = self.floating_layers(m, t, window, cx);
         layers.extend(windows);
-        layers.push(self.header(&c, cx).into_any_element());
+        layers.push(self.header(&c, window, cx).into_any_element());
         layers.extend(self.overlays(m, t, window, cx));
         if let Some(form) = self.explorer_form_dialog(m, t, window, cx) {
             layers.push(form);
@@ -1914,7 +1910,7 @@ impl Render for Workbench {
             layers.push(comparison);
         }
         layers.extend(self.bar_overlays(m, t, window, cx));
-        layers.extend(self.composition_overlays(m, t, cx));
+        layers.extend(self.composition_overlays(m, t, window, cx));
         if !code {
             layers.extend(self.pairs_overlays(m, t, cx));
             if let Some(menu) = self.presentation_menu(m, t, cx) {

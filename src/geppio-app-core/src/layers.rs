@@ -151,7 +151,7 @@ mod tests {
             DRAG_LABEL,
             COVER,
             SWAP_LABEL,
-            Band::new(200),
+            Band::new(199),
         ];
         assert!(from_back_to_front.is_sorted_by(|below, above| below < above));
     }

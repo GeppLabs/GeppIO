@@ -199,7 +199,7 @@ fn draw_terminal(
 fn draw_git(
     wb: &mut Workbench,
     s: &Showing,
-    _: &mut Window,
+    window: &mut Window,
     cx: &mut Context<Workbench>,
 ) -> AnyElement {
     let place = match s.at {
@@ -207,7 +207,7 @@ fn draw_git(
         Presentation::Floating => git_view::Surface::Window,
         _ => git_view::Surface::Widget,
     };
-    wb.git_panel(place, s.at.live(), s.at.locked(), s.m, s.t, cx)
+    wb.git_panel(place, s.at.live(), s.at.locked(), (s.m, s.t), window, cx)
 }
 
 fn draw_search(

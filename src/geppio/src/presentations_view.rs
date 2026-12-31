@@ -13,7 +13,7 @@ use geppio_core::workbench::presentations::{
 };
 use geppui::motion::{self, Tween};
 use geppui::{Accessible, AutomationId};
-use geppui::{AnchorHandle, Metrics, Rect, Theme, anchor_probe, menu_item, popover};
+use geppui::{AnchorHandle, Metrics, Rect, Ring, Theme, anchor_probe, menu_item, popover};
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, KeyDownEvent, MouseButton,
     MouseDownEvent, ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div,
@@ -540,8 +540,8 @@ impl Workbench {
         id: &str,
         vertical: bool,
         free_bar: bool,
-        m: Metrics,
-        t: Theme,
+        (m, t): (Metrics, Theme),
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if !self.editing() {
@@ -579,18 +579,12 @@ impl Workbench {
         let key = format!("presentation-{}", crate::identity::kebab(id));
         let text = i18n::t(mode_label(state.presentation)).to_string();
         let handle = self.controls.handle(&key, cx);
-        let ring = t.ring;
+        let ring = Ring::of(&handle, gpui::px(2.0), window, cx).enabled(!recovery);
         let el = div()
             .automation_id(key.clone())
             .accessible(gpui::Role::Button, label)
             .accessible_expanded(open)
             .when(!recovery, |el| el.track_focus(&handle))
-            .focus_visible(move |s| {
-                s.shadow(vec![
-                    gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                        .spread_radius(gpui::px(2.0)),
-                ])
-            })
             .flex_none()
             .flex()
             .items_center()
@@ -646,7 +640,11 @@ impl Workbench {
                     ),
                 )
         };
-        Some(geppui::titled(el, key, Some(tooltip)).into_any_element())
+        Some(
+            geppui::titled(el, key, Some(tooltip))
+                .ring(ring)
+                .into_any_element(),
+        )
     }
 
     /// The presentation menu: modes, then the edges of the chosen mode (`PresentationControls`).
@@ -1017,19 +1015,17 @@ impl Workbench {
                 let key = format!("panel-bar-{}", crate::identity::kebab(id));
                 let handle = self.controls.handle(&key, cx);
                 let bar_focus = handle.clone();
-                let ring = t.ring;
+                let ring = Ring::of(&handle, gpui::px(2.0), window, cx);
+                // The bar has no ground: its corners are the panel's, for its ring.
+                let round = m.px(widgets::RADIUS);
                 let bar = div()
                     .automation_id(key)
                     .accessible_role(gpui::Role::Button)
                     .accessible_name(i18n::f(Msg::PresentationsPanelNamed, &[&title]))
                     .accessible_expanded(shown)
                     .track_focus(&handle)
-                    .focus_visible(move |s| {
-                        s.shadow(vec![
-                            gpui::BoxShadow::new(gpui::px(0.0), gpui::px(0.0), ring)
-                                .spread_radius(gpui::px(2.0)),
-                        ])
-                    })
+                    .rounded_t(round)
+                    .when(!shown, |el| el.rounded_b(round))
                     .absolute()
                     .top_0()
                     .left_0();
@@ -1039,31 +1035,31 @@ impl Workbench {
                     bar.w_full()
                         .h(m.px(if shown { 42.0 } else { PANEL_BAR_HEIGHT as f32 }))
                 };
-                el = el.child(
-                    bar.when(compact, |el| el.cursor_pointer())
-                        .when(free && !shown, |el| el.cursor_move())
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(move |this, e: &MouseDownEvent, window, cx| {
-                                if !(free && !this.editing()) {
-                                    window.focus(&bar_focus, cx);
-                                }
-                                let z = this.metrics.zoom;
-                                let pos =
-                                    (f32::from(e.position.x) / z, f32::from(e.position.y) / z);
-                                this.panel_down(&down_id, free, compact, pos, cx);
-                                cx.stop_propagation();
-                            }),
-                        )
-                        .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
-                            this.panel_key(&key_id, free, compact, e, cx);
-                        })),
-                );
+                let bar = bar
+                    .when(compact, |el| el.cursor_pointer())
+                    .when(free && !shown, |el| el.cursor_move())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, e: &MouseDownEvent, window, cx| {
+                            if !(free && !this.editing()) {
+                                window.focus(&bar_focus, cx);
+                            }
+                            let z = this.metrics.zoom;
+                            let pos = (f32::from(e.position.x) / z, f32::from(e.position.y) / z);
+                            this.panel_down(&down_id, free, compact, pos, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
+                    .on_key_down(cx.listener(move |this, e: &KeyDownEvent, _, cx| {
+                        this.panel_key(&key_id, free, compact, e, cx);
+                    }));
+                el = el.child(ring.around(bar));
             }
             // Edit controls (`.widget-local-controls`): shown while the frame is hovered or
             // its menu is open.
             if editing {
-                let control = self.presentation_control(id, vertical, free && !shown, m, t, cx);
+                let control =
+                    self.presentation_control(id, vertical, free && !shown, (m, t), window, cx);
                 let rid = id.clone();
                 let remove = div()
                     .automation_id(format!("panel-remove-{}", crate::identity::kebab(id)))
