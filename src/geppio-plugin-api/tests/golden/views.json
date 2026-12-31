@@ -148,6 +148,20 @@
             "variant": "code"
           },
           {"color": "muted", "kind": "text", "text": {"text": "hint"}, "variant": "caption"},
+          {
+            "growing": {"bind": "answer.growing"},
+            "key": "answer",
+            "kind": "richText",
+            "text": {"bind": "answer.text"}
+          },
+          {"key": "note", "kind": "richText", "text": {"data": "# One\n\n`two`"}},
+          {
+            "growing": true,
+            "key": "code",
+            "kind": "codeBlock",
+            "language": "rust",
+            "text": {"data": "fn main() {}"}
+          },
           {"color": "warning", "icon": "bell", "kind": "icon", "label": {"text": "waiting"}},
           {"icon": "chevron-right", "kind": "icon"},
           {"color": "danger", "kind": "badge", "text": {"args": ["3"], "text": "count"}},

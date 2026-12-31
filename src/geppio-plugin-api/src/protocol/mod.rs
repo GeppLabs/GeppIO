@@ -46,8 +46,8 @@ pub use reply::{
     DenyReason, ErrorCode, Failure, GuestError, HostFailure, InvalidReason, ReplyError,
 };
 pub use ui::{
-    RESERVED_EVENTS, RESERVED_MEMBERS, UI_EVENTS, UiEvent, UiEventKind, UiEventSpec, UiHappened,
-    UiMember, UiSeen, UiShape, UiValue, UiValues,
+    RESERVED_EVENTS, RESERVED_MEMBERS, SourceValue, UI_EVENTS, UiEvent, UiEventKind, UiEventSpec,
+    UiHappened, UiMember, UiSeen, UiShape, UiValue, UiValues,
 };
 pub use value::Json;
 

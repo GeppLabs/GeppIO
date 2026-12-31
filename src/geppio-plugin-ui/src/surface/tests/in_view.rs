@@ -17,8 +17,8 @@ use super::{
 use crate::look::RING;
 use crate::prepared::FEW;
 use crate::testkit::{
-    a_text, button, column, field, list, node, row, scroll, segmented, select, set, switch, tabs,
-    text,
+    a_text, button, code, column, field, list, node, rich, row, scroll, segmented, select, set,
+    switch, tabs, text,
 };
 use crate::values::Values;
 
@@ -312,6 +312,14 @@ fn parts_of_every_kind() -> Vec<(&'static str, String)> {
         ("lines", text("k", "x", "").replace("\"x\"", r#""x\nx""#)),
         ("a line that may wrap", text("k", "x", r#""wrap":true"#)),
         ("divider", r#"{"kind":"divider"}"#.to_owned()),
+        ("richText", rich("k", "x", "")),
+        ("a title", rich("k", "# x", "")),
+        ("a smaller title", rich("k", "## x", "")),
+        ("an item in a quotation", rich("k", "> - x", "")),
+        ("a line between two parts", rich("k", "---", "")),
+        ("a table", rich("k", "| x |\n| --- |\n| y |", "")),
+        ("codeBlock", code("k", "x\ny", "")),
+        ("a folded code", code("k", &"x\n".repeat(30), "")),
         ("icon", r#"{"kind":"icon","icon":"add"}"#.to_owned()),
         (
             "badge",
@@ -363,7 +371,7 @@ fn a_part_is_as_high_as_it_is_taken_to_be(cx: &mut TestAppContext) {
     };
     for (kind, view) in parts_of_every_kind() {
         let mut host = open(cx, &in_a_scroll(&[&text("above", "x", ""), &view], 100));
-        resize(&mut host, 400.0, 400.0);
+        resize(&mut host, 400.0, 640.0);
         let (drawn, taken) = heights(&mut host);
         assert!((drawn - taken).abs() < 1.0, "{kind}: {drawn}, not {taken}");
         if kind == "tabs" {

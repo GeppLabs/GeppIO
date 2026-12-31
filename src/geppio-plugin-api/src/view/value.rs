@@ -4,6 +4,7 @@
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
@@ -65,6 +66,81 @@ impl Data {
 impl fmt::Debug for Data {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Data({} bytes)", self.0.len())
+    }
+}
+
+/// A text that a plugin sets in the host ([`SourceValue`](crate::protocol::SourceValue)): as
+/// [`Data`], but at most [`limits::UI_TEXT_UNITS`] UTF-16 units, and shared by all who hold it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LongText(Arc<str>);
+
+impl LongText {
+    /// The text, if it is not too long.
+    pub fn new(text: &str) -> Option<LongText> {
+        // No character has more units than bytes.
+        let fits = text.len() <= limits::UI_TEXT_UNITS
+            || text.encode_utf16().count() <= limits::UI_TEXT_UNITS;
+        fits.then(|| LongText(Arc::from(text)))
+    }
+
+    /// The text as it was written.
+    pub fn raw(&self) -> &Arc<str> {
+        &self.0
+    }
+
+    /// The text as a node without a format of its own draws or announces it, in a place of so many
+    /// lines.
+    pub fn drawn(&self, lines: Lines) -> String {
+        drawable(&self.0, lines)
+    }
+}
+
+impl fmt::Debug for LongText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "LongText({} bytes)", self.0.len())
+    }
+}
+
+/// What a `richText` or a `codeBlock` holds: never a text of the tables, since an argument in one
+/// could change the format of what is around it. It is not drawn as it is but read, and what is read
+/// marks by its own rules what nobody would see.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// `{"data": …}`.
+    Data(Data),
+    /// `{"bind": source.field}`: a value the plugin sets in the host, of any length it may have.
+    Bound(Binding),
+}
+
+/// The word by which a program names the language of a code: 1 to 32 of `a` to `z`, `0` to `9`, `+`,
+/// `#`, `.` and `-`. The person never sees it: a code is named by the host's own word for a language
+/// that it knows.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Language(String);
+
+impl Language {
+    /// Reads a word.
+    pub(super) fn parse(text: &str) -> Result<Language, GrammarProblem> {
+        let part = |b: u8| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'+' | b'#' | b'.' | b'-')
+        };
+        let length = 1..=limits::LANGUAGE_BYTES;
+        if length.contains(&text.len()) && text.bytes().all(part) {
+            Ok(Language(text.to_owned()))
+        } else {
+            Err(GrammarProblem::Form)
+        }
+    }
+
+    /// The word.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Language {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Language({} bytes)", self.0.len())
     }
 }
 

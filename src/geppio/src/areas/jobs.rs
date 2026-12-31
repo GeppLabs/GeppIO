@@ -10,9 +10,14 @@
 //! What comes while something is prepared or waits is merged: the latest tree of each area, the last
 //! value of each field. What is over meanwhile is not shown, whatever became of its preparation.
 //!
+//! A text that a tree shows with its format, or as code, is read here too ([`Readers`]): what came of
+//! it goes with the values, so a tree never shows before the texts in it. A turn reads only so much;
+//! the rest of a long text comes in the next turns of its plugin, for which that waits for no pace.
+//!
 //! One preparation serves the whole window, so it reads no file ([`super::files`]), and a defect
-//! that ends it costs no other plugin anything: the area it was for is empty until its next tree,
-//! or, when it was in what the plugin set, that is lost for its areas.
+//! that ends it costs no other plugin anything, and nothing of the others in the same turn: the area
+//! it was for is empty until its next tree, what the plugin set is lost for its areas, or its texts are
+//! read again from their beginning when it sets or draws something.
 
 use std::collections::BTreeMap;
 use std::ops::Bound;
@@ -22,7 +27,7 @@ use std::time::{Duration, Instant};
 use geppio_plugin_api::protocol::UiValues;
 use geppio_plugin_api::{Locale, Name, SurfaceName, Texts};
 use geppio_plugin_host::InstallationId;
-use geppio_plugin_ui::{Prepared, Values};
+use geppio_plugin_ui::{Prepared, Readers, Reads, Values};
 use gpui::{Context, SharedString, Window};
 
 use super::Areas;
@@ -53,10 +58,14 @@ impl Under {
     }
 }
 
-/// What to prepare: a tree, and what a plugin set.
+/// What to prepare: a tree, what a plugin set, and what is to be read of that.
 struct Job {
     tree: Option<Draws>,
-    values: Option<(Arc<Values>, BTreeMap<Name, UiValues>)>,
+    values: Arc<Values>,
+    changes: Option<BTreeMap<Name, UiValues>>,
+    readers: Readers,
+    /// What the other areas of the plugin show with a format.
+    reads: Vec<Reads>,
 }
 
 /// A tree to prepare, and what it is drawn by.
@@ -75,19 +84,32 @@ struct Draws {
 struct Done {
     tree: Option<Arc<Prepared>>,
     values: Option<Arc<Values>>,
+    readers: Readers,
 }
 
 impl Job {
     /// Off the interface's thread. It lets go of what it was given there too.
     fn run(self) -> Done {
-        let mut done = Done::default();
-        // What comes first stays, whatever becomes of the rest.
-        let _ = crash::contained(|| {
-            let Job { tree, values } = self;
-            done.values = values.map(|(values, changes)| Arc::new(values.with(&changes)));
-            done.tree = tree.map(|draws| Arc::new(draws.prepare()));
+        let Job {
+            tree,
+            values,
+            changes,
+            mut readers,
+            mut reads,
+        } = self;
+        let changes = changes.and_then(|own| crash::contained(|| values.with(&own)));
+        let tree = tree.and_then(|own| crash::contained(|| Arc::new(own.prepare())));
+        reads.extend(tree.as_ref().map(|own| own.written().clone()));
+        let read = crash::contained(|| {
+            let read = readers.read(changes.as_ref().unwrap_or(&values), &reads);
+            (read, readers)
         });
-        done
+        let (read, readers) = read.unwrap_or_default();
+        Done {
+            tree,
+            values: read.or(changes).map(Arc::new),
+            readers,
+        }
     }
 }
 
@@ -185,7 +207,7 @@ impl Areas {
         let turn = next_after(&self.owners, self.last, now)?;
         let acted = self.acted.as_ref().filter(|(of, surface)| {
             let own = self.owners.get(of);
-            !self.favoured && own.is_some_and(|own| is_due(own, now) && own.may_draw(surface, now))
+            !self.favoured && own.is_some_and(|own| own.brings(now) && own.may_draw(surface, now))
         });
         let (of, surface) = match acted {
             Some((of, surface)) => (*of, Some(surface.clone())),
@@ -197,8 +219,10 @@ impl Areas {
         }
         let locale = self.locale;
         let owner = self.owners.get_mut(&of)?;
+        // A turn that is only for the rest of a text brings nothing before its time.
+        let brings = owner.brings(now);
         let surface = surface.or_else(|| {
-            let mut waiting = owner.waiting.iter();
+            let mut waiting = owner.waiting.iter().filter(|_| brings);
             waiting.find(|own| owner.may_draw(own, now)).cloned()
         });
         let tree = surface.and_then(|surface| {
@@ -217,9 +241,16 @@ impl Areas {
             Some(((surface, area.came), draws))
         });
         let (area, tree) = tree.unzip();
-        let changes = owner.sets(now);
-        let values = changes.map(|changes| (owner.values.clone(), changes));
-        let job = Job { tree, values };
+        let changes = if brings { owner.sets(now) } else { None };
+        let others = owner.areas.iter();
+        let others = others.filter(|(own, _)| area.as_ref().is_none_or(|(area, _)| area != *own));
+        let job = Job {
+            tree,
+            values: owner.values.clone(),
+            changes,
+            reads: others.map(|(_, own)| own.reads.clone()).collect(),
+            readers: owner.reads(),
+        };
         let values = true;
         Some((Under { of, area, values }, job))
     }
@@ -229,15 +260,18 @@ impl Areas {
         let under = self.under.take();
         let owner = under.and_then(|under| Some((self.owners.get_mut(&under.of)?, under)));
         let Some((owner, under)) = owner else {
-            self.left.add((done.tree, done.values));
+            self.left.add((done.tree, done.values, done.readers));
             return self.go_on(cx);
         };
         // Whether anything on screen is another now.
         let mut shows = false;
-        let (values, over) = (done.values, !under.values);
-        if over {
-            self.left.add(values);
-        } else if let Some(values) = values {
+        let mut values = done.values;
+        if under.values {
+            owner.has_read(done.readers);
+        } else {
+            self.left.add((values.take(), done.readers));
+        }
+        if let Some(values) = values {
             for surface in owner
                 .areas
                 .values()
@@ -259,6 +293,8 @@ impl Areas {
         match area {
             Some((surface, area, number)) => {
                 area.shown = number;
+                let reads = done.tree.as_ref().map(|own| own.written().clone());
+                area.reads = reads.unwrap_or_default();
                 surface.show(done.tree, cx);
                 shows = true;
             }

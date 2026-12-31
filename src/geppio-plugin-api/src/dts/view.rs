@@ -19,6 +19,10 @@ const SINCE: u16 = 1;
 /// The spellings of a text, each without the members of the others.
 const TEXT: &str = "type Text = { text: string; args?: readonly string[]; data?: never; bind?: never } | { data: string; text?: never; args?: never; bind?: never } | { bind: string; text?: string; data?: never; args?: never };";
 
+/// The spellings of a text that is read.
+const WRITTEN: &str =
+    "type Written = { data: string; bind?: never } | { bind: string; data?: never };";
+
 /// Writes the namespace `Ui`.
 pub(super) fn namespace(line: &mut impl FnMut(&str)) {
     line(&format!(
@@ -37,6 +41,26 @@ pub(super) fn namespace(line: &mut impl FnMut(&str)) {
         grouped(limits::TEXT_DATA_UNITS as u64)
     ));
     line(&format!("      {TEXT}"));
+    line(&format!(
+        "      /** What a richText or a codeBlock shows: data, at most {} UTF-16 units, or \
+         bind: \"<source>.<field>\", a value geppio.ui.values sets, all of it. A richText is read as \
+         Markdown; a link in it shows its address and cannot be pressed, an image shows its \
+         description and its address, a table stands as it was written, and nothing is loaded. A \
+         character that nobody would see shows as U+FFFD, and in a code each blank but the space \
+         and the tab. Put a text that grows or is long in a value and not in the tree, with \
+         growing while more of it is to come: the code at its end then has no copy control. Set \
+         the whole of it each time: one that does not begin with what it was is another text, and \
+         closes what the person opened in it. An area shows at most {} blocks (paragraphs, items, \
+         parts of a code) of all its texts, and a line says so when there are more. It says so too \
+         in a text for which there is no room: the values of a plugin that are shown so have 8 MiB \
+         together, a block counting 256 bytes besides its text, and the texts written in one tree \
+         as much. The language of a codeBlock is a word of 1 to {} of a to z, 0 to 9, +, #, . and -; the code is named \
+         \"Code\" for one that GeppIO does not know (enforced by the host). */",
+        grouped(limits::TEXT_DATA_UNITS as u64),
+        grouped(limits::AREA_BLOCKS as u64),
+        limits::LANGUAGE_BYTES
+    ));
+    line(&format!("      {WRITTEN}"));
     line(
         "      /** bind: \"<source>.<field>\", a value geppio.ui.values sets; until it does, it is \
          false (enforced by the host). */",
@@ -128,12 +152,13 @@ pub(super) fn fields(fields: &[Field]) -> String {
 fn shape(shape: Shape) -> String {
     let name = match shape {
         Shape::Text(_) => "Text",
+        Shape::Written => "Written",
         Shape::Flag => "Flag",
         Shape::Color => "Color",
         Shape::Icon => "Icon",
         Shape::Bool => "boolean",
         Shape::Length | Shape::Revision => "number",
-        Shape::Key | Shape::Data => "string",
+        Shape::Key | Shape::Data | Shape::Language => "string",
         Shape::Options => "readonly Option[]",
         Shape::Words(set) => return words(set),
     };

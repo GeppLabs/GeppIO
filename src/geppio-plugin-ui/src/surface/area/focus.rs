@@ -9,14 +9,14 @@ use std::sync::Arc;
 
 use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_api::view::{NodeKey, Target};
-use geppui::{ScrollTo, TabWay, layers};
+use geppui::{ScrollTo, TabWay, focus, layers};
 use gpui::{App, Context, FocusHandle, Pixels, Size, Window, px};
 
 use super::Area;
 use crate::draw::{Way, flow};
 use crate::flat::{self, Laid, Now};
 use crate::kept::Place;
-use crate::prepared::{Piece, Prepared, Same};
+use crate::prepared::{Piece, Prepared, Same, What};
 
 /// The draws after the first one that may still show a node that the focus goes to: its list comes
 /// into view in the first, and its row in the next one.
@@ -69,6 +69,11 @@ impl Area {
             way.nodes = shown.way_to(same);
             if is_laid_flat(shown, &way.nodes) {
                 way.past_the_end = way.nodes.len();
+            }
+        } else if let Some(control) = focus::focused(window, cx).filter(|_| self.inside) {
+            // It may be a control of a written text, which is the library's own.
+            if let Some(block) = self.kept.text_with(&control) {
+                way = way_to_block(shown, block);
             }
         }
         // What is laid flat is built for the focus that comes to it ([`Area::bring`]).
@@ -210,10 +215,19 @@ impl Area {
         laid: &Laid,
         index: usize,
         way: TabWay,
-        window: &Window,
+        window: &mut Window,
         cx: &mut App,
     ) -> Option<FocusHandle> {
         let stop = self.by_the_tree(|now| laid.stop_in(index, way, now))?;
+        if matches!(stop.what(), What::Written { .. }) {
+            let text = self.kept.text_of(&stop, &self.values)?.drawn;
+            let part = match laid.block(index) {
+                Some(part) => part,
+                None => text.stop(0..text.count(), way)?,
+            };
+            self.way = way_to_block(self.shown.as_ref()?, (stop.same()?.clone(), part));
+            return text.focus(part, way, window, cx);
+        }
         let around = self.shown.as_ref()?.way_to(stop.same()?);
         self.build((laid, index), around, window, cx);
         let focus = self.kept.stop_of(&stop, way)?;
@@ -225,11 +239,7 @@ impl Area {
 
     /// What `look` finds in the tree as it is now.
     fn by_the_tree<R>(&self, look: impl FnOnce(Now<'_>) -> R) -> R {
-        let chosen = |same: &Same| self.kept.chosen(same).cloned();
-        look(Now {
-            values: &self.values,
-            chosen: &chosen,
-        })
+        self.kept.now(&self.values, look)
     }
 
     /// Builds, of a part that is drawn later, the `way` to the node in it that the focus goes to: for
@@ -245,6 +255,7 @@ impl Area {
         self.way = Way {
             past_the_end: way.len(),
             nodes: way,
+            block: None,
         };
         let own = std::mem::take(&mut self.fill);
         self.draw(false, window, cx, |pen| flow::build(laid, index, pen));
@@ -311,6 +322,7 @@ impl Area {
     ) {
         #[cfg(test)]
         self.told.push(self.fill.told().clone());
+        self.lets_go_of_texts(cx);
         if std::mem::replace(&mut self.size, size) != size {
             self.fill.moved();
         }
@@ -345,6 +357,16 @@ impl Area {
                 window.focus(&next, cx);
             }
         });
+    }
+}
+
+/// The way to a part of a written text of `shown`, where a control of the library is.
+fn way_to_block(shown: &Prepared, block: (Same, usize)) -> Way {
+    let nodes = shown.way_to(&block.0);
+    Way {
+        past_the_end: nodes.len(),
+        nodes,
+        block: Some(block),
     }
 }
 

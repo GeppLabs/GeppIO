@@ -29,14 +29,25 @@ impl Within {
     }
 }
 
-/// Where a node comes: by what asks for it, and then as the tree has it.
+/// Where a node comes: by what asks for it, and then as the tree has it. A block of a written text
+/// comes by its number in that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Order(Within, u32);
+pub(super) struct Order(Within, u32, u64);
 
 impl Order {
     /// That of `own`, which is drawn `within` this.
     pub(super) fn at(within: Within, own: &Piece) -> Order {
-        Order(within, own.place())
+        Order(within, own.place(), 0)
+    }
+
+    /// The same of the block of this number in it.
+    pub(super) fn block(self, number: u64) -> Order {
+        Order(self.0, self.1, number)
+    }
+
+    /// The same of `other`, in the block that this one is of.
+    pub(super) fn moved_to(self, other: Order) -> Order {
+        other.block(self.2)
     }
 
     /// That of `own`, a node of `tree`.

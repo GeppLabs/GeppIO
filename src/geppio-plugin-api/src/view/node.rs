@@ -6,7 +6,7 @@
 use alloc::vec::Vec;
 
 use super::kind::{Align, ButtonVariant, Justify, Kind, TextVariant};
-use super::value::{Color, Data, Flag, Length, NodeKey, Text};
+use super::value::{Color, Data, Flag, Language, Length, NodeKey, Text, Written};
 use crate::icon::Icon;
 
 /// A node of a tree.
@@ -32,6 +32,10 @@ pub enum Content {
     Divider,
     /// `text`.
     Text(TextNode),
+    /// `richText`.
+    RichText(RichTextNode),
+    /// `codeBlock`.
+    CodeBlock(CodeBlockNode),
     /// `icon`.
     Icon(IconNode),
     /// `badge`.
@@ -91,6 +95,28 @@ pub struct TextNode {
     /// Whether a line that does not fit goes on in another; if not, it is cut at its end. A
     /// line feed starts another line in both.
     pub wrap: bool,
+}
+
+/// The fields of `richText`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct RichTextNode {
+    /// What it says, with the signs of its format.
+    pub text: Written,
+    /// Whether more of it is to come: a code at its end is then not whole, and is not copied.
+    pub growing: Flag,
+}
+
+/// The fields of `codeBlock`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct CodeBlockNode {
+    /// The code.
+    pub text: Written,
+    /// What it is written in, if that is said.
+    pub language: Option<Language>,
+    /// Whether more of it is to come: it is then not whole, and is not copied.
+    pub growing: Flag,
 }
 
 /// The fields of `icon`.
@@ -270,6 +296,8 @@ impl Node {
             Content::Scroll => Kind::Scroll,
             Content::Divider => Kind::Divider,
             Content::Text(_) => Kind::Text,
+            Content::RichText(_) => Kind::RichText,
+            Content::CodeBlock(_) => Kind::CodeBlock,
             Content::Icon(_) => Kind::Icon,
             Content::Badge(_) => Kind::Badge,
             Content::Empty(_) => Kind::Empty,
@@ -317,7 +345,8 @@ impl Node {
         }
     }
 
-    /// Its own texts, each with the field that holds it; those of its options are theirs.
+    /// Its own texts, each with the field that holds it; those of its options are theirs. What is
+    /// [`Written`] is none of them.
     pub fn texts(&self) -> impl Iterator<Item = (&'static str, &Text)> {
         let (first, second) = match &self.content {
             Content::Text(n) => (Some(("text", &n.text)), None),
@@ -338,9 +367,12 @@ impl Node {
             Content::ListItem(n) => (Some(("name", &n.name)), None),
             Content::Tabs(n) => (Some(("label", &n.label)), None),
             Content::Tab(n) => (Some(("label", &n.label)), None),
-            Content::Column(_) | Content::Row(_) | Content::Scroll | Content::Divider => {
-                (None, None)
-            }
+            Content::Column(_)
+            | Content::Row(_)
+            | Content::Scroll
+            | Content::Divider
+            | Content::RichText(_)
+            | Content::CodeBlock(_) => (None, None),
         };
         first.into_iter().chain(second)
     }

@@ -84,6 +84,8 @@ fn chain(levels: usize, last: Value) -> Value {
 fn sample(field: &Field) -> Value {
     match field.shape {
         Shape::Text(_) => json!({ "text": "a.b", "args": ["1", "{0}"] }),
+        Shape::Written => json!({ "bind": "answer.text" }),
+        Shape::Language => json!("c++"),
         Shape::Flag => json!({ "bind": "status.on" }),
         Shape::Length => json!(7.5),
         Shape::Color => json!("#0a1b2c80"),
@@ -141,6 +143,78 @@ fn placed(kind: Kind, node: Value) -> (Value, &'static str) {
         _ => return (node, ""),
     };
     (with(full(parent), "children", json!([node])), "/children/0")
+}
+
+/// What is written has two spellings, and a text of the tables is none of them: an argument in one
+/// could change the format of what is around it.
+#[test]
+fn what_is_written_is_data_or_a_value() {
+    for kind in [Kind::RichText, Kind::CodeBlock] {
+        let read = |text: Value| {
+            let view = with(full(kind), "text", text);
+            match tree(&view).root().content().clone() {
+                Content::RichText(node) => node.text,
+                Content::CodeBlock(node) => node.text,
+                other => panic!("{other:?}"),
+            }
+        };
+        let text = "# One\n\n`two` \u{202e}";
+        let data = Data::new(text).unwrap();
+        assert_eq!(read(json!({ "data": text })), Written::Data(data));
+        let bind = Binding::parse("answer.text").unwrap();
+        assert_eq!(read(json!({ "bind": "answer.text" })), Written::Bound(bind));
+        for (text, place, wrong) in [
+            (json!({}), "/text/data", ViewProblem::Malformed),
+            (json!("# One"), "/text", ViewProblem::Malformed),
+            (json!({ "text": "a.b" }), "/text", ViewProblem::Unknown),
+            (json!({ "time": 1 }), "/text", ViewProblem::Unknown),
+            (
+                json!({ "bind": "a.b", "text": "a" }),
+                "/text",
+                ViewProblem::Unknown,
+            ),
+            (
+                json!({ "bind": "a.b", "data": "a" }),
+                "/text",
+                ViewProblem::Unknown,
+            ),
+            (
+                json!({ "data": "a", "args": [] }),
+                "/text",
+                ViewProblem::Unknown,
+            ),
+            (
+                json!({ "bind": "geppio.a" }),
+                "/text/bind",
+                ViewProblem::Reserved,
+            ),
+        ] {
+            assert_eq!(problem(&with(full(kind), "text", text)), at(place, wrong));
+        }
+        let max = limits::TEXT_DATA_UNITS;
+        let longest = "a".repeat(max);
+        let data = |text: &str| with(full(kind), "text", json!({ "data": text }));
+        assert!(self::read(&data(&longest)).is_ok());
+        assert_eq!(
+            problem(&data(&format!("{longest}a"))),
+            at("/text/data", ViewProblem::TooLong { max })
+        );
+    }
+    // Neither grows without a word, and a code need not say what it is written in.
+    let short = json!({ "kind": "codeBlock", "key": "c", "text": { "data": "" } });
+    let read = tree(&short);
+    let Content::CodeBlock(node) = read.root().content() else {
+        panic!("a code");
+    };
+    assert_eq!(
+        (&node.language, &node.growing),
+        (&None, &Flag::Fixed(false))
+    );
+    assert_eq!(read.canonical_json(), short.to_string());
+    assert_eq!(
+        problem(&with(short, "language", json!("Rust"))),
+        at("/language", ViewProblem::Grammar)
+    );
 }
 
 #[test]

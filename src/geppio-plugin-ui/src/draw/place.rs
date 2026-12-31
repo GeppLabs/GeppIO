@@ -3,7 +3,6 @@
 
 use std::collections::HashSet;
 
-use geppio_plugin_api::view::NodeKey;
 use geppio_plugin_api::view::kind::Kind;
 use gpui::{Axis, Div, FontWeight, ParentElement, Pixels, SharedString, Styled, div};
 
@@ -11,8 +10,8 @@ use super::fill::DRAW_COST;
 use super::known::Face;
 use super::width::{self, Breadth};
 use super::{Drawn, Pen, cost, placed, stack};
-use crate::flat::{Now, room_of};
-use crate::prepared::{Piece, Same, What};
+use crate::flat::room_of;
+use crate::prepared::{Piece, What};
 use crate::words::{Laying, far};
 
 /// The place of `own` in a stack that goes `along`.
@@ -61,12 +60,7 @@ pub(super) struct Room {
 
 impl Room {
     pub(super) fn of(own: &Piece, pen: &Pen<'_>) -> Room {
-        let chosen = |same: &Same| -> Option<NodeKey> { pen.kept.chosen(same).cloned() };
-        let now = Now {
-            values: pen.values,
-            chosen: &chosen,
-        };
-        let (height, width) = room_of(own, now);
+        let (height, width) = pen.kept.now(pen.values, |now| room_of(own, now));
         let css = pen.look.metrics.px(1.0);
         let height = css * height.at(pen.width());
         let yields = scrolls(own, pen);

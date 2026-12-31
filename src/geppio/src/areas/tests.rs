@@ -11,6 +11,7 @@ mod places;
 mod preparing;
 mod shown;
 mod workbench;
+mod written;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -20,7 +21,9 @@ use std::time::Duration;
 use geppio_app_core::plugins::testing::ByHand;
 use geppio_app_core::plugins::{Installed, Message, Over, Start};
 use geppio_fs::disk::memory::MemoryDisk;
-use geppio_plugin_api::protocol::{Event, MethodCall, ToGuest, UiEvent, UiHappened, UiValue};
+use geppio_plugin_api::protocol::{
+    Event, MethodCall, SourceValue, ToGuest, UiEvent, UiHappened, UiValue,
+};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{
     ApiLevel, DataPath, FieldName, Manifest, Name, PluginId, PluginRef, Publisher, Tree, manifest,
@@ -203,7 +206,7 @@ fn render(widget: &str, view: &Value) -> MethodCall {
 /// Sets what [`count`] says.
 fn counts(says: &str) -> MethodCall {
     let field = FieldName::parse("count").expect("a field of the tests");
-    let value = UiValue::Text(Data::new(says).expect("it is short"));
+    let value = SourceValue::text(says).expect("it is short");
     MethodCall::UiValues {
         source: Name::parse("status").expect("a source of the tests"),
         values: BTreeMap::from([(field, Some(value))]),

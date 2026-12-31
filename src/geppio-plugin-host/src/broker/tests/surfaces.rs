@@ -4,8 +4,7 @@
 
 use std::sync::Arc;
 
-use geppio_plugin_api::protocol::{InvalidReason, LogLevel, ReplyError, UiValue};
-use geppio_plugin_api::view::Data;
+use geppio_plugin_api::protocol::{InvalidReason, LogLevel, ReplyError, SourceValue};
 use geppio_plugin_api::{Budget, Capability, Pointer, limits};
 
 use super::desk::*;
@@ -577,6 +576,33 @@ fn only_the_latest_values_wait_and_a_removed_one_that_was_never_taken_leaves_not
     assert_eq!(given(&desk.changes(now())), only(gone));
 }
 
+/// A text of a value is as long as its request may bring, and counts as long as it is.
+#[test]
+fn a_value_holds_a_long_text() {
+    let mut desk = Desk::new();
+    let mut guest = desk.in_view();
+    let long = "x".repeat(limits::FRAME_BYTES - 1_000);
+    let moment = |n: u64| now().after(n * 1_000);
+    let most = limits::UI_VALUES_BYTES / long.len();
+    for n in 0..=most {
+        let field = format!("f{n}");
+        let answer = desk.ask(
+            &mut guest,
+            values(&[(&field, Some(&long))]),
+            moment(n as u64),
+        );
+        let room = (n + 1) * ("agents".len() + field.len() + long.len()) <= limits::UI_VALUES_BYTES;
+        let refused = Err(ReplyError::BudgetExceeded(Budget::UiValues));
+        assert_eq!(answer, if room { done() } else { refused }, "{n}");
+    }
+    let changes = desk.changes(moment(9));
+    let [InterfaceChange::Values { values, .. }] = changes.as_slice() else {
+        panic!("not one source");
+    };
+    let whole = |value: &Option<SourceValue>| *value == SourceValue::text(&long);
+    assert!(values.values().all(whole));
+}
+
 /// Past the number or the bytes the whole request is refused, and nothing of it is set.
 #[test]
 fn a_plugin_holds_so_many_values_and_no_more() {
@@ -620,7 +646,7 @@ fn a_plugin_holds_so_many_values_and_no_more() {
     }
     let mixed = values(&[("f0", Some("2")), ("more", Some("1"))]);
     assert_eq!(desk.ask(&mut guest, mixed, moment), refused);
-    let one = Some(UiValue::Text(Data::new("1").unwrap()));
+    let one = SourceValue::text("1");
     let changes = desk.changes(moment);
     let handed = changes.iter().map(|change| match change {
         InterfaceChange::Values { values, .. } => {
@@ -640,7 +666,7 @@ fn a_status_items_value_keeps_the_rule_of_a_label() {
     let mut desk = Desk::new();
     let mut guest = desk.in_view();
     let mut sets = |desk: &mut Desk, text: &str| {
-        let text = UiValue::Text(Data::new(text).unwrap());
+        let text = SourceValue::text(text).unwrap();
         let call = values_of(vec![("note", Some(text.clone())), ("state", Some(text))]);
         desk.ask(&mut guest, call, now())
     };
@@ -657,8 +683,8 @@ fn a_status_items_value_keeps_the_rule_of_a_label() {
     let line = |why: &str| (LogLevel::Warn, format!("ui.values /values/state: {why}"));
     assert_eq!(log(&desk), why.map(line));
     for (field, value) in [
-        ("note", UiValue::Text(Data::new(&long).unwrap())),
-        ("state", UiValue::Flag(true)),
+        ("note", SourceValue::text(&long).unwrap()),
+        ("state", SourceValue::Flag(true)),
     ] {
         let call = values_of(vec![(field, Some(value))]);
         assert_eq!(desk.ask(&mut guest, call, now()), done(), "{field}");
@@ -708,7 +734,7 @@ fn a_shown_surface_keeps_it_awake_and_a_hidden_one_does_not() {
 fn a_sleeping_plugin_keeps_what_it_drew() {
     let mut desk = Desk::new();
     let mut guest = desk.drawn();
-    let set = values_of(vec![("busy", Some(UiValue::Flag(true)))]);
+    let set = values_of(vec![("busy", Some(SourceValue::Flag(true)))]);
     assert_eq!(desk.ask(&mut guest, set, now()), done());
     assert_eq!(names(&desk.changes(now())), ["values agents"]);
     desk.place("agents", HIDDEN, now());

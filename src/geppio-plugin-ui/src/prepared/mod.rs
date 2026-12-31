@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use geppio_plugin_api::bind::Binding;
 use geppio_plugin_api::icon::Icon;
+use geppio_plugin_api::limits::AREA_BLOCKS;
 use geppio_plugin_api::text::Locale;
 use geppio_plugin_api::view::kind::{ButtonVariant, Justify, Kind, TextVariant};
 use geppio_plugin_api::view::{Color, Data, Flag, Lines, NodeKey, Stack, Target};
@@ -16,6 +17,7 @@ use geppio_plugin_api::{Texts, Tree};
 
 use crate::values::Values;
 use crate::words::Words;
+use crate::written::{Place, Read, Reads};
 
 /// The most a prepared tree holds of texts, in the measure of [`Words::size`]: four times what a
 /// frame can hold of them. Only a tree that names one long text of its plugin's tables
@@ -26,6 +28,10 @@ pub(crate) const TREE_SIZE: usize = 1 << 20;
 /// ([`crate::flat`]): so many nodes, or fewer with much text. What it looks like is no matter of that.
 pub(crate) const FEW: usize = 64;
 
+/// How many numbers each node has for itself ([`Piece::space`]): more than a text has blocks.
+pub(crate) const SPACES: u64 = 1 << 15;
+const _: () = assert!(SPACES > AREA_BLOCKS as u64);
+
 /// A tree ready to be drawn. Nothing changes one: another tree, another language or another place
 /// is another one.
 #[derive(Debug)]
@@ -33,6 +39,7 @@ pub struct Prepared {
     root: Arc<Piece>,
     run: Run,
     reads: Vec<Binding>,
+    written: Reads,
     /// Every node, each parent before its children, with the place here of what it is in.
     nodes: Vec<(Arc<Piece>, Option<u32>)>,
     named: HashMap<Target, Named>,
@@ -109,6 +116,15 @@ pub(crate) enum What {
         color: Option<Color>,
         /// Whether a line that does not fit goes on in another.
         wrap: bool,
+    },
+    /// `richText` and `codeBlock`.
+    Written {
+        /// What it shows.
+        text: Blocks,
+        /// The library's name for the language of a code, if it has one.
+        language: Option<&'static str>,
+        /// Whether more of it is to come.
+        growing: Flag,
     },
     /// `icon`.
     Icon {
@@ -291,6 +307,25 @@ impl Worded {
     }
 }
 
+/// The text of a node that shows it in blocks.
+#[derive(Debug)]
+pub(crate) enum Blocks {
+    /// One that only another tree changes.
+    Fixed(Arc<Read>),
+    /// A value the plugin sets.
+    Bound(Place),
+}
+
+impl Blocks {
+    /// What there is of it now; none for a value that was not set, or not to a text.
+    pub(crate) fn now<'a>(&'a self, values: &'a Values) -> Option<&'a Arc<Read>> {
+        match self {
+            Blocks::Fixed(read) => Some(read),
+            Blocks::Bound(place) => values.read(place),
+        }
+    }
+}
+
 impl Prepared {
     /// Works `tree` out for a person who reads `locale`, with the tables of its plugin. `area` is
     /// the id of the area it is for, a well-formed one: the ids of the nodes start with it. `run` is the run of the plugin that gave the tree, or
@@ -343,6 +378,12 @@ impl Prepared {
     /// The values it shows, each once.
     pub(crate) fn reads(&self) -> &[Binding] {
         &self.reads
+    }
+
+    /// What it shows of what its plugin sets as a formatted text, or as a code: that is read for it
+    /// ([`crate::Readers`]).
+    pub fn written(&self) -> &Reads {
+        &self.written
     }
 
     /// The node that events name so, shown or not.
@@ -421,9 +462,20 @@ impl Piece {
     }
 
     /// A number that no other node of the tree has, and that the same id has in every tree: what is
-    /// drawn of a node of a column has its ids in a space of this number.
+    /// drawn of a node of a column has its ids in a space of this number. So have none of the
+    /// [`SPACES`] from it on, which are for the parts of a node that is laid flat as several.
     pub(crate) fn space(&self) -> u64 {
         self.space
+    }
+
+    /// The root of `tree`, with the last numbers of all for itself.
+    #[cfg(test)]
+    pub(crate) fn at_the_end(tree: Arc<Prepared>) -> Piece {
+        let root = tree.root.clone();
+        drop(tree);
+        let root = Arc::into_inner(root).expect("nobody else has it");
+        let space = u64::MAX / SPACES * SPACES;
+        Piece { space, ..root }
     }
 
     /// Whether it lies in a column as if its children were that column's own: a column does, and
@@ -461,10 +513,14 @@ impl Piece {
     }
 
     /// Whether something is drawn of it now: a badge without a text to see is not there, or an empty
-    /// pill would say that something is wrong.
+    /// pill would say that something is wrong, and neither is a written text without a block.
     pub(crate) fn is_there(&self, values: &Values) -> bool {
-        let empty = |text: &Worded| !text.now(values).is_some_and(Words::seen);
-        self.is_shown(values) && !matches!(&self.what, What::Badge { text, .. } if empty(text))
+        self.is_shown(values)
+            && match &self.what {
+                What::Badge { text, .. } => text.now(values).is_some_and(Words::seen),
+                What::Written { text, .. } => text.now(values).is_some_and(|own| !own.is_empty()),
+                _ => true,
+            }
     }
 
     /// What it is.

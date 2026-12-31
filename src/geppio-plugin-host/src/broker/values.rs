@@ -11,13 +11,13 @@
 use std::collections::BTreeMap;
 
 use geppio_plugin_api::bind::{Binding, FieldName};
-use geppio_plugin_api::protocol::{UiValue, UiValues};
+use geppio_plugin_api::protocol::{SourceValue, UiValues};
 use geppio_plugin_api::{Name, limits};
 
 #[derive(Debug, Default)]
 struct Field {
     /// `None` once the plugin removed it, until the interface knows.
-    value: Option<UiValue>,
+    value: Option<SourceValue>,
     /// Whether the interface holds a value for it.
     given: bool,
     /// Whether the interface has not been told how it is now.
@@ -42,17 +42,17 @@ struct Held {
 }
 
 /// The bytes a value counts for: its names and its text.
-fn size(source: &Name, field: &FieldName, value: &UiValue) -> usize {
+fn size(source: &Name, field: &FieldName, value: &SourceValue) -> usize {
     let text = match value {
-        UiValue::Text(text) => text.raw().len(),
-        UiValue::Flag(_) => 1,
+        SourceValue::Text(text) => text.raw().len(),
+        SourceValue::Flag(_) => 1,
     };
     source.as_str().len() + field.as_str().len() + text
 }
 
 impl Values {
     /// The value of the field `name` of `source`, if it has one.
-    fn value(&self, source: &Name, name: &FieldName) -> Option<&UiValue> {
+    fn value(&self, source: &Name, name: &FieldName) -> Option<&SourceValue> {
         let field = self.sources.get(source)?.get(name)?;
         field.value.as_ref()
     }
@@ -149,14 +149,13 @@ impl Values {
 
     /// Whether `bind` is on: a flag counts as off without a value, and with a text.
     pub(super) fn is_on(&self, bind: &Binding) -> bool {
-        self.value(bind.source(), bind.field()) == Some(&UiValue::Flag(true))
+        self.value(bind.source(), bind.field()) == Some(&SourceValue::Flag(true))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geppio_plugin_api::view::Data;
 
     fn source(name: &str) -> Name {
         Name::parse_endpoint(name).unwrap()
@@ -166,11 +165,11 @@ mod tests {
         FieldName::parse(name).unwrap()
     }
 
-    fn text(value: &str) -> Option<UiValue> {
-        Some(UiValue::Text(Data::new(value).unwrap()))
+    fn text(value: &str) -> Option<SourceValue> {
+        Some(SourceValue::text(value).unwrap())
     }
 
-    fn one(name: &str, value: Option<UiValue>) -> UiValues {
+    fn one(name: &str, value: Option<SourceValue>) -> UiValues {
         UiValues::from([(field(name), value)])
     }
 
@@ -196,10 +195,10 @@ mod tests {
             (&agents, one("count", text("3 agents"))),
             (&agents, one("count", text("no agent"))),
             (&other, one("count", text("another source"))),
-            (&agents, one("busy", Some(UiValue::Flag(true)))),
+            (&agents, one("busy", Some(SourceValue::Flag(true)))),
             (&agents, one("count", None)),
             (&agents, one("never", None)),
-            (&other, one("count", Some(UiValue::Flag(false)))),
+            (&other, one("count", Some(SourceValue::Flag(false)))),
         ];
         for (source, set) in steps {
             assert!(values.fits(source, &set));
@@ -275,8 +274,8 @@ mod tests {
         let mut values = Values::default();
         assert!(!values.is_on(&bind), "no value");
         for (value, on) in [
-            (Some(UiValue::Flag(true)), true),
-            (Some(UiValue::Flag(false)), false),
+            (Some(SourceValue::Flag(true)), true),
+            (Some(SourceValue::Flag(false)), false),
             (text("true"), false),
             (None, false),
         ] {

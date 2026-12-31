@@ -2,6 +2,17 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.129
+
+- What the application shows does not change, and every stored file is read and written as before. There is still no way to install a plugin: what follows is of the area of one, which only GeppIO's test build shows.
+- **A plugin's area shows a formatted text:** headings, lists, quotations, emphasis, links, and code in the colours of the code editor with a control that copies it. A code can stand by itself too. The plugin chooses no size, letter or colour in them.
+- **A text can grow while it comes.** Its last part changes, and nothing above it moves. A code at its end has no control that copies it until the text is whole, so nobody copies half of a command. When a code that can be copied changes, its control gives up the focus: a key pressed for one code never copies another.
+- **A link is its text and its whole address,** and cannot be pressed. Nothing in such a text loads something, runs something or hides a part of itself.
+- One area shows up to 16,384 paragraphs, items and parts of code. A line says so when there are more.
+- What a plugin sets for its areas can be a text of 262,144 characters, up from 4,096. It is read apart from the interface, in turns, so a long one holds up neither the window nor another plugin. All the texts of a plugin together have a limit too, and a line says when one of them goes on past it.
+- **More than four marks over one letter are cut in every script** in what a plugin writes, and not only in the most common ones. Up to four stay, one more than before, as some scripts need; in a formatted text and in a code, three.
+- In the plugin API there are two new kinds, `richText` and `codeBlock`, and the documentation says what they show, what they take and how a text grows.
+
 ## 0.2.0-beta.128
 
 - There is still no way to install a plugin, so nothing visible changes, and every stored file is read and written as before.

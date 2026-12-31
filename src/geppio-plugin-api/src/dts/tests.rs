@@ -200,7 +200,24 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
         let said = before(bound).contains("bind: \"<source>.<field>\", a value geppio.ui.values");
         assert!(said, "{bound}");
     }
+    // Which nodes show all of a value, and what an author does with a text that comes in pieces.
+    let written = before("type Written = ");
+    for said in [
+        "at most 4,096 UTF-16 units, or bind: \"<source>.<field>\", a value geppio.ui.values sets, \
+         all of it",
+        "a link in it shows its address and cannot be pressed",
+        "Put a text that grows or is long in a value and not in the tree, with growing while more \
+         of it is to come",
+        "at most 16,384 blocks",
+        "Set the whole of it each time: one that does not begin with what it was is another text",
+        "a word of 1 to 32 of a to z, 0 to 9, +, #, . and -;",
+    ] {
+        assert!(written.contains(said), "{said}");
+    }
     let values = before("values(source: string,");
+    assert!(values.contains("each a text of at most 262,144 UTF-16 units, true or false"));
+    assert!(values.contains("any other node its first 4,096 units"));
+    assert!(values.contains("A text cut between the two halves of a character is refused."));
     assert!(
         values
             .contains("a letter a to z, then such letters, digits and single hyphens, at most 32")

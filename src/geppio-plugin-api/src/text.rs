@@ -19,12 +19,15 @@
 //! Look-alike letters of other scripts are not refused (that needs tables this crate does not
 //! hold); the attribution answers them.
 
+mod marks;
+
 use alloc::string::String;
 
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
 use crate::error::TextProblem;
+use marks::COMBINING;
 
 /// An interface language a plugin may give its texts in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -160,7 +163,7 @@ pub const INVISIBLE: &[(u32, u32)] = &[
     (0xfff0, 0xffff),     // specials, replacement character
     (0x110bd, 0x110bd),   // Kaithi number sign
     (0x110cd, 0x110cd),   // Kaithi number sign above
-    (0x13430, 0x1343f),   // Egyptian hieroglyph format controls
+    (0x13430, 0x13442),   // Egyptian hieroglyph format controls and blanks
     (0x1bca0, 0x1bca3),   // shorthand format controls
     (0x1d159, 0x1d159),   // musical null notehead
     (0x1d173, 0x1d17a),   // musical formatting
@@ -183,29 +186,19 @@ pub const QUOTES: &[(u32, u32)] = &[
     (0xff62, 0xff63), // halfwidth corner brackets
 ];
 
-/// Combining marks of the common combining blocks, of which a display text holds at most
-/// [`MAX_MARKS`] in a row.
-pub const COMBINING: &[(u32, u32)] = &[
-    (0x0300, 0x036f),
-    (0x0483, 0x0489),
-    (0x1ab0, 0x1aff),
-    (0x1dc0, 0x1dff),
-    (0x20d0, 0x20ff),
-    (0xfe20, 0xfe2f),
-];
-
-/// The most combining marks in a row.
-pub const MAX_MARKS: usize = 3;
+/// The most combining marks in a row, of which each stands over, under or around the letter before: as
+/// many as an ordinary word has in some scripts, such as the Burmese one.
+pub const MAX_MARKS: usize = 4;
 
 /// What a plugin's name, a contribution's title and a status item's text may not contain, in
 /// any letter case: the names of the host and of its publisher.
 pub const RESERVED_IN_NAMES: &[&str] = &["geppio", "gepplabs"];
 
+/// Whether `character` is in `table`, whose ranges are in order.
 fn within(table: &[(u32, u32)], character: char) -> bool {
     let code = u32::from(character);
-    table
-        .iter()
-        .any(|(first, last)| (*first..=*last).contains(&code))
+    let next = table.partition_point(|(_, last)| *last < code);
+    table.get(next).is_some_and(|(first, _)| *first <= code)
 }
 
 /// Whether `character` is not visible text: [`INVISIBLE`] or a noncharacter.
@@ -218,9 +211,14 @@ pub fn refused(character: char) -> bool {
     invisible(character) || within(QUOTES, character)
 }
 
-/// Whether `character` is a combining mark of [`COMBINING`].
+/// Whether `character` is a combining mark, of any script: one that is drawn over, under or around
+/// the letter before it. A [`joiner`] is none, though it is one by its category: nothing is drawn
+/// for it.
 pub fn combining(character: char) -> bool {
-    within(COMBINING, character)
+    let code = u32::from(character);
+    // Edges before it: an odd number of them is within a range.
+    let before = COMBINING.partition_point(|edge| *edge < code);
+    (before % 2 == 1 || COMBINING.get(before) == Some(&code)) && !joiner(character)
 }
 
 /// Checks a display text, in this order: 1 to `max_units` UTF-16 units

@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use geppio_plugin_api::protocol::{Event, MethodCall, RequestId, ToHost, UiEvent, UiHappened};
-use geppio_plugin_api::protocol::{METHODS, UI_EVENTS, UiValue, UiValues};
+use geppio_plugin_api::protocol::{METHODS, SourceValue, UI_EVENTS, UiValue, UiValues};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{ApiLevel, FieldName, Name, Received, SurfaceName, Tree, limits};
 use geppio_plugin_host::broker::HELD_BUSY;
@@ -118,7 +118,7 @@ fn what_a_plugin_asks_for_in_its_surfaces_is_as_the_contract_reads_it() {
         "view":{"kind":"text","text":{"data":"Hello"}}}"#;
     let tree = Tree::parse_file(file, ApiLevel::CURRENT).expect("a view");
     let field = |name: &str| FieldName::parse(name).expect("a field");
-    let count = UiValue::Text(Data::new("3").expect("it is short"));
+    let count = SourceValue::text("3").expect("it is short");
     let focus = |target| MethodCall::UiFocus {
         surface: surface("panel"),
         target,
@@ -132,7 +132,7 @@ fn what_a_plugin_asks_for_in_its_surfaces_is_as_the_contract_reads_it() {
             source: Name::parse("status").expect("a source"),
             values: UiValues::from([
                 (field("count"), Some(count)),
-                (field("busy"), Some(UiValue::Flag(true))),
+                (field("busy"), Some(SourceValue::Flag(true))),
                 (field("gone"), None),
             ]),
         },
@@ -311,6 +311,47 @@ fn a_request_too_deep_or_too_large_is_refused_before_it_leaves() {
         ));
         assert_eq!(asked(&mut desk), (1, vec![why.to_owned()]), "{past}");
         assert_eq!(asked(&mut desk), (1, vec![why.to_owned()]), "it goes on");
+    }
+}
+
+/// A long answer is one value of some 250,000 units, and reaches the host whole. A request that would be
+/// longer than a frame is refused in the plugin, as is a text cut between the two halves of a character,
+/// and the plugin goes on.
+#[test]
+fn a_long_value_arrives_whole() {
+    const LINE: &str = "a line of an answer that goes on";
+    const LINES: usize = 7_600;
+    let mut desk = Desk::drawing(&format!(
+        r#"const long = "{LINE}\n".repeat({LINES});
+        geppio.timer.on("ask", () => {{
+          for (const answer of [long, "x".repeat({}), "half of one \ud83d", "after"]) {{
+            geppio.ui.values("talk", {{ answer }}).catch((error) =>
+              geppio.log.info(error.code + " " + (error.reason ?? error.budget)));
+          }}
+        }});"#,
+        limits::FRAME_BYTES
+    ));
+    for _ in 0..2 {
+        let turn = desk.turn(&timer("ask"));
+        let (mut came, mut said) = (Vec::new(), Vec::new());
+        for bytes in turn.frames().iter() {
+            let Ok(Received::Frame(frame)) = desk.plugin.channel.receive(bytes) else {
+                panic!("the host reads each frame");
+            };
+            match frame.into_frame() {
+                ToHost::Log { message, .. } => said.push(message.raw().to_owned()),
+                ToHost::Request {
+                    call: MethodCall::UiValues { values, .. },
+                    ..
+                } => came.extend(values.into_values()),
+                other => panic!("{other:?}"),
+            }
+        }
+        let long = format!("{LINE}\n").repeat(LINES);
+        assert!(long.len() > 250_000);
+        let whole = [long.as_str(), "after"].map(SourceValue::text);
+        assert!(came == whole, "{} values", came.len());
+        assert_eq!(said, ["budgetExceeded messageSize", "invalid params"]);
     }
 }
 

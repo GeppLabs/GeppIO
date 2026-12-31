@@ -1,0 +1,351 @@
+{
+  "elements": [
+    {
+      "bounds": [645.0, 7.0, 68.0, 20.0],
+      "id": "app-geppio-code",
+      "name": "GeppIO Code",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [538.0, 5.0, 177.0, 24.0],
+      "id": "app-switcher",
+      "name": "Apps",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [540.0, 7.0, 103.0, 20.0],
+      "id": "app-workbench",
+      "name": "Workbench",
+      "role": "button",
+      "states": ["on"]
+    },
+    {
+      "bounds": [720.0, 5.0, 24.0, 24.0],
+      "id": "apps-all",
+      "name": "All apps",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "bar-home",
+      "name": "Tools",
+      "role": "button",
+      "states": ["selected"]
+    },
+    {
+      "bounds": [1135.0, 3.0, 28.0, 28.0],
+      "id": "bell",
+      "name": "Notifications",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [760.0, 708.0, 90.0, 28.0],
+      "id": "bottom-choose",
+      "name": "Choose widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [342.0, 599.0, 927.0, 9.0],
+      "id": "bottom-splitter",
+      "name": "Bottom panel height",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [1103.0, 3.0, 28.0, 28.0],
+      "id": "edit-layout",
+      "name": "Edit layout",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [342.0, 43.0, 927.0, 556.0],
+      "id": "frame-plugin-56c0a12759499d613673b4a6b40ce579-answer-view-main",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [342.0, 43.0, 927.0, 556.0],
+      "id": "main-port",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 53.0, 22.0, 22.0],
+      "id": "maximize-plugin-56c0a12759499d613673b4a6b40ce579-answer-view-main",
+      "name": "Maximize Plugin Test plugin — Answer",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 648.0, 32.0, 32.0],
+      "id": "new-bar",
+      "name": "New bar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [291.0, 42.0, 32.0, 32.0],
+      "id": "pin-docked",
+      "name": "Collapse Sidebar",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [343.0, 86.0, 925.0, 512.0],
+      "id": "plugin-area-1",
+      "name": "Content of the plugin Test plugin",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 141.0, 883.0, 24.0],
+      "id": "plugin-area-1-answer-text-0",
+      "name": "Three steps",
+      "role": "heading",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 173.0, 883.0, 20.0],
+      "id": "plugin-area-1-answer-text-1",
+      "name": "The plan has three steps, and the first is names:",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [382.0, 201.0, 859.0, 20.0],
+      "id": "plugin-area-1-answer-text-2",
+      "name": "1. Read the names.",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [382.0, 225.0, 859.0, 20.0],
+      "id": "plugin-area-1-answer-text-3",
+      "name": "2. Leave out what is hidden:",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [406.0, 249.0, 835.0, 20.0],
+      "id": "plugin-area-1-answer-text-4",
+      "name": "a name that begins with a point.",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [382.0, 273.0, 859.0, 20.0],
+      "id": "plugin-area-1-answer-text-5",
+      "name": "3. Sort them.",
+      "role": "list-item",
+      "states": []
+    },
+    {
+      "bounds": [370.0, 301.0, 871.0, 20.0],
+      "id": "plugin-area-1-answer-text-6",
+      "name": "Names are compared as they are written.",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 563.0, 883.0, 20.0],
+      "id": "plugin-area-1-answer-text-9",
+      "name": "More of it is in the guide (https://example.com/guide).",
+      "role": "paragraph",
+      "states": []
+    },
+    {
+      "bounds": [1213.0, 333.0, 24.0, 24.0],
+      "id": "plugin-area-1-answer-text-copy-7",
+      "name": "Copy",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 361.0, 883.0, 120.0],
+      "id": "plugin-area-1-answer-text-lines-7",
+      "name": "Code, Rust",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 489.0, 883.0, 66.0],
+      "id": "plugin-area-1-answer-text-lines-8",
+      "name": "Table",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 105.0, 155.0, 20.0],
+      "id": "plugin-area-1-at-0-0",
+      "name": "How are the names read?",
+      "role": "heading",
+      "states": []
+    },
+    {
+      "bounds": [1213.0, 599.0, 24.0, 24.0],
+      "id": "plugin-area-1-made-code-copy-0",
+      "name": "Copy",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [358.0, 627.0, 883.0, 84.0],
+      "id": "plugin-area-1-made-code-lines-0",
+      "name": "Code, JSON",
+      "role": "group",
+      "states": []
+    },
+    {
+      "bounds": [522.0, 102.0, 66.0, 26.0],
+      "id": "plugin-area-1-rest",
+      "name": "The rest",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1014.0, 6.0, 80.0, 22.0],
+      "id": "plugins",
+      "name": "Plugins",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [40.0, 4.0, 130.0, 26.0],
+      "id": "project-chip",
+      "name": "Current project: Laboratory",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [7.0, 44.0, 34.0, 34.0],
+      "id": "rail-home",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [8.0, 691.0, 32.0, 32.0],
+      "id": "rail-profile",
+      "name": "Open profile menu",
+      "role": "button",
+      "states": ["collapsed"]
+    },
+    {
+      "bounds": [8.0, 734.0, 32.0, 32.0],
+      "id": "rail-settings",
+      "name": "Settings",
+      "role": "button",
+      "states": ["off"]
+    },
+    {
+      "bounds": [0.0, 76.0, 48.0, 452.0],
+      "id": "rail-tools-viewport",
+      "name": null,
+      "role": null,
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-1",
+      "live": "polite",
+      "name": "Edit the composition. Save edits confirms a checkpoint; Finish ends the session.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1.0, 1.0],
+      "id": "said-2",
+      "live": "polite",
+      "name": "Composition saved. Editing finished.",
+      "role": "status",
+      "states": []
+    },
+    {
+      "bounds": [8.0, 607.0, 32.0, 32.0],
+      "id": "saved-bars",
+      "name": "Saved bars",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [144.0, 441.0, 90.0, 28.0],
+      "id": "sidebar-choose",
+      "name": "Choose widgets",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [331.0, 34.0, 10.0, 741.0],
+      "id": "sidebar-splitter",
+      "name": "Sidebar width",
+      "role": "splitter",
+      "states": []
+    },
+    {
+      "bounds": [90.0, 778.0, 103.0, 21.0],
+      "id": "status-terminal",
+      "name": "Terminal: no session",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [418.0, 55.0, 54.0, 20.0],
+      "id": "widget-plugin-plugin-56c0a12759499d613673b4a6b40ce579-answer-view-main",
+      "name": "Test plugin",
+      "role": "label",
+      "states": []
+    },
+    {
+      "bounds": [1237.0, 1.0, 32.0, 32.0],
+      "id": "window-close",
+      "name": "Close",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1204.0, 1.0, 32.0, 32.0],
+      "id": "window-max",
+      "name": "Maximize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [1171.0, 1.0, 32.0, 32.0],
+      "id": "window-min",
+      "name": "Minimize",
+      "role": "button",
+      "states": []
+    },
+    {
+      "bounds": [0.0, 0.0, 1280.0, 800.0],
+      "id": "workbench",
+      "name": null,
+      "role": null,
+      "states": []
+    }
+  ],
+  "state": {
+    "editing": false,
+    "plugins": {
+      "areas": [
+        {
+          "at": "shown",
+          "shows": "plugin",
+          "surface": "answer",
+          "told": "shown"
+        }
+      ],
+      "busy": false,
+      "listed": ["answer"],
+      "locked": false
+    }
+  }
+}

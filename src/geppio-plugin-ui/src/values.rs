@@ -2,25 +2,30 @@
 //!
 //! The thread that hears of a change makes the next [`Values`] and hands it over; what draws from
 //! one never sees it change. Each text is worked out when it is set, in the two forms a place may
-//! ask for, so a change costs one text whatever the size of the trees that show it.
+//! ask for, so a change costs one text whatever the size of the trees that show it. A text that a tree
+//! shows as a formatted one is read besides, in turns ([`crate::written`]).
 
 use std::collections::BTreeMap;
+use std::iter::zip;
 use std::sync::Arc;
 
 use geppio_plugin_api::bind::{Binding, FieldName};
 use geppio_plugin_api::id::Name;
-use geppio_plugin_api::protocol::{UiValue, UiValues};
-use geppio_plugin_api::view::Lines;
+use geppio_plugin_api::protocol::{SourceValue, UiValues};
+use geppio_plugin_api::view::{Lines, LongText};
 
 use crate::words::Words;
+use crate::written::{Place, Read, Reads};
 
-/// The fields of one source, shared by every [`Values`] made since they last changed.
-type Fields = Arc<BTreeMap<FieldName, Value>>;
+/// The fields of one source, shared by every [`Values`] made since they last changed: what a place
+/// shows of each, and the whole of a text.
+type Fields = Arc<BTreeMap<FieldName, (Value, Option<LongText>)>>;
 
 /// The values of a plugin's sources.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Values {
     sources: BTreeMap<Name, Fields>,
+    read: BTreeMap<Place, Arc<Read>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,18 +35,18 @@ enum Value {
 }
 
 impl Value {
-    fn of(value: &UiValue) -> Value {
+    fn of(value: &SourceValue) -> (Value, Option<LongText>) {
         match value {
-            UiValue::Flag(on) => Value::Flag(*on),
-            UiValue::Text(data) => {
-                let many = Words::data(data, Lines::Many);
+            SourceValue::Flag(on) => (Value::Flag(*on), None),
+            SourceValue::Text(text) => {
+                let many = Words::set(text, Lines::Many);
                 // Only a line feed tells the two apart.
                 let one = if many.text().contains('\n') {
-                    Words::data(data, Lines::One)
+                    Words::set(text, Lines::One)
                 } else {
                     many.clone()
                 };
-                Value::Text { one, many }
+                (Value::Text { one, many }, Some(text.clone()))
             }
         }
     }
@@ -83,9 +88,37 @@ impl Values {
         }
     }
 
-    /// Whether any of `reads` has another value in `other`. A source that nothing was set in since
-    /// is the same one in both, and its fields are not looked at.
-    pub(crate) fn differs(&self, other: &Values, reads: &[Binding]) -> bool {
+    /// The whole of the text bound to `bind`, as it was written.
+    pub(crate) fn raw(&self, bind: &Binding) -> Option<&Arc<str>> {
+        let fields = self.sources.get(bind.source())?;
+        fields.get(bind.field())?.1.as_ref().map(LongText::raw)
+    }
+
+    /// What was read of the text at `place`.
+    pub(crate) fn read(&self, place: &Place) -> Option<&Arc<Read>> {
+        self.read.get(place)
+    }
+
+    /// These with `read`; none when they have it already.
+    pub(crate) fn with_read(&self, read: BTreeMap<Place, Arc<Read>>) -> Option<Values> {
+        let same = self.read.len() == read.len()
+            && zip(&self.read, &read)
+                .all(|((had, was), (own, is))| had == own && Arc::ptr_eq(was, is));
+        (!same).then(|| Values {
+            sources: self.sources.clone(),
+            read,
+        })
+    }
+
+    /// Whether any of `reads` has another value in `other`, or another thing was read of one of
+    /// `written`. A source that nothing was set in since is the same one in both, and its fields are not
+    /// looked at.
+    pub(crate) fn differs(&self, other: &Values, reads: &[Binding], written: &Reads) -> bool {
+        let read = |values: &Values, place| values.read(place).map(Arc::as_ptr);
+        let mut written = written.iter();
+        if written.any(|place| read(self, place) != read(other, place)) {
+            return true;
+        }
         reads
             .chunk_by(|one, next| one.source() == next.source())
             .any(|of_one| {
@@ -107,7 +140,7 @@ impl Values {
 }
 
 fn value<'a>(source: Option<&'a Fields>, field: &FieldName) -> Option<&'a Value> {
-    source?.get(field)
+    source?.get(field).map(|(value, _)| value)
 }
 
 #[cfg(test)]

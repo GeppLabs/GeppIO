@@ -44,7 +44,7 @@ use crate::prepared::{Prepared, Same};
 use crate::values::Values;
 use focus::{Asked, Going};
 use in_view::Drawer;
-use next::{Begins, Next};
+use next::{Begins, Next, let_go};
 
 /// The view of an area.
 pub(super) struct Area {
@@ -125,6 +125,8 @@ impl Area {
         });
         let (values, kept) = (Arc::default(), Kept::default());
         kept.go_by(&values);
+        cx.on_release(|area, cx| let_go(Some(area.kept.end()), cx))
+            .detach();
         Self {
             id,
             plugin,
@@ -350,7 +352,7 @@ impl Render for Area {
             self.inside_at = Some((self.application.last)(cx));
         }
         self.way = self.way(window, cx);
-        self.kept.begin(window);
+        self.kept.begin(self.contents, window);
         self.look = None;
         let look = self.look(window, cx);
         let taken = match (&self.shown, begins) {

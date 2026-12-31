@@ -1,0 +1,48 @@
+{
+  "kind": "geppio-plugin",
+  "version": 1,
+  "api": "1.1",
+  "id": "acme.panel-answer",
+  "name": {
+    "en": "Test plugin",
+    "pt-BR": "Plugin de teste"
+  },
+  "pluginVersion": "1.0.0",
+  "entry": "main.js",
+  "activation": "onDemand",
+  "texts": {
+    "en": "texts/en.json",
+    "pt-BR": "texts/pt-br.json"
+  },
+  "capabilities": [
+    {
+      "name": "ui.widget",
+      "purpose": {
+        "en": "Shows an answer.",
+        "pt-BR": "Mostra uma resposta."
+      }
+    }
+  ],
+  "exposes": [],
+  "consumes": [],
+  "contributes": {
+    "widgets": [
+      {
+        "name": "answer",
+        "title": "answer.title",
+        "category": "development",
+        "sizes": {
+          "min": {
+            "width": 320,
+            "height": 240
+          },
+          "default": {
+            "width": 560,
+            "height": 640
+          }
+        },
+        "regions": ["main", "sidebar"]
+      }
+    ]
+  }
+}

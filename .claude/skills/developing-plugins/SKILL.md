@@ -43,9 +43,9 @@ The plugin API and the manifest become a public contract from the first release 
 
 ## Adding a node kind or a field
 
-1. Its row of `view::kind`, under the minor that brings it: the declaration file and most of the tests go by that table. A kind once reserved stays in `RESERVED_KINDS`, and a field or a spelling of a text once reserved is read only from its own level on, so a tree of an earlier minor still gets `Reserved`.
+1. Its row of `view::kind`, under the minor that brings it: the declaration file and most of the tests go by that table. A kind once reserved stays in `RESERVED_KINDS` when a later minor defines it, and a field or a spelling of a text once reserved is read only from its own level on, so a tree of an earlier minor still gets `Reserved`. One that the newest minor defines while it is still open leaves `RESERVED_KINDS`.
 2. Its typed form in `view::node`, its reading in `view::read` and its writing in `view::write`, which leaves out what holds its default.
-3. A case in `tests/cases/views.json`, its answer at its own minor in the recorded vocabulary (the answers recorded at 1.1 never change), and its row in `docs/architecture/plugin-api.md`, "Trees". The deepest tree still fits a frame (`the_deepest_tree_fits_a_frame`).
+3. A case in `tests/cases/views.json`, its answer at its own minor in the recorded vocabulary (the answers of a minor before the newest never change; a kind that comes out of the reserved ones changes its own at the newest), and its row in `docs/architecture/plugin-api.md`, "Trees". The deepest tree still fits a frame (`the_deepest_tree_fits_a_frame`).
 4. What `geppio-plugin-ui` does with it: its form in `prepared`, its drawing in `draw::piece`, its price in `draw/cost.rs`, measured, and its height, which what scrolls beside it goes by (`Drawn::least`). Its price and its room are in "Trees" too.
 
 ## Adding a method or an event of the interface

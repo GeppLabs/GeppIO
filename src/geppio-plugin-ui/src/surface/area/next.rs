@@ -7,11 +7,11 @@
 
 use std::sync::Arc;
 
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 
 use super::Area;
 use crate::draw::{Fill, PATIENCE};
-use crate::kept::{Bar, Kept};
+use crate::kept::Bar;
 use crate::prepared::Prepared;
 use crate::values::Values;
 
@@ -80,14 +80,19 @@ impl Area {
     /// Goes by `values` as soon as their turn comes: at once when nothing that is there shows another
     /// one.
     pub(in crate::surface) fn set(&mut self, values: Arc<Values>, cx: &mut Context<Self>) {
-        let reads = self.shown.as_ref().map_or(&[][..], |shown| shown.reads());
         let waits = matches!(self.next.tree, Some(Some(_))) || self.next.values.is_some();
-        if waits || self.values.differs(&values, reads) {
+        if waits || self.shows_other(&values) {
             let_go(self.next.values.replace(values), cx);
             cx.notify();
         } else {
             self.go_by(values, cx);
         }
+    }
+
+    /// Whether the tree that is there shows something of `values` that is not as it was.
+    fn shows_other(&self, values: &Values) -> bool {
+        let shown = self.shown.as_ref();
+        shown.is_some_and(|own| self.values.differs(values, own.reads(), own.written()))
     }
 
     fn go_by(&mut self, values: Arc<Values>, cx: &mut Context<Self>) {
@@ -116,8 +121,7 @@ impl Area {
         }
         let mut changes = false;
         if let Some(values) = self.next.values.take() {
-            let reads = self.shown.as_ref().map_or(&[][..], |shown| shown.reads());
-            changes = self.values.differs(&values, reads);
+            changes = self.shows_other(&values);
             self.go_by(values, cx);
         }
         if let Some(next) = self.next.tree.take() {
@@ -147,6 +151,12 @@ impl Area {
         let_go(self.shown.take().map(|tree| (tree, way)), cx);
     }
 
+    /// What was read of its texts goes, once the frame is laid out that shows them no more.
+    pub(super) fn lets_go_of_texts(&mut self, cx: &App) {
+        let gone = self.kept.gone();
+        let_go((!gone.is_empty()).then_some(gone), cx);
+    }
+
     /// `next` is there from now on.
     fn follow(&mut self, next: Option<Arc<Prepared>>, window: &mut Window, cx: &mut Context<Self>) {
         match &next {
@@ -159,7 +169,7 @@ impl Area {
                     window.focus(&self.focus, cx);
                 }
                 self.bar = Bar::default();
-                self.kept = Kept::default();
+                let_go(Some(self.kept.end()), cx);
                 self.kept.go_by(&self.values);
                 self.fill = Fill::default();
             }
@@ -168,9 +178,9 @@ impl Area {
     }
 }
 
-/// Lets go of what the area shows no more on a thread of its own: of a large tree that takes time,
-/// which is not the interface's.
-fn let_go<T: Send + 'static>(own: Option<T>, cx: &Context<Area>) {
+/// Lets go of what the area shows no more on a thread of its own: of a large tree or a long text that
+/// takes time, which is not the interface's.
+pub(super) fn let_go<T: Send + 'static>(own: Option<T>, cx: &App) {
     if let Some(own) = own {
         let on_its_own = cx.background_executor();
         on_its_own.spawn(async move { drop(own) }).detach();

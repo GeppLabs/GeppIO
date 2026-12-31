@@ -203,7 +203,7 @@ impl Fill {
         let from = from.and_then(|(id, at)| match tree {
             Some((tree, _)) => {
                 let own = tree.nodes().find(|own| own.id() == id)?;
-                Some(Order::of(tree, own))
+                Some(at.moved_to(Order::of(tree, own)))
             }
             None => Some(*at),
         });
@@ -247,11 +247,23 @@ impl Fill {
     /// The frame comes to `own`, new or not: from the node that it goes from on, or from the first one
     /// after it where that one does not show any more, something new has its turn.
     pub(super) fn comes_to(&mut self, own: &Piece) {
+        self.comes_to_block(own, 0);
+    }
+
+    /// The same of the block of this number in the written text `own`.
+    pub(super) fn comes_to_block(&mut self, own: &Piece, number: u64) {
         let frame = &mut self.frame;
         if !frame.past.is_drawn {
-            let at = Order::at(frame.within, own);
+            let at = Order::at(frame.within, own).block(number);
             frame.from.take_if(|from| at >= *from);
         }
+    }
+
+    /// So many blocks of written texts were given to the library in this frame: that is taken from what
+    /// is new, but for what a frame has for it at least.
+    pub(super) fn takes(&mut self, blocks: usize) {
+        let left = self.frame.new.saturating_sub(TAKE_COST * blocks);
+        self.frame.new = left.max(NEW_COST.min(self.frame.new));
     }
 
     /// Whether something in view waits for a later frame.
@@ -322,6 +334,11 @@ impl Fill {
     /// Leaves something of `node` for a later frame; not after so many frames that nothing is left for
     /// later any more.
     pub(super) fn leaves(&mut self, node: &Piece) -> bool {
+        self.leaves_block(node, 0)
+    }
+
+    /// The same of the block of this number in the written text `node`.
+    pub(super) fn leaves_block(&mut self, node: &Piece, number: u64) -> bool {
         if self.frames >= FRAMES {
             return false;
         }
@@ -335,7 +352,7 @@ impl Fill {
             own.waits_before = true;
         } else {
             own.shut = true;
-            let at = Order::at(own.within, node);
+            let at = Order::at(own.within, node).block(number);
             own.waits.get_or_insert_with(|| (node.id().clone(), at));
         }
         true

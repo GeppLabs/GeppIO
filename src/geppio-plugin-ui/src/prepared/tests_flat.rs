@@ -1,7 +1,9 @@
 //! What is laid flat, by how much it holds and where it is.
 
 use super::FEW;
-use crate::testkit::{column, field, list, prepared, row, scroll, select, tabs, text};
+use crate::testkit::{
+    code, column, field, list, of_field, prepared, row, scroll, select, tabs, text,
+};
 
 /// What holds more than a few nodes is laid flat: the area, where nothing else in it takes or shares
 /// out the room that is left, or the outermost `scroll`.
@@ -108,6 +110,9 @@ fn much_text_counts_as_more_nodes() {
         // Of a field, what the plugin writes in it.
         (field("KEY", ""), FEW - 1),
         (field("KEY", &written), 10),
+        (code("KEY", &"x".repeat(600), ""), 10),
+        // How long a text with a format gets that the plugin sets, nobody knows here.
+        (of_field("richText", "KEY", "text", ""), 0),
     ] {
         assert!(!prepared(&many(&own, few)).is_flat(), "{few}: {own}");
         assert!(prepared(&many(&own, few + 1)).is_flat(), "{few}: {own}");

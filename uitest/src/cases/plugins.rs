@@ -1,7 +1,7 @@
 //! The widgets of the test plugins (`GEPPIO_TEST_PLUGINS`) in the window: found in the catalog, placed,
-//! drawn by their plugin, used, maximized, and there again after the application reopens; and the
-//! place of one whose plugin stopped working; and what the person is told when a plugin's data cannot be
-//! read. The timed scenarios reach their widgets the same way.
+//! drawn by their plugin, used, maximized, and there again after the application reopens; the place
+//! of one whose plugin stopped working; what the person is told when a plugin's data cannot be read; and
+//! an answer that grows. The timed scenarios reach their widgets the same way.
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -64,6 +64,25 @@ pub const CASES: &[Case] = &[
         run: plugin_stopped,
     },
     Case {
+        name: "plugin-answer",
+        description: "a formatted text of a plugin's: half of an answer, then all of it",
+        launches: &[
+            Launch {
+                tag: Some("light"),
+                ..ANSWER_LAUNCH
+            },
+            Launch {
+                tag: Some("dark"),
+                theme: "dark",
+                ..ANSWER_LAUNCH
+            },
+            super::english(ANSWER_LAUNCH, &[]),
+        ],
+        snapshots: &["growing", "whole"],
+        skip: None,
+        run: plugin_answer,
+    },
+    Case {
         name: "plugin-data-unread",
         description: "a plugin whose data was damaged while GeppIO was closed: the bell says so, \
                       nothing opens by itself, and the file is kept as it is",
@@ -90,6 +109,12 @@ const LONG_LAUNCH: Launch = Launch {
 /// The plugin `stops`: one widget, whose button ends its plugin, which counts its starts.
 const STOPS_LAUNCH: Launch = Launch {
     hooks: &[("GEPPIO_TEST_PLUGINS", "stops")],
+    ..Launch::PLAIN
+};
+
+/// The plugin `panel-answer`: one widget, a formatted text of which half is there at first.
+const ANSWER_LAUNCH: Launch = Launch {
+    hooks: &[("GEPPIO_TEST_PLUGINS", "panel-answer")],
     ..Launch::PLAIN
 };
 
@@ -196,6 +221,34 @@ pub fn plugin_stopped(s: &mut Session) -> Result<(), Failure> {
     s.click("plugin-notice-1-start")?;
     works(s, starts)?;
     s.snapshot("started")
+}
+
+/// The answer up to the middle of its code, then all of it. No control that copies is pressed: the
+/// clipboard is that of the person at the machine.
+pub fn plugin_answer(s: &mut Session) -> Result<(), Failure> {
+    s.keep_state(&["editing", "plugins"]);
+    edits(s, &["answer"], "desenvolvimento")?;
+    puts(s, "main")?;
+    concluded(s, 1)?;
+    copies(s, 1)?;
+    s.snapshot("growing")?;
+    s.click("plugin-area-1-rest")?;
+    copies(s, 2)?;
+    s.snapshot("whole")
+}
+
+/// Waits for `count` codes of the widget to have the control that copies them: the one by itself, and
+/// that of the answer once nothing more of it is to come.
+fn copies(s: &mut Session, count: usize) -> Result<(), Failure> {
+    let what = format!("{count} codes that can be copied");
+    let there = s.look_for(super::CONDITION, &what, |tree, _| {
+        let all = tree["elements"].as_array()?.iter();
+        let all = all.filter_map(|own| own["id"].as_str());
+        let copies = |id: &&str| id.contains("-text-copy-") || id.contains("-code-copy-");
+        let all = all.filter(|id| id.starts_with("plugin-area-1-") && copies(id));
+        (all.count() == count).then_some(())
+    })?;
+    there.ok_or_else(|| Failure::new(format!("there are not {what}")))
 }
 
 /// How many times the plugin `stops` had started when it drew what is on screen: its widget says so,

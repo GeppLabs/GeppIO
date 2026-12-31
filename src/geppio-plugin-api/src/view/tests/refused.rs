@@ -360,8 +360,9 @@ fn every_interactive_kind_requires_its_name() {
     let mut named = 0;
     for kind in Kind::ALL {
         let spec = kind.spec();
-        // A scroll is named by its key alone: what it holds is announced by itself.
-        if spec.key == KeyRule::Optional || *kind == Kind::Scroll {
+        // These are named by their key alone: what they hold is announced by itself.
+        let named_by_key = matches!(kind, Kind::Scroll | Kind::RichText | Kind::CodeBlock);
+        if spec.key == KeyRule::Optional || named_by_key {
             continue;
         }
         let name = if *kind == Kind::ListItem {

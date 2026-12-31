@@ -1,0 +1,8 @@
+{
+  "kind": "geppio-plugin-texts",
+  "version": 1,
+  "texts": {
+    "answer.rest": "O resto",
+    "answer.title": "Resposta"
+  }
+}

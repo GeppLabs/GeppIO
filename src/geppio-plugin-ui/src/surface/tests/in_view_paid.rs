@@ -10,7 +10,7 @@ use super::{Host, fill, focus_on, open, resize, show};
 use crate::draw::cost;
 use crate::draw::fill::{DRAW_COST, VIEW_COST};
 use crate::look::RING;
-use crate::testkit::{button, column, list, node, row, scroll, tabs, text};
+use crate::testkit::{button, column, list, node, rich, row, scroll, tabs, text};
 use crate::words::{IN_A_LINE, LINE_COST};
 
 /// So many rows of a line, each with so many texts of the longest.
@@ -319,6 +319,30 @@ fn more_in_view_than_there_is_room_for_comes_to_rest(cx: &mut TestAppContext) {
     fill(&mut host);
     assert!(is_in_view(&mut host, "area-m19") && host.exists("area-m10"));
     assert_eq!(signs(&mut host), 0);
+    host.assert_quiet();
+}
+
+/// The keyboard is at the control of a code that a person scrolled away, and nothing is left for what is
+/// out of view: it stays there, for a frame without its place would leave the keyboard nowhere.
+#[gpui::test]
+fn a_control_of_a_code_keeps_the_keyboard_past_a_full_view(cx: &mut TestAppContext) {
+    let mut all = vec![rich("t", "```\nx\n```", "")];
+    all.extend(lines(20));
+    all.extend((0..20).map(|n| buttons(&format!("b{n}"), 40)));
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let mut host = open(cx, &column("", &all));
+    host.update(|host, window, cx| {
+        window.focus(&host.area(cx).focus.clone(), cx);
+        window.focus_next(cx);
+    });
+    let focused = host.focused_control();
+    assert_eq!(focused.as_deref(), Some("area-t-text-copy-0"));
+    wheel(&mut host, -700.0);
+    fill(&mut host);
+    assert_eq!(signs(&mut host), 1);
+    assert!(!is_in_view(&mut host, "area-t-text-copy-0"));
+    let focused = host.focused_control();
+    assert_eq!(focused.as_deref(), Some("area-t-text-copy-0"));
     host.assert_quiet();
 }
 

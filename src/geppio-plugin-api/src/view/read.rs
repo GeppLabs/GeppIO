@@ -10,14 +10,16 @@ use serde_json::Value;
 
 use super::at::At;
 use super::field::{
-    Fields, boolean, color, data, flag, icon, kind, length, node_key, revision, text, word,
+    Fields, boolean, color, data, flag, icon, kind, language, length, node_key, revision, text,
+    word, written,
 };
 use super::kind::{
     Align, ButtonVariant, Justify, KeyRule, Kind, KindSpec, OPTION, RESERVED_FIELDS, TextVariant,
 };
 use super::node::{
-    BadgeNode, ButtonNode, Choice, ChoiceNode, Content, EmptyNode, IconNode, ListItemNode,
-    ListNode, Node, Stack, SwitchNode, TabNode, TabsNode, TextFieldNode, TextNode,
+    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, EmptyNode, IconNode,
+    ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
+    TextFieldNode, TextNode,
 };
 use super::value::{Data, Flag, Length, NodeKey};
 use crate::error::{ApiError, Pointer, ViewProblem};
@@ -209,6 +211,15 @@ impl<'v> Reader<'v> {
                 )?,
                 color: f.optional("color", color(level))?,
                 wrap: f.or("wrap", boolean, false)?,
+            }),
+            Kind::RichText => Content::RichText(RichTextNode {
+                text: f.required("text", written)?,
+                growing: f.or("growing", flag, Flag::Fixed(false))?,
+            }),
+            Kind::CodeBlock => Content::CodeBlock(CodeBlockNode {
+                text: f.required("text", written)?,
+                language: f.optional("language", language)?,
+                growing: f.or("growing", flag, Flag::Fixed(false))?,
             }),
             Kind::Icon => Content::Icon(IconNode {
                 icon: f.required("icon", icon(level))?,

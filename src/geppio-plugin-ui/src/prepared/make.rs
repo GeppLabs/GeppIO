@@ -10,13 +10,17 @@ use geppio_plugin_api::table::TextKey;
 use geppio_plugin_api::text::Locale;
 use geppio_plugin_api::view::kind::{Align, KeyRule};
 use geppio_plugin_api::view::{
-    ChoiceNode, Content, Data, Flag, Kind, Lines, Node, NodeKey, SwitchNode, Target, Text,
+    ChoiceNode, Content, Data, Flag, Kind, Lines, Node, NodeKey, SwitchNode, Target, Text, Written,
 };
 use geppio_plugin_api::{Texts, Tree};
 use geppui::automation::id_part;
 
-use super::{Choice, Choosable, FEW, Named, Piece, Prepared, Run, Switch, TREE_SIZE, What, Worded};
+use super::{
+    Blocks, Choice, Choosable, FEW, Named, Piece, Prepared, Run, SPACES, Switch, TREE_SIZE, What,
+    Worded,
+};
 use crate::words::{Words, cost_of};
+use crate::written::{self, As, MOST, Read};
 
 pub(super) fn prepared(
     tree: &Tree,
@@ -31,9 +35,11 @@ pub(super) fn prepared(
         known: Default::default(),
         ids: HashMap::new(),
         reads: BTreeSet::new(),
+        written: BTreeSet::new(),
         spaces: HashSet::new(),
         count: 0,
         left: TREE_SIZE,
+        room: MOST,
         long: false,
         shown_while: Vec::new(),
         named: HashMap::new(),
@@ -51,6 +57,7 @@ pub(super) fn prepared(
         root,
         run,
         reads: maker.reads.into_iter().collect(),
+        written: maker.written.into_iter().collect(),
         nodes,
         named: maker.named,
         holders: maker.holders,
@@ -163,8 +170,10 @@ struct Maker<'a> {
     /// How many nodes it came to.
     count: u32,
     reads: BTreeSet<Binding>,
-    /// How much text the tree may still hold.
+    written: BTreeSet<written::Place>,
+    /// How much text the tree may still hold, and how much of what is read into blocks.
     left: usize,
+    room: usize,
     /// Whether the node being made is in a `scroll` that is laid flat.
     long: bool,
     /// The flags that the node being made shows by: those of the nodes it is in, then its own.
@@ -280,6 +289,8 @@ impl<'a> Maker<'a> {
             let texts = node.texts().map(|(_, text)| text).chain(options);
             let written = match node.content() {
                 Content::TextField(own) if !own.value.raw().is_empty() => cost_of(own.value.raw()),
+                Content::RichText(own) => cost_of_written(&own.text),
+                Content::CodeBlock(own) => cost_of_written(&own.text),
                 _ => 0,
             };
             count += 1 + (written + texts.map(|text| self.cost_of(text)).sum::<usize>()) / TEXTS;
@@ -326,10 +337,10 @@ impl<'a> Maker<'a> {
     fn space(&mut self, id: &str) -> u64 {
         let mut hasher = DefaultHasher::new();
         id.hash(&mut hasher);
-        let mut own = hasher.finish();
+        let mut own = hasher.finish() / SPACES * SPACES;
         // Two ids may come to one number, and a plugin may have looked for two that do.
         while !self.spaces.insert(own) {
-            own = own.wrapping_add(1);
+            own = own.wrapping_add(SPACES);
         }
         own
     }
@@ -347,6 +358,16 @@ impl<'a> Maker<'a> {
                 variant: n.variant,
                 color: n.color,
                 wrap: n.wrap,
+            },
+            Content::RichText(n) => What::Written {
+                text: self.written(&n.text, As::Formatted),
+                language: None,
+                growing: self.flag(&n.growing),
+            },
+            Content::CodeBlock(n) => What::Written {
+                text: self.written(&n.text, As::Code),
+                language: n.language.as_ref().and_then(written::name_of),
+                growing: self.flag(&n.growing),
             },
             Content::Icon(n) => What::Icon {
                 icon: n.icon,
@@ -396,6 +417,19 @@ impl<'a> Maker<'a> {
             Content::Tab(n) => What::Tab {
                 label: self.worded(&n.label, One),
             },
+        }
+    }
+
+    fn written(&mut self, text: &Written, how: As) -> Blocks {
+        match text {
+            Written::Data(data) => {
+                Blocks::Fixed(Arc::new(Read::fixed(data.raw(), how, &mut self.room)))
+            }
+            Written::Bound(bind) => {
+                let place = (bind.clone(), how);
+                self.written.insert(place.clone());
+                Blocks::Bound(place)
+            }
         }
     }
 
@@ -481,6 +515,15 @@ impl<'a> Maker<'a> {
         let words = words.held_to(self.left);
         self.left = self.left.saturating_sub(words.size());
         words
+    }
+}
+
+/// About what a written text costs to draw. How long one is that the plugin sets while it runs, nobody
+/// knows: it counts as much as makes what it is in one that holds much.
+fn cost_of_written(text: &Written) -> usize {
+    match text {
+        Written::Data(data) => cost_of(data.raw()),
+        Written::Bound(_) => (FEW + 1) * TEXTS,
     }
 }
 

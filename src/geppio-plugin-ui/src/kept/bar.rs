@@ -58,7 +58,9 @@ impl Bar {
     }
 
     /// It is laid flat in the draw under way, from where it was, with the parts that `lay` gives when
-    /// what is in the area is another thing (`contents`) than before.
+    /// what is in the area is another thing (`contents`) than before, or the person opened a code in it.
+    /// Where those are like the ones before, the library goes on with what it knows of them, and does not
+    /// go over them.
     pub(crate) fn flat(
         &self,
         css: Pixels,
@@ -68,8 +70,11 @@ impl Bar {
         let mut flat = self.flat.borrow_mut();
         let flat = match &mut *flat {
             Some(flat) => {
-                if flat.laid.contents != contents {
-                    flat.laid = Rc::new(lay());
+                if flat.laid.contents != contents || flat.laid.is_old() {
+                    let mut laid = lay();
+                    let changes = !laid.is_like(&flat.laid);
+                    laid.revision = flat.laid.revision + u64::from(changes);
+                    flat.laid = Rc::new(laid);
                     // Who is at the start sees what comes in there, as in what is laid out whole.
                     if flat.state.is_at_start() {
                         flat.state.scroll_to_start();

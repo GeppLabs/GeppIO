@@ -39,12 +39,9 @@ use crate::id::{Name, SurfaceName};
 use crate::level::ApiLevel;
 use crate::limits;
 use crate::view::kind::Kind;
-use crate::view::{Data, NodeKey, Target, Tree};
+use crate::view::{Data, LongText, NodeKey, Target, Tree};
 
-/// A value the plugin sets for its texts and flags to bind to, or that a control holds.
-///
-/// A text shows a text and a flag takes a boolean; a value of the other type counts as not set.
-/// Without a value a text shows its own `text`, or nothing, and a flag is `false`.
+/// A value that a control holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiValue {
     /// A text, at most [`limits::TEXT_DATA_UNITS`] UTF-16 units.
@@ -53,8 +50,28 @@ pub enum UiValue {
     Flag(bool),
 }
 
+/// A value the plugin sets for its texts and flags to bind to.
+///
+/// A text shows a text and a flag takes a boolean; a value of the other type counts as not set.
+/// Without a value a text shows its own `text`, or nothing, and a flag is `false`. A `richText` and
+/// a `codeBlock` show all of a text, any other node its first [`limits::TEXT_DATA_UNITS`] units.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceValue {
+    /// A text, at most [`limits::UI_TEXT_UNITS`] UTF-16 units.
+    Text(LongText),
+    /// Yes or no.
+    Flag(bool),
+}
+
+impl SourceValue {
+    /// The text `text`, if it is not too long.
+    pub fn text(text: &str) -> Option<SourceValue> {
+        LongText::new(text).map(SourceValue::Text)
+    }
+}
+
 /// What `ui.values` does to the fields of a source: a value sets one, `None` removes it.
-pub type UiValues = BTreeMap<FieldName, Option<UiValue>>;
+pub type UiValues = BTreeMap<FieldName, Option<SourceValue>>;
 
 /// An event of the source `ui`: something that happened in one of the plugin's surfaces, or on
 /// its status item.
@@ -322,7 +339,16 @@ fn place(
     }
 }
 
-/// A value: a text within its limit, or a boolean.
+/// What a source is given: a text within its limit, or a boolean.
+fn source_value(value: &Value) -> Option<SourceValue> {
+    match value {
+        Value::String(text) => SourceValue::text(text),
+        Value::Bool(flag) => Some(SourceValue::Flag(*flag)),
+        _ => None,
+    }
+}
+
+/// What a control holds: a text within its limit, or a boolean.
 fn value(value: &Value) -> Option<UiValue> {
     match value {
         Value::String(text) => Data::new(text).map(UiValue::Text),
@@ -381,7 +407,7 @@ pub(super) fn values(params: &Map<String, Value>) -> Result<MethodCall, ReplyErr
     for (name, given) in fields {
         let set = match given {
             Value::Null => None,
-            given => Some(value(given).ok_or_else(|| {
+            given => Some(source_value(given).ok_or_else(|| {
                 let at = Pointer::root().key("values").key(name.as_str());
                 ReplyError::invalid_at(at)
             })?),
@@ -420,19 +446,12 @@ pub(super) fn with_target(object: Object, target: &Target) -> Object {
     })
 }
 
-/// `object` with `value` as its member `name`.
-fn with_value(object: Object, name: &str, value: &UiValue) -> Object {
-    match value {
-        UiValue::Text(text) => object.text(name, text.raw()),
-        UiValue::Flag(flag) => object.boolean(name, *flag),
-    }
-}
-
 /// The values of a request, in the bytes' order of their names.
 pub(super) fn write_values(values: &UiValues) -> String {
     let fields = values.iter();
     let object = fields.fold(Object::new(), |object, (name, value)| match value {
-        Some(value) => with_value(object, name.as_str(), value),
+        Some(SourceValue::Text(text)) => object.text(name.as_str(), text.raw()),
+        Some(SourceValue::Flag(flag)) => object.boolean(name.as_str(), *flag),
         None => object.raw(name.as_str(), "null"),
     });
     object.end()
@@ -520,7 +539,10 @@ pub(super) fn write_event(object: Object, event: &UiEvent) -> Object {
     let object = match &event.what {
         UiHappened::Activate { .. } => object,
         UiHappened::Select { value, .. } => object.text("value", value.as_str()),
-        UiHappened::Change { value, .. } => with_value(object, "value", value),
+        UiHappened::Change { value, .. } => match value {
+            UiValue::Text(text) => object.text("value", text.raw()),
+            UiValue::Flag(flag) => object.boolean("value", *flag),
+        },
         UiHappened::Submit { value, .. } => object.text("value", value.raw()),
         UiHappened::Visible { shown } => object.boolean("shown", *shown),
     };

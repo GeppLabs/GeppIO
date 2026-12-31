@@ -82,7 +82,9 @@ pub(super) fn text(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
 
 /// What sees how high the only child of a node is, and asks for another draw when that is not the
 /// `height` that this one went by.
-fn sees(height: Rc<Cell<Pixels>>) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) {
+pub(super) fn sees(
+    height: Rc<Cell<Pixels>>,
+) -> impl Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) {
     move |bounds, window, _| {
         let now = bounds.first().map_or(px(0.0), |own| own.size.height);
         if height.replace(now) != now {

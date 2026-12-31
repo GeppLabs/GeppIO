@@ -125,30 +125,36 @@
     },
     {"name": "three-combining-marks", "text": "a", "codes": [769, 769, 769], "units": 40},
     {"name": "four-combining-marks", "text": "a", "codes": [769, 769, 769, 769], "units": 40},
+    {"name": "five-combining-marks", "text": "a", "codes": [769, 769, 769, 769, 769], "units": 40},
     {
-      "name": "four-combining-marks-of-four-blocks",
+      "name": "five-combining-marks-of-five-blocks",
       "text": "a",
-      "codes": [768, 1155, 6832, 8400],
+      "codes": [768, 1155, 6832, 8400, 65056],
       "units": 40
     },
     {
-      "name": "combining-marks-in-runs-of-three",
+      "name": "combining-marks-in-runs-of-four",
       "text": "a",
-      "codes": [769, 769, 769, 98, 769, 769, 769],
+      "codes": [769, 769, 769, 769, 98, 769, 769, 769, 769],
       "units": 40
     },
-    {"name": "four-enclosing-marks", "text": "a", "codes": [1160, 1160, 1160, 1160], "units": 40},
+    {
+      "name": "five-enclosing-marks",
+      "text": "a",
+      "codes": [1160, 1160, 1160, 1160, 1160],
+      "units": 40
+    },
     {"name": "four-half-marks", "text": "a", "codes": [65056, 65056, 65056, 65071], "units": 40},
     {
       "name": "check-order-characters-before-marks",
       "text": "a",
-      "codes": [769, 769, 769, 769, 8220],
+      "codes": [769, 769, 769, 769, 769, 8220],
       "units": 40
     },
     {
       "name": "check-order-marks-before-edges",
       "text": " a",
-      "codes": [769, 769, 769, 769],
+      "codes": [769, 769, 769, 769, 769],
       "units": 40
     },
     {

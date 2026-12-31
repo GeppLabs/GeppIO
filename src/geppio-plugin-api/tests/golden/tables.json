@@ -64,7 +64,7 @@
       }
     },
     {
-      "case": "a-text-with-four-combining-marks",
+      "case": "a-text-with-five-combining-marks",
       "result": {"locale": "en", "path": "/texts/status.idle", "problem": "Text", "text": "Marks"}
     },
     {

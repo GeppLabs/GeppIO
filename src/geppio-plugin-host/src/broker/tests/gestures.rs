@@ -5,7 +5,7 @@
 use geppio_plugin_api::Pointer;
 use geppio_plugin_api::limits::UI_ACT_MS;
 use geppio_plugin_api::protocol::{
-    DenyReason, Event, InvalidReason, ReplyError, UiEvent, UiHappened, UiValue,
+    DenyReason, Event, InvalidReason, ReplyError, SourceValue, UiEvent, UiHappened,
 };
 use geppio_plugin_api::view::{NodeKey, Target};
 
@@ -620,7 +620,7 @@ fn focus_needs_a_node_of_a_surface_in_view() {
     asks(&mut desk, &mut guest, [row("c2")], &absent("row"));
     asks(&mut desk, &mut guest, [row("c1")], &done());
     // Whether the node is off is for the interface to look at, as it moves the focus.
-    let off = values_of(vec![("busy", Some(UiValue::Flag(true)))]);
+    let off = values_of(vec![("busy", Some(SourceValue::Flag(true)))]);
     let steps = [off, focus("agents", "send")];
     asks(&mut desk, &mut guest, steps, &done());
     let closed = [focus("conversation", "send")];

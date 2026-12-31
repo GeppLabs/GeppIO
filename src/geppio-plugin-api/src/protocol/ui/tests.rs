@@ -10,8 +10,8 @@ use alloc::{format, vec};
 use serde_json::{Value, json};
 
 use super::{
-    EVERY_EVENT, RESERVED_EVENTS, RESERVED_MEMBERS, UI_EVENTS, UiEvent, UiEventKind, UiHappened,
-    UiValue,
+    EVERY_EVENT, RESERVED_EVENTS, RESERVED_MEMBERS, SourceValue, UI_EVENTS, UiEvent, UiEventKind,
+    UiHappened, UiValue,
 };
 use crate::bind::FieldName;
 use crate::error::{FrameProblem, Pointer, ViewProblem};
@@ -85,8 +85,8 @@ fn calls(method: Method) -> Vec<MethodCall> {
         Method::UiValues => vec![MethodCall::UiValues {
             source: Name::parse_endpoint("agents.state").unwrap(),
             values: BTreeMap::from([
-                (field("count"), Some(UiValue::Text(data("3 running")))),
-                (field("busy"), Some(UiValue::Flag(true))),
+                (field("count"), SourceValue::text("3 running")),
+                (field("busy"), Some(SourceValue::Flag(true))),
                 (field("note"), None),
             ]),
         }],
@@ -529,7 +529,7 @@ fn values_are_refused_at_the_field() {
     for good in [
         many(1),
         many(max),
-        text(limits::TEXT_DATA_UNITS),
+        text(limits::TEXT_DATA_UNITS + 1),
         json!({"busy": false}),
     ] {
         let read = read(ApiLevel::CURRENT, &request(1, "ui.values", &values(good)));
@@ -544,7 +544,6 @@ fn values_are_refused_at_the_field() {
         (json!({"Count": true}), "/values"),
         (json!({"a.b": true}), "/values"),
         (json!({"a/b": true, "busy": 1}), "/values"),
-        (text(limits::TEXT_DATA_UNITS + 1), "/values/count"),
         (json!({"count": 3}), "/values/count"),
         (json!({"count": ["3"]}), "/values/count"),
         // The first in the bytes' order of the names, however they were written.
@@ -706,7 +705,7 @@ fn messages_cross_threads_and_show_no_content() {
     }
     let values = MethodCall::UiValues {
         source: Name::parse_endpoint("agents").unwrap(),
-        values: BTreeMap::from([(field("count"), Some(UiValue::Text(secret())))]),
+        values: BTreeMap::from([(field("count"), SourceValue::text("A secret"))]),
     };
     for call in calls(Method::UiRender).into_iter().chain([values]) {
         let id = RequestId::new(1).unwrap();

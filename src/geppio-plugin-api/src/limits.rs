@@ -106,9 +106,14 @@ pub const TREE_DEPTH: usize = 16;
 pub const SEGMENTS: usize = 32;
 /// Tabs of one `tabs`, whose titles are all in one line: more are for a `list`.
 pub const TABS: usize = 64;
-/// A text a person or a program wrote, in UTF-16 units, and what a node draws of any text.
-/// Longer content is for the kinds of a later minor.
+/// A text a person or a program wrote, in UTF-16 units, and what a node draws of any text but
+/// that of a `richText` or a `codeBlock`, which show all of a value ([`UI_TEXT_UNITS`]).
 pub const TEXT_DATA_UNITS: usize = 4_096;
+/// The blocks (paragraphs, items, parts of a code) that an area shows of all its texts with a format
+/// of their own together. A line says so when there are more.
+pub const AREA_BLOCKS: usize = 16_384;
+/// The word that names the language of a code, in bytes.
+pub const LANGUAGE_BYTES: usize = 32;
 /// What takes the places of a text's placeholders, `{0}` to `{7}`.
 pub const TEXT_ARGS: usize = 8;
 /// The largest length, in logical pixels.
@@ -194,6 +199,9 @@ pub const CALL_TIMEOUT_MS: RangeInclusive<u64> = 1..=5_000;
 /// `ui.values`: the fields one request sets or removes. A request holds what changed, not all a
 /// source has, and the frame's size bounds it before this when the texts are long.
 pub const UI_VALUES: RangeInclusive<usize> = 1..=64;
+/// A text that `ui.values` sets, in UTF-16 units: a long answer whole. One request brings what fits
+/// its frame.
+pub const UI_TEXT_UNITS: usize = 262_144;
 /// The fields a plugin holds a value for, in all its sources: as many as the keys of its data.
 /// Past it, or past [`UI_VALUES_BYTES`], the host answers `uiValues`.
 pub const UI_VALUES_HELD: usize = 1_024;

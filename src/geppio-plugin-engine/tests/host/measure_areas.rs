@@ -24,7 +24,7 @@
 //!   click then.
 
 use geppio_plugin_api::budget::DEFAULTS;
-use geppio_plugin_api::protocol::{MethodCall, Opened, UiHappened, UiValue, UiValues};
+use geppio_plugin_api::protocol::{MethodCall, Opened, SourceValue, UiHappened, UiValue, UiValues};
 use geppio_plugin_api::view::Data;
 use geppio_plugin_api::{ApiLevel, Channel, FieldName, Texts, Tree, limits};
 use geppio_plugin_host::broker::{InterfaceChange, Placement};
@@ -55,8 +55,8 @@ fn read(channel: &mut Channel, text: &str, texts: &Texts) -> Option<(Tree, [Dura
 fn values(names: impl Iterator<Item = usize>, of: impl Fn(usize) -> String) -> MethodCall {
     let field = |n: usize| {
         let name = FieldName::parse(&format!("f{n}")).expect("a field");
-        let text = Data::new(&of(n)).expect("a text");
-        (name, Some(UiValue::Text(text)))
+        let text = SourceValue::text(&of(n)).expect("a text");
+        (name, Some(text))
     };
     MethodCall::UiValues {
         source: Name::parse_endpoint("measure").expect("a source"),

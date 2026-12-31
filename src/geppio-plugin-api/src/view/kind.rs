@@ -58,6 +58,10 @@ words! {
             Divider = "divider",
             /// `text`: a text.
             Text = "text",
+            /// `richText`: a text with its own format, in blocks one under the other.
+            RichText = "richText",
+            /// `codeBlock`: a code by itself, with the name of its language and a copy control.
+            CodeBlock = "codeBlock",
             /// `icon`: an icon; without a label it is decoration and is not announced.
             Icon = "icon",
             /// `badge`: a short text that stands out.
@@ -188,6 +192,10 @@ pub enum KeyRule {
 pub enum Shape {
     /// A [`Text`](super::Text), drawn in so many lines.
     Text(Lines),
+    /// A [`Written`](super::Written).
+    Written,
+    /// A [`Language`](super::Language).
+    Language,
     /// A [`Flag`](super::Flag).
     Flag,
     /// A [`Length`](super::Length).
@@ -287,6 +295,15 @@ const TEXT: &[Field] = &[
     optional("color", Shape::Color),
     optional("wrap", Shape::Bool),
 ];
+const RICH_TEXT: &[Field] = &[
+    required("text", Shape::Written),
+    optional("growing", Shape::Flag),
+];
+const CODE_BLOCK: &[Field] = &[
+    required("text", Shape::Written),
+    optional("language", Shape::Language),
+    optional("growing", Shape::Flag),
+];
 const ICON: &[Field] = &[
     required("icon", Shape::Icon),
     optional("color", Shape::Color),
@@ -368,6 +385,8 @@ impl Kind {
             Kind::Scroll => (Named, &[], ANY),
             Kind::Divider => (Optional, &[], None),
             Kind::Text => (Optional, TEXT, None),
+            Kind::RichText => (Named, RICH_TEXT, None),
+            Kind::CodeBlock => (Named, CODE_BLOCK, None),
             Kind::Icon => (Optional, ICON, None),
             Kind::Badge => (Optional, BADGE, None),
             Kind::Empty => (Optional, EMPTY, only(Kind::Button, false)),
@@ -406,23 +425,21 @@ impl Kind {
     }
 }
 
-/// Kinds a later minor will define: those of a conversation (`card`, `codeBlock`,
-/// `copyButton`, `link`, `progress`, `richText`, `section`, `textArea`, `transcript`), those
-/// of the engines (`comparison`, `editor`, `terminal`, `tree`) and those of free drawing
-/// (`box`, `canvas`, `image`, `shape`). One that is defined stays here: a tree of an earlier
+/// Kinds a later minor will define, or this one while it is open: those of a conversation
+/// (`card`, `copyButton`, `link`, `progress`, `section`, `textArea`, `transcript`), those of the
+/// engines (`comparison`, `editor`, `terminal`, `tree`) and those of free drawing (`box`,
+/// `canvas`, `image`, `shape`). One that a later minor defines stays here: a tree of an earlier
 /// minor that uses it is still refused as reserved.
 pub const RESERVED_KINDS: &[&str] = &[
     "box",
     "canvas",
     "card",
-    "codeBlock",
     "comparison",
     "copyButton",
     "editor",
     "image",
     "link",
     "progress",
-    "richText",
     "section",
     "shape",
     "terminal",

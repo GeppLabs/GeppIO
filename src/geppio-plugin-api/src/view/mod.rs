@@ -28,7 +28,8 @@
 //! **What binds the renderer** is in `docs/architecture/plugin-api.md`, "Trees": which node of two
 //! trees is the same one, when the value of a control is applied, where the focus goes and what
 //! may leave a surface. A text is drawn and announced only as [`filled`] or [`drawable`] gives
-//! it, what a field holds as [`drawable_in_place`] does, and none is refused for a character in it.
+//! it, what a field holds as [`drawable_in_place`] does, what is [`Written`] as the reader of its
+//! format gives it, and none is refused for a character in it.
 
 mod at;
 mod draw;
@@ -48,10 +49,11 @@ use serde_json::Value;
 pub use draw::{Lines, drawable, drawable_in_place, filled};
 pub use kind::Kind;
 pub use node::{
-    BadgeNode, ButtonNode, Choice, ChoiceNode, Content, EmptyNode, IconNode, ListItemNode,
-    ListNode, Node, Stack, SwitchNode, TabNode, TabsNode, TextFieldNode, TextNode,
+    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, EmptyNode, IconNode,
+    ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
+    TextFieldNode, TextNode,
 };
-pub use value::{Color, Data, Flag, Length, NodeKey, Target, Text};
+pub use value::{Color, Data, Flag, Language, Length, LongText, NodeKey, Target, Text, Written};
 
 use crate::bind::Binding;
 use crate::error::{ApiError, ManifestProblem, Pointer, ViewProblem};

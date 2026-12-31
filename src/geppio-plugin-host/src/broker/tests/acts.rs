@@ -2,7 +2,7 @@
 //! and what never is, and the acts that are about nothing any more.
 
 use geppio_plugin_api::budget::DEFAULTS;
-use geppio_plugin_api::protocol::{Event, ReplyError, UiEvent, UiHappened, UiValue};
+use geppio_plugin_api::protocol::{Event, ReplyError, SourceValue, UiEvent, UiHappened};
 use geppio_plugin_api::view::{Content, NodeKey, Target};
 use geppio_plugin_api::{Capability, limits};
 
@@ -648,7 +648,7 @@ fn an_event_for_a_node_that_is_gone_is_ignored() {
 fn an_act_on_a_button_that_went_off_is_ignored() {
     let mut desk = Desk::new();
     let mut guest = desk.drawn();
-    let busy = |on: bool| values_of(vec![("busy", Some(UiValue::Flag(on)))]);
+    let busy = |on: bool| values_of(vec![("busy", Some(SourceValue::Flag(on)))]);
     desk.does("agents", click("send"), now());
     desk.does("agents", click("send"), now());
     let first = desk.takes_one(&guest, now());
@@ -759,7 +759,7 @@ fn the_act_that_starts_a_plugin_reaches_it_whatever_its_first_tree_holds() {
     let mut guest = Guest::start(&mut desk.broker, desk.agents);
     let shown = desk.takes_one(&guest, now());
     assert_eq!(shown, Some(told("agents", visible(true), 0)));
-    let busy = values_of(vec![("busy", Some(UiValue::Flag(true)))]);
+    let busy = values_of(vec![("busy", Some(SourceValue::Flag(true)))]);
     let (events, answer) = desk.ask_past(&mut guest, busy, now());
     assert_eq!(answer, Ok(json!(null)));
     assert_eq!(events, [told("agents", click("send"), 0)]);

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use geppio_plugin_api::protocol::UiValues;
 use geppio_plugin_api::{Name, SurfaceName, Tree};
 use geppio_plugin_host::broker::{Edition, InstanceId, Placement};
-use geppio_plugin_ui::{Run, Surface, Values};
+use geppio_plugin_ui::{Readers, Reads, Run, Surface, Values};
 use gpui::{App, BackgroundExecutor, SharedString};
 
 use super::files::{Files, ReadView};
@@ -60,6 +60,10 @@ pub(super) struct Owner {
     pub(super) changes: BTreeMap<Name, UiValues>,
     /// How often that goes: one for all its areas.
     pace: Pace,
+    /// What reads the texts that its trees show with a format, but while a turn has it; and whether
+    /// something of them is left for the next turn, or was let go of.
+    readers: Readers,
+    is_behind: bool,
     /// Its areas, those that the window closed and the host does not know of yet with them.
     pub(super) areas: BTreeMap<SurfaceName, Area>,
     /// The areas whose latest tree waits to be prepared, the one that waits longest first.
@@ -134,6 +138,8 @@ pub(super) struct Area {
     /// them shows.
     pub(super) came: u64,
     pub(super) shown: u64,
+    /// What the last tree that was prepared shows of what its plugin set, with a format.
+    pub(super) reads: Reads,
     /// The last two runs whose trees came, the later first: one of them drew what is on screen.
     runs: [Option<InstanceId>; 2],
     /// What the person did here that the plugin was never told of.
@@ -156,6 +162,7 @@ impl Area {
             view: View::Unread,
             came: 0,
             shown: 0,
+            reads: Reads::default(),
             runs: [None; 2],
             lost: 0,
         }
@@ -178,6 +185,7 @@ impl Area {
     pub(super) fn empties(&mut self, left: &mut Left, cx: &mut App) {
         self.runs = [None; 2];
         self.shown = self.came;
+        self.reads = Reads::default();
         if let Some(latest) = self.latest.take() {
             left.add(latest.tree);
         }
@@ -258,11 +266,25 @@ impl Owner {
         }
     }
 
+    /// How long after `now` it has a turn: nothing when it has one at once, and `None` when nothing
+    /// waits.
+    pub(super) fn waits(&self, now: Instant) -> Option<Duration> {
+        if self.is_behind {
+            return Some(Duration::ZERO);
+        }
+        self.waits_to_bring(now)
+    }
+
+    /// Whether a turn at `now` may have something that it drew or set.
+    pub(super) fn brings(&self, now: Instant) -> bool {
+        self.waits_to_bring(now) == Some(Duration::ZERO)
+    }
+
     /// How long after `now` something of it may be prepared: nothing when it may at once, and `None`
     /// when nothing waits. What was set and the trees go together: all of its trees wait until what was
     /// set may go, or one would be there before the values that it shows; and that waits until the first
     /// of the trees may go.
-    pub(super) fn waits(&self, now: Instant) -> Option<Duration> {
+    fn waits_to_bring(&self, now: Instant) -> Option<Duration> {
         let trees = self.waiting.iter().filter_map(|own| self.areas.get(own));
         let values = (!self.changes.is_empty()).then(|| self.pace.waits(now));
         trees.map(|area| area.waits(now)).min().max(values)
@@ -283,6 +305,18 @@ impl Owner {
         }
         self.pace.goes(now);
         Some(changes)
+    }
+
+    /// What reads its texts goes into a turn.
+    pub(super) fn reads(&mut self) -> Readers {
+        self.is_behind = false;
+        std::mem::take(&mut self.readers)
+    }
+
+    /// The turn is over, and `readers` read so far in it.
+    pub(super) fn has_read(&mut self, readers: Readers) {
+        self.is_behind |= readers.is_behind();
+        self.readers = readers;
     }
 
     /// The person did something in an area of it, which gives back so `many` ([`super::pace::given_by`]).
@@ -343,6 +377,8 @@ impl Owner {
     pub(super) fn closes(&mut self, surface: &SurfaceName, left: &mut Left, cx: &mut App) {
         self.waiting.retain(|waits| waits != surface);
         if let Some(area) = self.areas.get_mut(surface) {
+            // What it read is let go of in a turn.
+            self.is_behind |= !area.reads.is_empty();
             area.empties(left, cx);
         }
     }
@@ -352,6 +388,7 @@ impl Owner {
     pub(super) fn is_over(&mut self, may: bool, left: &mut Left, cx: &mut App) {
         left.add(std::mem::take(&mut self.changes));
         left.add(std::mem::take(&mut self.values));
+        left.add(self.reads());
         self.waiting.clear();
         self.retries();
         for area in self.areas.values_mut() {

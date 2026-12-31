@@ -14,6 +14,22 @@ fn listed(code: u32) -> bool {
         .any(|(a, b)| (*a..=*b).contains(&code))
 }
 
+/// They are looked up by halves.
+#[test]
+fn the_ranges_of_every_table_are_in_order_and_apart() {
+    for table in [INVISIBLE, QUOTES] {
+        assert!(table.iter().all(|(first, last)| first <= last));
+        assert!(table.windows(2).all(|two| two[0].1 < two[1].0));
+    }
+    let edges: alloc::vec::Vec<(u32, u32)> = COMBINING
+        .chunks(2)
+        .map(|range| (range[0], range[1]))
+        .collect();
+    assert_eq!(edges.len(), 354);
+    assert!(edges.iter().all(|(first, last)| first <= last));
+    assert!(edges.windows(2).all(|two| two[0].1 < two[1].0));
+}
+
 #[test]
 fn a_text_is_counted_in_utf16_units() {
     assert_eq!(check("", 40), Err(TextProblem::Empty));
@@ -125,33 +141,55 @@ fn no_quotation_mark_of_the_hosts_templates_passes() {
 }
 
 #[test]
-fn at_most_three_combining_marks_in_a_row() {
-    for (first, last) in COMBINING.iter().copied() {
-        for code in [first, last] {
-            let mark = from(code);
-            let three = format!("a{mark}{mark}{mark}");
-            assert_eq!(check(&three, 40), Ok(()), "U+{code:04X}");
-            assert_eq!(
-                check(&format!("{three}{mark}"), 40),
-                Err(TextProblem::Marks),
-                "U+{code:04X}"
-            );
-            // A base character between them starts a new run.
-            assert_eq!(check(&format!("{three}b{mark}{mark}{mark}"), 40), Ok(()));
-        }
+fn at_most_four_combining_marks_in_a_row() {
+    // Of some that are marks by their category nothing is drawn, so another rule refuses them.
+    let edges = COMBINING.iter().map(|code| from(*code));
+    for mark in edges.filter(|mark| !invisible(*mark)) {
+        let four = format!("a{mark}{mark}{mark}{mark}");
+        assert_eq!(check(&four, 40), Ok(()), "{mark:?}");
+        assert_eq!(
+            check(&format!("{four}{mark}"), 40),
+            Err(TextProblem::Marks),
+            "{mark:?}"
+        );
+        // A base character between them starts a new run.
+        assert_eq!(
+            check(&format!("{four}b{mark}{mark}{mark}{mark}"), 40),
+            Ok(())
+        );
+    }
+    // A word of a language that has as many over and under one letter.
+    let burmese = "\u{101c}\u{103d}\u{103e}\u{1032}\u{1037}";
+    assert!(burmese.chars().skip(1).all(combining));
+    assert_eq!(check(burmese, 40), Ok(()));
+    // One of each of some scripts, and the letters beside them.
+    for mark in [
+        '\u{5b4}',
+        '\u{651}',
+        '\u{93f}',
+        '\u{94d}',
+        '\u{e34}',
+        '\u{1e8d6}',
+    ] {
+        assert_eq!(combining(mark), mark != '\u{93f}', "{mark:?}");
+    }
+    for letter in [
+        'a', '\u{5d0}', '\u{627}', '\u{915}', '\u{e01}', '\u{4e00}', '\u{200d}', '\u{fe0f}',
+    ] {
+        assert!(!combining(letter), "{letter:?}");
     }
     // Marks of different blocks count together.
     assert_eq!(
-        check("a\u{300}\u{483}\u{1ab0}\u{20d0}", 40),
+        check("a\u{300}\u{483}\u{1ab0}\u{20d0}\u{fe20}", 40),
         Err(TextProblem::Marks)
     );
     // The checks come in order: characters before marks, marks before edges.
     assert_eq!(
-        check("a\u{300}\u{300}\u{300}\u{300}\u{202e}", 40),
+        check("a\u{300}\u{300}\u{300}\u{300}\u{300}\u{202e}", 40),
         Err(TextProblem::Character)
     );
     assert_eq!(
-        check(" a\u{300}\u{300}\u{300}\u{300}", 40),
+        check(" a\u{300}\u{300}\u{300}\u{300}\u{300}", 40),
         Err(TextProblem::Marks)
     );
 }
@@ -269,7 +307,7 @@ fn the_placeholders_of_a_text_are_those_the_host_replaces() {
 #[test]
 fn a_joiner_does_not_end_a_row_of_combining_marks() {
     let mark = '\u{301}';
-    let row = |between: &str| format!("e{mark}{mark}{between}{mark}{mark}");
+    let row = |between: &str| format!("e{mark}{mark}{between}{mark}{mark}{mark}");
     for between in ["", "\u{200c}", "\u{200d}", "\u{fe0f}", "\u{200d}\u{fe0f}"] {
         assert_eq!(
             check_surface(&row(between), 40),

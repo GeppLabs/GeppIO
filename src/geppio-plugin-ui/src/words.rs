@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use geppio_plugin_api::text::{combining, invisible};
-use geppio_plugin_api::view::{Data, Lines, drawable, filled};
+use geppio_plugin_api::view::{Data, Lines, LongText, drawable, filled};
 use geppui::editor::words::turns;
 
 /// What a line counts for besides its UTF-16 units: a text of line feeds alone would otherwise be
@@ -122,6 +122,11 @@ impl Words {
     /// What a person or a program wrote.
     pub(crate) fn data(data: &Data, lines: Lines) -> Words {
         Words::of(data.drawn(lines))
+    }
+
+    /// The same of a text that a program set, however long it is.
+    pub(crate) fn set(text: &LongText, lines: Lines) -> Words {
+        Words::of(text.drawn(lines))
     }
 
     /// The text of a table, with `args` in its places.
@@ -345,6 +350,13 @@ pub(crate) fn far(
     own
 }
 
+/// What a sign costs more than it does later when it was not drawn yet, for one of those of which there
+/// are thousands; none for any other character.
+pub(crate) fn dear(character: char) -> Option<usize> {
+    let full = cost(character);
+    (full >= SIGN_COST).then(|| full - AGAIN_COST)
+}
+
 /// What a character counts for; a line feed starts another line.
 pub(crate) fn size(character: char) -> usize {
     match character {
@@ -370,7 +382,7 @@ fn cost(character: char) -> usize {
 }
 
 /// How wide a character is, about, in hundredths of its size.
-fn wide(character: char) -> u32 {
+pub(crate) fn wide(character: char) -> u32 {
     match cost(character) {
         _ if character == '\n' => 0,
         1 | LETTER_COST => 52,

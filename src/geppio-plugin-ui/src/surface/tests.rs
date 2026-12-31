@@ -20,7 +20,9 @@ mod places;
 mod room;
 mod rows;
 mod tabs;
+mod texts;
 mod waiting;
+mod written;
 
 use std::sync::Arc;
 

@@ -73,35 +73,35 @@ fn a_place_of_one_line_draws_a_line_feed_as_a_space() {
 }
 
 #[test]
-fn a_row_of_marks_ends_at_three() {
+fn a_row_of_marks_ends_at_four() {
     let mark = '\u{301}';
     let row = |marks: usize| format!("e{}", String::from(mark).repeat(marks));
-    assert_eq!(drawable(&row(3), Lines::Many), row(3));
+    assert_eq!(drawable(&row(4), Lines::Many), row(4));
     let drawn = drawable(&row(MAX - 1), Lines::Many);
     assert_eq!(
         drawn,
-        format!("{}{}", row(3), "\u{fffd}".repeat(MAX - 4)),
-        "each one past the third"
+        format!("{}{}", row(4), "\u{fffd}".repeat(MAX - 5)),
+        "each one past the fourth"
     );
     // A joiner is kept and does not end the row; another character does.
     for between in ['\u{200c}', '\u{200d}', '\u{fe0f}'] {
         assert_eq!(
-            drawable(&format!("{}{between}{mark}", row(3)), Lines::Many),
-            format!("{}{between}\u{fffd}", row(3)),
+            drawable(&format!("{}{between}{mark}", row(4)), Lines::Many),
+            format!("{}{between}\u{fffd}", row(4)),
             "{between:?}"
         );
     }
-    let two = format!("{}{}", row(3), row(3));
+    let two = format!("{}{}", row(4), row(4));
     assert_eq!(drawable(&two, Lines::Many), two);
     // Nor does the start or the end of an argument.
     let past = "\u{fffd}";
     assert_eq!(
-        fill(&format!("{}{{0}}", row(3)), &[&format!("{mark}a")]),
-        format!("{}{}", row(3), own(&format!("{past}a")))
+        fill(&format!("{}{{0}}", row(4)), &[&format!("{mark}a")]),
+        format!("{}{}", row(4), own(&format!("{past}a")))
     );
     assert_eq!(
-        fill(&format!("{{0}}{mark}"), &[&row(3)]),
-        format!("{}{past}", own(&row(3)))
+        fill(&format!("{{0}}{mark}"), &[&row(4)]),
+        format!("{}{past}", own(&row(4)))
     );
 }
 
@@ -241,8 +241,8 @@ fn a_field_draws_one_character_for_each() {
         ("\u{202e}gpj\u{0}", "\u{fffd}gpj\u{fffd}"),
         ("\u{1f469}\u{200d}\u{1f680}", "\u{1f469}\u{200d}\u{1f680}"),
         (
-            "o\u{301}\u{301}\u{301}\u{301}\u{301}x\u{301}",
-            "o\u{301}\u{301}\u{301}\u{fffd}\u{fffd}x\u{301}",
+            "o\u{301}\u{301}\u{301}\u{301}\u{301}\u{301}x\u{301}",
+            "o\u{301}\u{301}\u{301}\u{301}\u{fffd}\u{fffd}x\u{301}",
         ),
     ] {
         assert_eq!(drawable_in_place(held), drawn, "{held:?}");

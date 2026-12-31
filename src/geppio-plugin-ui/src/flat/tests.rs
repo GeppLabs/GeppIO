@@ -1,10 +1,12 @@
 use geppio_plugin_api::view::kind::Kind;
+use geppui::RichText;
 
 use super::*;
+use crate::kept::Text;
 use crate::prepared::Same;
 use crate::testkit::{
-    a_flag, button, column, field, key, list, node, piece, prepared, row, scroll, segmented, set,
-    switch, tabs, text,
+    Sets, a_flag, a_text, button, column, field, key, list, node, of_field, piece, prepared, rich,
+    row, scroll, segmented, set, switch, tabs, text,
 };
 use crate::values::Values;
 
@@ -14,8 +16,29 @@ fn now<R>(tree: &Prepared, values: &Values, look: impl FnOnce(Now<'_>) -> R) -> 
         let piece = tree.find(&same.1)?;
         piece.children().first()?.key().cloned()
     };
-    let chosen = &first;
-    look(Now { values, chosen })
+    let text = |own: &Piece| {
+        let What::Written { text, .. } = own.what() else {
+            return None;
+        };
+        let read = text.now(values)?.clone();
+        let drawn = RichText::new(format!("{}-text", own.id()));
+        drawn.set_from(0, read.from(0).map(|own| own.block.clone()));
+        let rows = std::rc::Rc::default();
+        let mut text = Text {
+            drawn,
+            read,
+            rows,
+            nth: 1,
+            others: 1,
+        };
+        text.rows = rows_of(&text, 0).into();
+        Some(text)
+    };
+    look(Now {
+        values,
+        chosen: &first,
+        text: &text,
+    })
 }
 
 /// The whole area, the same way.
@@ -130,6 +153,60 @@ fn an_open_tab_is_a_group_of_parts() {
     let empty: Vec<_> = empty.collect();
     let none = Some("area-none".to_owned());
     assert_eq!(empty, [None, None, None, None, none, None]);
+}
+
+/// Each block of a text with a format is a part by a number of its own, which it keeps while the text and
+/// what is above it grow. The space above its node is that of the first, and the library's is between
+/// them. Tab stops at those with a control.
+#[test]
+fn each_block_is_a_part() {
+    let code = "```\nthree\n```";
+    let all = [
+        text("a", "x", ""),
+        rich("t", &format!("one\n\ntwo\n\n{code}"), ""),
+        rich("empty", "", ""),
+        rich("u", "one", ""),
+        rich("v", code, ""),
+        button("go", ""),
+    ];
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    let tree = prepared(&column(r#""gap":5,"padding":3"#, &all));
+    let laid = laid(&tree, &Values::default());
+    let parts: Vec<_> = (0..laid.count())
+        .map(|index| (laid.part(index).key(), laid.part(index).above))
+        .collect();
+    let of = |id: &str| piece(&tree, id).space();
+    let t = of("area-t");
+    assert_eq!(
+        parts,
+        [
+            (of("area-a"), 3.0 + RING),
+            (t, 5.0),
+            (t + 1, 0.0),
+            (t + 2, 0.0),
+            (of("area-u"), 5.0),
+            (of("area-v"), 5.0),
+            (of("area-go"), 5.0),
+        ]
+    );
+    let texts: Vec<_> = (0..laid.count()).map(|index| laid.block(index)).collect();
+    let (first, second, third) = (Some(0), Some(1), Some(2));
+    assert_eq!(texts, [None, first, second, third, first, first, None]);
+    let same = piece(&tree, "area-t").same().expect("events name it");
+    assert_eq!(laid.index_of(&tree.way_to(same)), Some(1));
+    let (forward, backward) = (TabWay::Forward, TabWay::Backward);
+    for (among, way, stop) in [
+        (0..7, forward, Some(3)),
+        (0..3, forward, None),
+        (4..7, forward, Some(5)),
+        (3..4, backward, Some(3)),
+        (0..7, backward, Some(6)),
+        (0..6, backward, Some(5)),
+        (0..5, backward, Some(3)),
+        (1..3, backward, None),
+    ] {
+        assert_eq!(laid.stop(among.clone(), way), stop, "{among:?}, {way:?}");
+    }
 }
 
 /// What is not one below the other all over the width is one part: a row, a list, a `scroll`, and
@@ -292,14 +369,43 @@ fn a_height_goes_by_the_width() {
     assert_eq!(at(3, 200.0), 4.0 + 28.0);
 }
 
-/// Nothing of a tree is kept: once it is let go of there is nothing to draw.
+/// Parts are like those before when all that changed is how far a text goes on in its last block, and then
+/// nobody goes over them again. With one more, one that is higher or more blocks replaced they are others.
+#[test]
+fn parts_are_like_those_before_where_a_block_goes_on() {
+    let own = r#"{"kind":"text","key":"a","text":{"bind":"status.a"},"wrap":true}"#;
+    let tree = prepared(&column("", &[own, &of_field("richText", "t", "b", "")]));
+    let (mut sets, said) = (Sets::default(), "One\n\nTwo");
+    let mut laid = |above: &str, said: &str| {
+        let values = sets.set(&tree, &[("a", a_text(above)), ("b", a_text(said))]);
+        laid(&tree, &values)
+    };
+    let first = laid("x", said);
+    assert!(laid("x", said).is_like(&first));
+    let more = laid("x", "One\n\nTwo and many words more");
+    assert!(more.is_like(&first));
+    assert!(more.part(2).height(40.0) > first.part(2).height(40.0));
+    for (above, said) in [("x\ny", said), ("x", "One\n\nTwo\n\nThree"), ("x", "One")] {
+        assert!(!laid(above, said).is_like(&first), "{above}, {said}");
+    }
+    let mut another = laid("x", said);
+    another.texts[0].others = 2;
+    assert!(!another.is_like(&first));
+}
+
+/// Nothing of a tree is kept: once it is let go of there is nothing to draw. What was read of its texts is
+/// not held here either.
 #[test]
 fn the_tree_is_not_kept() {
-    let tree = prepared(&column("", &[&text("a", "x", "")]));
+    let tree = prepared(&column("", &[&text("a", "x", ""), &rich("t", "x", "")]));
     let laid = now(&tree, &Values::default(), |now| {
         Laid::new(&tree, None, now, 7)
     });
     assert_eq!((Arc::strong_count(&tree), laid.contents), (1, 7));
+    let What::Written { text, .. } = piece(&tree, "area-t").what() else {
+        panic!("it is a written text");
+    };
+    assert_eq!(text.now(&Values::default()).map(Arc::strong_count), Some(1));
     assert!(laid.node(laid.part(0)).is_some());
     drop(tree);
     assert!(laid.node(laid.part(0)).is_none());

@@ -2,6 +2,7 @@ use geppio_plugin_api::view::Lines::{Many, One};
 
 use super::*;
 use crate::testkit::{a_flag, a_text, bind, set};
+use crate::written::{As, Readers};
 
 fn read(values: &Values, field: &str, lines: Lines) -> Option<String> {
     let words = values.text(&bind(field), lines)?;
@@ -79,13 +80,34 @@ fn only_a_value_that_is_read_makes_a_difference() {
         &[("a", a_text("1")), ("b", a_text("2"))],
     );
     let after = set(&before, &[("a", a_text("9"))]);
-    assert!(before.differs(&after, &[bind("status.b"), bind("status.a")]));
-    assert!(!before.differs(&after, &[bind("status.b")]));
-    assert!(!before.differs(&after, &[]));
+    let differs =
+        |after: &Values, reads: &[Binding]| before.differs(after, reads, &Reads::default());
+    assert!(differs(&after, &[bind("status.b"), bind("status.a")]));
+    assert!(!differs(&after, &[bind("status.b")]));
+    assert!(!differs(&after, &[]));
     // Fields are looked at only where a source is another one, but there each of them is.
     let far = [bind("other.b"), bind("status.c"), bind("status.a")];
-    assert!(before.differs(&after, &far));
-    assert!(!before.differs(&after, &far[..2]));
+    assert!(differs(&after, &far));
+    assert!(!differs(&after, &far[..2]));
     let same = set(&before, &[("a", a_text("1"))]);
-    assert!(!before.differs(&same, &[bind("status.a")]));
+    assert!(!differs(&same, &[bind("status.a")]));
+}
+
+/// A text that is read makes one when something was read of it, and not when it was set: until then
+/// there is nothing else to show.
+#[test]
+fn what_was_read_of_a_text_makes_a_difference() {
+    let place = (bind("status.a"), As::Formatted);
+    let reads = Reads::from_iter([place.clone()]);
+    let shown = std::slice::from_ref(&reads);
+    let mut readers = Readers::default();
+    let before = set(&Values::default(), &[("a", a_text("1"))]);
+    assert!(before.read(&place).is_none());
+    let before = readers.read(&before, shown).unwrap();
+    assert_eq!(readers.read(&before, shown), None, "it has it already");
+    let after = set(&before, &[("a", a_text("1 2"))]);
+    assert!(!before.differs(&after, &[], &reads));
+    let after = readers.read(&after, shown).unwrap();
+    assert!(before.differs(&after, &[], &reads));
+    assert!(!before.differs(&after, &[], &Reads::default()));
 }

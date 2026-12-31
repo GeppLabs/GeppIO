@@ -249,10 +249,12 @@ fn doc(spec: &MethodSpec) -> Option<String> {
         )),
         Method::UiValues => Some(format!(
             "Values: {} to {} fields, each a text of at most {} UTF-16 units, true or false, or \
-             null, which removes it; the other fields of the source stay. A field is a letter a to \
+             null, which removes it; the other fields of the source stay. A text cut between the two \
+             halves of a character is refused. A field is a letter a to \
              z, then such letters, digits and single hyphens, at most {} in all, and does not end \
              in a hyphen; name them in the code and not after data, and remove one that nothing \
-             shows any more. A text that the status item shows keeps the rules of its own, one \
+             shows any more. A richText and a codeBlock show all of a text, and any other node its \
+             first {} units. A text that the status item shows keeps the rules of its own, one \
              line of at most {} units, and what is wrong with it is in the plugin's log. The \
              request is at most {} bytes ({}), and the plugin's values at most {} fields and {} \
              bytes ({}); one that is refused sets nothing. What is set is shown at a pace like \
@@ -260,8 +262,9 @@ fn doc(spec: &MethodSpec) -> Option<String> {
              host).",
             limits::UI_VALUES.start(),
             limits::UI_VALUES.end(),
-            grouped(limits::TEXT_DATA_UNITS as u64),
+            grouped(limits::UI_TEXT_UNITS as u64),
             limits::SEGMENT_BYTES,
+            grouped(limits::TEXT_DATA_UNITS as u64),
             limits::NAME_UNITS,
             grouped(limits::FRAME_BYTES as u64),
             Budget::MessageSize.name(),

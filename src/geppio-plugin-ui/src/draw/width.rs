@@ -12,7 +12,7 @@ use gpui::{Axis, Pixels, Styled, px};
 use super::controls::{BOX, TRACK};
 use super::{Pen, placed};
 use crate::flat::{Now, room_of};
-use crate::look::{BADGE, CONTROL, FIELD_WIDTH, ICON, WIDEST};
+use crate::look::{BADGE, CONTROL, FIELD_WIDTH, ICON, WIDEST, WRITTEN_WIDTH};
 use crate::prepared::{Piece, What};
 
 /// How much of the room that is missing a node takes on itself, for each pixel that it is wide, when
@@ -118,6 +118,7 @@ pub(super) fn of(own: &Piece, pen: &Pen<'_>) -> Breadth {
         What::Segmented(_) => (is_short(own, pen), CONTROL),
         What::Tabs { .. } => return of_tabs(own, pen),
         What::TextField { .. } => (false, FIELD_WIDTH),
+        What::Written { .. } => (false, WRITTEN_WIDTH),
         What::Text { .. }
         | What::Empty { .. }
         | What::Scroll
@@ -151,10 +152,11 @@ fn inside(own: &Piece, pen: &Pen<'_>) -> Together {
 /// Whether a switch, a checkbox or a `segmented` is taken to be no wider than a button can be. Its
 /// texts have no such end by themselves: a longer one gives way as a text does.
 fn is_short(own: &Piece, pen: &Pen<'_>) -> bool {
-    // Which tab is open says nothing of these.
+    // Which tab is open says nothing of these, and no text is in them.
     let now = Now {
         values: pen.values,
         chosen: &|_| None,
+        text: &|_| None,
     };
     room_of(own, now).1 <= WIDEST
 }

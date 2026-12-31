@@ -24,10 +24,10 @@ use gpui::{
 use super::fill::VIEW_COST;
 use super::order::Within;
 use super::turn::Turn;
-use super::{BAR, Drawn, InView, Pen, Shows, cost, ends, id, place, shows, stack, tabs};
-use crate::flat::{self, Laid, Now};
+use super::{BAR, Drawn, InView, Pen, Shows, cost, ends, id, place, shows, stack, tabs, written};
+use crate::flat::{self, Laid};
 use crate::kept::Bar;
-use crate::prepared::{Piece, Same, What, Worded};
+use crate::prepared::{Piece, What, Worded};
 
 /// Why a part is drawn.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,6 +71,8 @@ impl FlowParts for Parts {
     }
 
     fn height(&self, index: usize, width: f32) -> f32 {
+        #[cfg(test)]
+        self.own.laid.asked.update(|own| own + 1);
         self.own.laid.part(index).height(width)
     }
 
@@ -86,7 +88,7 @@ impl FlowParts for Parts {
     }
 
     fn revision(&self) -> u64 {
-        self.own.laid.contents
+        self.own.laid.revision
     }
 
     fn stop(&self, among: Range<usize>, way: TabWay) -> Option<usize> {
@@ -123,14 +125,11 @@ pub(crate) fn flow(
 ) -> Option<Flow> {
     let tree = pen.tree?;
     let css = pen.look.metrics.px(1.0);
+    let (kept, scrolls) = (&*pen.kept, scroll.map(|own| &**own));
     let (state, laid) = bar.flat(css, pen.stay.0, || {
-        let chosen = |same: &Same| pen.kept.chosen(same).cloned();
-        let now = Now {
-            values: pen.values,
-            chosen: &chosen,
-        };
-        Laid::new(tree, scroll.map(|own| &**own), now, pen.stay.0)
+        kept.now(pen.values, |now| Laid::new(tree, scrolls, now, pen.stay.0))
     });
+    pen.fill.takes(pen.kept.blocks_given());
     if bar.moves(state.scroll_top()) {
         pen.fill.moved();
     }
@@ -144,9 +143,13 @@ pub(crate) fn flow(
         None => way,
     };
     let within = scroll.map_or_else(|| pen.within.clone(), |own| id(own));
+    let block = pen.way.block.as_ref().map_or(0, |(_, part)| *part);
     let own = Flowing {
         asks: scroll.map_or_else(Within::default, |own| Within::of(tree, own)),
-        held: laid.index_of(inside),
+        held: laid.index_of(inside).map(|at| match laid.block(at) {
+            Some(_) => (at + block).min(laid.count() - 1),
+            None => at,
+        }),
         laid,
         within: within.clone(),
         ended: Cell::default(),
@@ -179,13 +182,22 @@ pub(crate) fn flow(
 pub(crate) fn part(own: &Flowing, index: usize, why: Why, pen: &mut Pen<'_>) -> Option<AnyElement> {
     let part = own.laid.part(index);
     let node = own.laid.node(part)?;
+    let text = match own.laid.block(index) {
+        Some(part) => Some((pen.kept.text_of(&node, pen.values)?, part)),
+        None => None,
+    };
+    let text = text.as_ref().map(|(text, part)| (text, *part));
+    let is_on_way = match text {
+        Some((_, part)) => pen.is_in(&node) == Some(part),
+        None => pen.is_on_way(&node),
+    };
     pen.within = own.within.clone();
     pen.fill.goes_into(own.asks);
     let (mut over, mut said) = own.ended.get();
-    let (again, new) = if why == Why::Seen {
-        (0, 0)
-    } else {
-        price(&node, pen)
+    let (again, new) = match (why, text) {
+        (Why::Seen, _) => (0, 0),
+        (_, Some(text)) => written::price(&node, text, pen).both(),
+        (_, None) => price(&node, pen),
     };
     if why != Why::Seen {
         over |= !pen.fill.is_paid_past(again, new);
@@ -194,12 +206,17 @@ pub(crate) fn part(own: &Flowing, index: usize, why: Why, pen: &mut Pen<'_>) -> 
     }
     (pen.over, pen.said_more) = (over, said);
     let is_end = over && !said;
-    if over && !is_end && (why == Why::Past || !pen.is_on_way(&node)) {
+    if over && !is_end && (why == Why::Past || !is_on_way) {
         return None;
     }
     pen.fill.goes_past(why != Why::Seen);
-    pen.part = cost::PART;
-    let drawn = content(&node, pen);
+    let drawn = match text {
+        Some(text) => written::block(&node, text, pen),
+        None => {
+            pen.part = cost::PART;
+            content(&node, pen)
+        }
+    };
     pen.fill.goes_past(false);
     if why == Why::Seen {
         // Nothing is there of a part that waits: the next one says that the view ends.
@@ -270,9 +287,11 @@ fn content(node: &Arc<Piece>, pen: &mut Pen<'_>) -> Shows {
     }
 }
 
-/// Builds part `index` of `laid` for its focuses alone, before it is drawn.
+/// Builds part `index` of `laid` for its focuses alone, before it is drawn. A block of a written text has
+/// none of a node.
 pub(crate) fn build(laid: &Laid, index: usize, pen: &mut Pen<'_>) {
-    if let Some(node) = laid.node(laid.part(index)) {
+    let is_block = laid.block(index).is_some();
+    if let Some(node) = laid.node(laid.part(index)).filter(|_| !is_block) {
         drop(content(&node, pen));
     }
 }

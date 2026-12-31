@@ -51,6 +51,20 @@
             "color": "#0a1b2c80"
           },
           {"kind": "text", "text": {"text": "hint"}, "variant": "caption", "color": "muted"},
+          {
+            "kind": "richText",
+            "key": "answer",
+            "text": {"bind": "answer.text"},
+            "growing": {"bind": "answer.growing"}
+          },
+          {"kind": "richText", "key": "note", "text": {"data": "# One\n\n`two`"}, "growing": false},
+          {
+            "kind": "codeBlock",
+            "key": "code",
+            "text": {"data": "fn main() {}"},
+            "language": "rust",
+            "growing": true
+          },
           {"kind": "icon", "icon": "bell", "color": "warning", "label": {"text": "waiting"}},
           {"kind": "icon", "icon": "chevron-right"},
           {"kind": "badge", "text": {"text": "count", "args": ["3"]}, "color": "danger"},

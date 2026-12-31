@@ -1,7 +1,7 @@
 //! A view that is more than one frame: in how many it is there, that it ends, and that each text is
 //! drawn once for it. What comes meanwhile is in [`super::next`].
 
-use geppio_plugin_api::protocol::UiValue;
+use geppio_plugin_api::protocol::SourceValue;
 use geppui::testing::{ViewTest, counted};
 use gpui::{Role, TestAppContext};
 
@@ -248,7 +248,7 @@ fn taking_values_costs_by_the_nodes(cx: &mut TestAppContext) {
             (format!("v{n}"), text[..letters].to_owned())
         };
         let all: Vec<(String, String)> = (0..shown).map(own).collect();
-        let all: Vec<(&str, Option<UiValue>)> = all
+        let all: Vec<(&str, Option<SourceValue>)> = all
             .iter()
             .map(|(key, own)| (key.as_str(), a_text(own)))
             .collect();

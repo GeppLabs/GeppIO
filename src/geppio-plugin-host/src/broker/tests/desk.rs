@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use geppio_plugin_api::protocol::{Event, ReplyError, UiEvent, UiHappened, UiValue, UiValues};
+use geppio_plugin_api::protocol::{
+    Event, ReplyError, SourceValue, UiEvent, UiHappened, UiValue, UiValues,
+};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{Capability, FieldName, SurfaceName, Tree};
 use serde_json::{Value, json};
@@ -106,13 +108,13 @@ pub(super) fn show(name: &str) -> MethodCall {
 
 /// `ui.values` of `agents`: a text sets a field, `None` removes it.
 pub(super) fn values(fields: &[(&str, Option<&str>)]) -> MethodCall {
-    let value = |text: &str| UiValue::Text(Data::new(text).unwrap());
+    let value = |text: &str| SourceValue::text(text).unwrap();
     let fields = fields.iter().map(|(name, text)| (*name, text.map(value)));
     values_of(fields.collect())
 }
 
 /// `ui.values` of `agents`, each field as it is given.
-pub(super) fn values_of(fields: Vec<(&str, Option<UiValue>)>) -> MethodCall {
+pub(super) fn values_of(fields: Vec<(&str, Option<SourceValue>)>) -> MethodCall {
     let fields = fields.into_iter();
     let fields = fields.map(|(name, value)| (FieldName::parse(name).unwrap(), value));
     MethodCall::UiValues {

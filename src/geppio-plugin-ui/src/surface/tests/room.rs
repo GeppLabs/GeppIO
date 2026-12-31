@@ -7,7 +7,8 @@ use gpui::{Bounds, Pixels, TestAppContext, px};
 use super::places::{rect, scrolls_at};
 use super::{Host, draws, focus_on, give, on_surface, open, resize, show};
 use crate::testkit::{
-    a_flag, button, column, field, list, row, scroll, segmented, select, set, switch, tabs, text,
+    a_flag, button, code, column, field, list, rich, row, scroll, segmented, select, set, switch,
+    tabs, text,
 };
 use crate::values::Values;
 
@@ -312,6 +313,13 @@ fn the_height_of_every_kind_is_known(cx: &mut TestAppContext) {
         (text("k", "x", r#""variant":"caption""#), 16.0),
         (text("k", "x", r#""variant":"heading""#), 20.0),
         (text("k", "x", r#""variant":"code""#), 18.0),
+        (rich("k", "# x", ""), 24.0),
+        (
+            rich("k", "x\n\n---\n\nx", ""),
+            20.0 + 8.0 + 1.0 + 8.0 + 20.0,
+        ),
+        // Its top line, a line and the place of its bar.
+        (code("k", "x", ""), 32.0 + 18.0 + 12.0),
         (r#"{"kind":"icon","icon":"add"}"#.to_owned(), 16.0),
         (r#"{"kind":"badge","text":{"data":"x"}}"#.to_owned(), 18.0),
         (button("k", ""), 28.0),

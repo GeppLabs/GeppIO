@@ -8,8 +8,8 @@ use super::{Host, fill, first_frame, give, listed, name, open, resize, show, sho
 use crate::draw::cost;
 use crate::draw::fill::{DRAW_COST, VIEW_COST};
 use crate::testkit::{
-    LONG, a_flag, button, column, field, list, row, scroll, segmented, select, set, switch, tabs,
-    text,
+    LONG, a_flag, button, code, column, field, list, rich, row, scroll, segmented, select, set,
+    switch, tabs, text,
 };
 use crate::values::Values;
 use crate::words::{IN_A_LINE, LINE_COST, WIDTHS, WRAP, cost_of};
@@ -85,6 +85,24 @@ fn every_kind_is_paid_for(cx: &mut TestAppContext) {
             |key| text(key, &format!("\u{5d0}{key}"), r#""wrap":true"#),
             cost::TEXT + on_lines_from_the_right("\u{5d0}k00"),
             Some(once_drawn(4)),
+        ),
+        (
+            "richText",
+            |key| rich(key, key, ""),
+            cost::STACK + cost::PART + cost::TEXT + on_many_lines("k00"),
+            Some(cost::STACK + cost::PART + once_drawn(3)),
+        ),
+        (
+            "richText, in a quotation",
+            |key| rich(key, &format!("> {key}"), ""),
+            cost::STACK + cost::PART + cost::LEVEL + cost::TEXT + on_many_lines("k00"),
+            Some(cost::STACK + cost::PART + cost::LEVEL + once_drawn(3)),
+        ),
+        (
+            "codeBlock",
+            |key| code(key, key, ""),
+            cost::STACK + cost::PART + cost::OF_CODE + cost::TEXT + cost_of("k00"),
+            Some(cost::STACK + cost::PART + cost::OF_CODE + once_drawn(3)),
         ),
         (
             "icon",

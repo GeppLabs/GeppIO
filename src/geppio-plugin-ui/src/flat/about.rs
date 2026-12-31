@@ -9,9 +9,10 @@ use geppio_plugin_api::view::kind::Kind;
 use geppio_plugin_api::view::{Flag, NodeKey, Stack};
 use geppui::TabWay;
 
+use crate::kept::Text;
 use crate::look::{
     BADGE, CONTROL, FIELD_WIDTH, ICON, ROW, SEGMENTED, SELECT_WIDTH, SWITCH, WIDEST, WIDEST_BADGE,
-    line_of,
+    WRITTEN_WIDTH, beside_a_block, line_of, line_of_block,
 };
 use crate::prepared::{Piece, Same, What, Worded};
 use crate::values::Values;
@@ -19,11 +20,13 @@ use crate::values::Values;
 /// The size of the letters of controls.
 const LETTERS: f32 = 12.0;
 
-/// What the nodes of a tree go by as they are now: the values, and which tab of `tabs` is open.
+/// What the nodes of a tree go by as they are now: the values, which tab of `tabs` is open, and the
+/// written texts as they show.
 #[derive(Clone, Copy)]
 pub(crate) struct Now<'a> {
     pub(crate) values: &'a Values,
     pub(crate) chosen: &'a dyn Fn(&Same) -> Option<NodeKey>,
+    pub(crate) text: &'a dyn Fn(&Piece) -> Option<Text>,
 }
 
 impl Now<'_> {
@@ -46,6 +49,8 @@ pub(crate) struct Height {
     lines: f32,
     wide: f32,
     line: f32,
+    /// What stands beside those lines, and takes from their room.
+    aside: f32,
 }
 
 impl Height {
@@ -66,7 +71,8 @@ impl Height {
         if self.lines <= 0.0 {
             return self.fixed;
         }
-        let each = (self.wide / self.lines / width.max(1.0)).ceil().max(1.0);
+        let width = (width - self.aside).max(1.0);
+        let each = (self.wide / self.lines / width).ceil().max(1.0);
         self.fixed + self.lines * each * self.line
     }
 
@@ -77,6 +83,7 @@ impl Height {
             lines: self.lines + other.lines,
             wide: self.wide + other.wide,
             line: self.line.max(other.line),
+            aside: self.aside.max(other.aside),
         }
     }
 
@@ -87,6 +94,7 @@ impl Height {
             lines: self.lines.max(other.lines),
             wide: self.wide + other.wide,
             line: self.line.max(other.line),
+            aside: self.aside.max(other.aside),
         }
     }
 }
@@ -102,6 +110,7 @@ pub(crate) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
             wrap,
             ..
         } => return text_of(text, line_of(*variant), *wrap, values),
+        What::Written { .. } => return (now.text)(piece).map_or_else(Default::default, blocks_of),
         What::Column(style) => return stack_of(piece, Some(style), now),
         What::Row(style) => return row_of(piece, style, now),
         What::Scroll => return stack_of(piece, None, now),
@@ -170,11 +179,64 @@ fn text_of(text: &Worded, (size, line): (f32, f32), wrap: bool, values: &Values)
             lines,
             wide,
             line,
+            aside: 0.0,
         }
     } else {
         Height::fixed(lines * line)
     };
     (height, wide / lines.max(1.0))
+}
+
+/// The same of a written text: its blocks, one below the other.
+fn blocks_of(text: Text) -> (Height, f32) {
+    let blocks = text.rows.iter();
+    blocks.fold(Default::default(), |(all, widest), row| {
+        (all.above(row.height), row.wide.max(widest))
+    })
+}
+
+/// A part of a written text before it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Row {
+    /// The number of the block that it shows ([`Text::number`]).
+    pub(crate) number: u32,
+    pub(super) height: Height,
+    wide: f32,
+}
+
+/// The parts of `text` from the one at `first` on.
+pub(crate) fn rows_of(text: &Text, first: usize) -> Vec<Row> {
+    let rows = (first..text.drawn.count()).map(|part| {
+        let (height, wide) = block(text, part);
+        Row {
+            number: text.number(part) as u32,
+            height,
+            wide,
+        }
+    });
+    rows.collect()
+}
+
+/// About how high one part of a written text is, with the space above it, and how wide. What the library
+/// says of one whose lines go on in others is by its bytes alone: there it says how high that is on one
+/// line.
+fn block(text: &Text, part: usize) -> (Height, f32) {
+    let on_one_line = text.drawn.height(part, f32::INFINITY);
+    let own = text.passage(part);
+    let Some((own, (size, line))) = own.and_then(|own| Some((own, line_of_block(&own.block)?)))
+    else {
+        return (Height::fixed(on_one_line), WRITTEN_WIDTH);
+    };
+    let (lines, wide) = (own.worth.lines as f32, own.worth.wide as f32 * size / 100.0);
+    let aside = beside_a_block(&own.block);
+    let height = Height {
+        fixed: on_one_line - line,
+        lines,
+        wide,
+        line,
+        aside,
+    };
+    (height, wide / lines + aside)
 }
 
 /// The same of what is in `piece`, one below the other.
@@ -203,6 +265,7 @@ fn row_of(piece: &Piece, style: &Stack, now: Now<'_>) -> (Height, f32) {
             lines: 1.0,
             wide: width,
             line: highest + gap,
+            aside: 0.0,
         };
     }
     all.fixed += padding * 2.0;
@@ -237,7 +300,7 @@ pub(crate) fn stop_in<'a>(
     way: TabWay,
     now: Now<'_>,
 ) -> Option<&'a Arc<Piece>> {
-    if !piece.is_shown(now.values) || !stops(piece, now.values) {
+    if !piece.is_shown(now.values) || !stops(piece, now) {
         return None;
     }
     let inside = match piece.kind() {
@@ -246,7 +309,9 @@ pub(crate) fn stop_in<'a>(
         _ => piece.children(),
     };
     let mut inside = inside.iter();
-    let own = Some(piece).filter(|own| is_stop(own.kind()));
+    // The library knows where in a written text Tab stops.
+    let is_text = matches!(piece.what(), What::Written { .. });
+    let own = Some(piece).filter(|own| is_text || is_stop(own.kind()));
     match way {
         TabWay::Forward => own.or_else(|| inside.find_map(|child| stop_in(child, way, now))),
         TabWay::Backward => {
@@ -272,6 +337,8 @@ fn is_stop(kind: Kind) -> bool {
         | Kind::Row
         | Kind::Divider
         | Kind::Text
+        | Kind::RichText
+        | Kind::CodeBlock
         | Kind::Icon
         | Kind::Badge
         | Kind::Empty
@@ -280,8 +347,9 @@ fn is_stop(kind: Kind) -> bool {
     }
 }
 
-/// Whether Tab stops in `piece`, or at it, which shows, as it is with these values.
-pub(super) fn stops(piece: &Piece, values: &Values) -> bool {
+/// Whether Tab stops in `piece`, or at it, which shows, as it is now.
+pub(super) fn stops(piece: &Piece, now: Now<'_>) -> bool {
+    let values = now.values;
     let on = |flag: &Flag| flag.is_on(|bind| values.flag(bind));
     if piece.what().disabled().is_some_and(on) {
         return false;
@@ -289,10 +357,14 @@ pub(super) fn stops(piece: &Piece, values: &Values) -> bool {
     match piece.what() {
         What::Segmented(own) => own.options.iter().any(|option| !on(&option.disabled)),
         What::List { .. } => piece.children().iter().any(|row| row.is_shown(values)),
+        What::Written { .. } => (now.text)(piece).is_some_and(|text| {
+            let all = 0..text.drawn.count();
+            text.drawn.stop(all, TabWay::Forward).is_some()
+        }),
         _ if is_stop(piece.kind()) => true,
         _ => {
             let mut inside = piece.children().iter();
-            inside.any(|own| own.is_shown(values) && stops(own, values))
+            inside.any(|own| own.is_shown(values) && stops(own, now))
         }
     }
 }

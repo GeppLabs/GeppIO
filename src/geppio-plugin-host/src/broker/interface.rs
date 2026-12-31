@@ -33,8 +33,8 @@ use std::sync::Arc;
 use geppio_fs::Disk;
 use geppio_plugin_api::contribute::{StatusItem, check_label};
 use geppio_plugin_api::protocol::{
-    DenyReason, Event, LogLevel, Render, ReplyError, StartReason, ToGuest, UiEvent, UiHappened,
-    UiValue, UiValues,
+    DenyReason, Event, LogLevel, Render, ReplyError, SourceValue, StartReason, ToGuest, UiEvent,
+    UiHappened, UiValues,
 };
 use geppio_plugin_api::view::Target;
 use geppio_plugin_api::{
@@ -91,7 +91,7 @@ fn bad_label(
     let items = manifest.contributions().status_items().iter();
     let bound = items.filter_map(StatusItem::bind);
     for bind in bound.filter(|bind| bind.source() == source) {
-        if let Some(Some(UiValue::Text(text))) = values.get(bind.field())
+        if let Some(Some(SourceValue::Text(text))) = values.get(bind.field())
             && let Err(problem) = check_label(text.raw())
         {
             let at = Pointer::root().key("values").key(bind.field().as_str());

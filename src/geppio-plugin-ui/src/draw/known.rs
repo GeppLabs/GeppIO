@@ -5,16 +5,18 @@
 //! whatever its color: what lays it out finds it again by that. Any other node is the same one when
 //! its id is. What of a text was drawn is held by what draws it for as long as every frame shows it
 //! ([`geppui::kept_text()`]), so one frame is all that there is to know, and after one without the area
-//! nothing is.
+//! nothing is. A block of a written text is the same one at its place alone, for as long as nothing of it
+//! was read again, and one of a code or a table for as long as its text keeps its ids too.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use geppio_plugin_api::view::kind::{Kind, TextVariant};
 
-use crate::prepared::{Piece, Prepared, What};
+use crate::prepared::{Piece, Prepared, SPACES, What};
 use crate::values::Values;
 use crate::words::{Laying, Letters, Words};
+use crate::written::{Group, Passage, Read, in_group};
 
 /// The most signs that an area knows: one more, and it forgets them all. They are paid once more then,
 /// and a control that has some of them waits for its turn again, with what is in it.
@@ -28,6 +30,22 @@ pub(crate) enum Face {
     Text(TextVariant),
     /// Of what is drawn on a node of this kind.
     On(Kind),
+    /// Of a block of a written text.
+    Written {
+        size: Size,
+        strong: bool,
+        slant: bool,
+        mono: bool,
+    },
+}
+
+/// How large the letters of a block are: the headings of these levels have a size of their own, and so
+/// does a code that is a block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Size {
+    Text,
+    Heading(u8),
+    Code,
 }
 
 /// How a text is known again.
@@ -77,6 +95,9 @@ struct Frame {
     texts: HashMap<Text, Often>,
     /// The nodes that are no `text`, by their ids, each with what it costs again.
     nodes: HashMap<Arc<str>, (Kind, usize)>,
+    /// The blocks of written texts, by the number that each has after that of its node
+    /// ([`Piece::space`]): which text of that node it was of, and the few that it is shared with.
+    blocks: BTreeMap<u64, (u32, Group)>,
     /// What it costs to draw all of it again.
     again: usize,
 }
@@ -86,6 +107,27 @@ struct Often {
     drew: Drew,
     again: usize,
     times: usize,
+}
+
+impl Frame {
+    /// The block `number` of the written text whose node has the number `space`, and which text it was of.
+    fn block(&self, space: u64, number: u64) -> Option<(u32, &Passage)> {
+        let (nth, group) = self.blocks.get(&(space + number))?;
+        Some((*nth, in_group(group, number as usize)?))
+    }
+
+    /// What it costs to draw again the blocks of `own` that are in `read` as they were.
+    fn blocks_in(&self, own: &Piece, read: Option<&Arc<Read>>) -> usize {
+        // No number comes after those of the node that has the last ones.
+        let numbers = self.blocks.range(own.space()..=own.space() + (SPACES - 1));
+        let numbers = numbers.map(|(number, _)| number - own.space());
+        let blocks = numbers.filter_map(|number| {
+            let (_, had) = self.block(own.space(), number)?;
+            let is = read?.passage(number as usize)?;
+            had.is(is).then_some(is.worth.again)
+        });
+        blocks.sum()
+    }
 }
 
 #[derive(Default)]
@@ -101,6 +143,7 @@ impl Known {
         std::mem::swap(&mut self.last, &mut self.now);
         self.now.texts.clear();
         self.now.nodes.clear();
+        self.now.blocks.clear();
         self.now.again = 0;
     }
 
@@ -137,6 +180,9 @@ impl Known {
                 let own = self.last.nodes.get(piece.id());
                 let own = own.filter(|(kind, _)| *kind == piece.kind());
                 all += own.map_or(0, |(_, again)| *again);
+                if let What::Written { text, .. } = piece.what() {
+                    all += self.last.blocks_in(piece, text.now(values));
+                }
                 continue;
             };
             let Some(words) = text.now(values) else {
@@ -172,6 +218,22 @@ impl Known {
         of(&self.last) || of(&self.now)
     }
 
+    /// Whether the block `number` of text `nth` of the node `own` was drawn, and was this one. What was laid
+    /// out of a code or a table is found again by the ids of its text.
+    pub(super) fn has_block(
+        &self,
+        own: &Piece,
+        (nth, number): (u32, u64),
+        passage: &Passage,
+    ) -> bool {
+        let of = |frame: &Frame| {
+            frame
+                .block(own.space(), number)
+                .is_some_and(|(of, had)| had.is(passage) && (of == nth || !had.has_lines()))
+        };
+        of(&self.last) || of(&self.now)
+    }
+
     /// This frame draws a text so far, which costs so much again.
     pub(super) fn draws(&mut self, text: Text, drew: Drew, again: usize) {
         self.now.again += again;
@@ -191,6 +253,19 @@ impl Known {
         nodes.insert(own.id().clone(), (own.kind(), again));
     }
 
+    /// The same of the block `number` of text `nth` of the node `own`, which is one of `group`.
+    pub(super) fn draws_block(
+        &mut self,
+        own: &Piece,
+        (nth, number): (u32, u64),
+        group: &Group,
+        again: usize,
+    ) {
+        self.now.again += again;
+        let blocks = &mut self.now.blocks;
+        blocks.insert(own.space() + number, (nth, group.clone()));
+    }
+
     /// Whether a sign was drawn in this face.
     pub(super) fn knows(&self, face: Face, sign: char) -> bool {
         self.signs.contains(&(face, sign))
@@ -198,10 +273,15 @@ impl Known {
 
     /// These signs are drawn in this face.
     pub(super) fn learns(&mut self, face: Face, signs: HashSet<char>) {
+        self.learns_these(signs.into_iter().map(|own| (face, own)).collect());
+    }
+
+    /// The same of signs that it does not know, each with its face.
+    pub(super) fn learns_these(&mut self, signs: Vec<(Face, char)>) {
         if self.signs.len() + signs.len() > SIGNS {
             self.forgets_its_signs();
         }
-        self.signs.extend(signs.into_iter().map(|own| (face, own)));
+        self.signs.extend(signs);
     }
 
     pub(super) fn forgets_its_signs(&mut self) {

@@ -7,7 +7,7 @@ use serde::{Serialize, Serializer};
 
 use super::kind::{Align, ButtonVariant, Justify, TextVariant};
 use super::node::{ButtonNode, Choice, ChoiceNode, Content, Node, Stack, SwitchNode};
-use super::value::{Color, Data, Flag, Length, NodeKey, Text};
+use super::value::{Color, Data, Flag, Language, Length, NodeKey, Text, Written};
 
 impl Serialize for Node {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -67,6 +67,15 @@ fn content<M: SerializeMap>(map: &mut M, content: &Content) -> Result<(), M::Err
             word(map, "variant", n.variant.word(), TextVariant::Body.word())?;
             given(map, "color", n.color.as_ref())?;
             unless(map, "wrap", &n.wrap, &false)
+        }
+        Content::RichText(n) => {
+            map.serialize_entry("text", &n.text)?;
+            unless(map, "growing", &n.growing, &Flag::Fixed(false))
+        }
+        Content::CodeBlock(n) => {
+            map.serialize_entry("text", &n.text)?;
+            given(map, "language", n.language.as_ref())?;
+            unless(map, "growing", &n.growing, &Flag::Fixed(false))
         }
         Content::Icon(n) => {
             map.serialize_entry("icon", &n.icon)?;
@@ -169,6 +178,23 @@ impl Serialize for Text {
             }
         }
         map.end()
+    }
+}
+
+impl Serialize for Written {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(1))?;
+        match self {
+            Written::Data(data) => map.serialize_entry("data", data)?,
+            Written::Bound(bind) => map.serialize_entry("bind", bind)?,
+        }
+        map.end()
+    }
+}
+
+impl Serialize for Language {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
     }
 }
 

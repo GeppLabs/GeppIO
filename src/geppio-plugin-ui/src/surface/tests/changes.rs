@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use geppio_plugin_api::protocol::UiValue;
+use geppio_plugin_api::protocol::SourceValue;
 use geppui::testing::ViewTest;
 use gpui::{App, TestAppContext};
 
@@ -89,7 +89,7 @@ fn at(moment: usize, texts: usize, every: usize, letters: usize) -> Values {
         (format!("v{n}"), own)
     };
     let all: Vec<(String, String)> = (0..texts).map(own).collect();
-    let all: Vec<(&str, Option<UiValue>)> = all
+    let all: Vec<(&str, Option<SourceValue>)> = all
         .iter()
         .map(|(key, own)| (key.as_str(), a_text(own)))
         .collect();

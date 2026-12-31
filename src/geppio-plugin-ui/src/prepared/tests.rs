@@ -1,9 +1,13 @@
+use geppio_plugin_api::limits::TEXT_DATA_UNITS;
+
 use super::*;
+
 use crate::testkit::{
-    AREA, LONG, RUN, a_flag, a_text, bind, button, column, field, key, list, node, piece, prepared,
-    row, scroll, segmented, select, set, switch, tabs, text, texts, tree,
+    AREA, LONG, RUN, a_flag, a_text, bind, button, column, field, key, list, node, of_field, piece,
+    prepared, rich, row, scroll, segmented, select, set, switch, tabs, text, texts, tree,
 };
 use crate::words::LINE_SIZE;
+use crate::written::{As, MOST};
 
 /// The ids of the nodes, each parent before its children.
 fn ids(prepared: &Prepared) -> Vec<String> {
@@ -115,7 +119,11 @@ fn a_text_has_the_lines_that_the_vocabulary_gives_it() {
                 | What::Tab { label } => vec![label],
                 What::Toggle(own) | What::Checkbox(own) => vec![&own.label],
                 What::Select(own) | What::Segmented(own) => vec![&own.label],
-                What::Column(_) | What::Row(_) | What::Scroll | What::Divider => vec![],
+                What::Column(_)
+                | What::Row(_)
+                | What::Scroll
+                | What::Divider
+                | What::Written { .. } => vec![],
             };
             let given: Vec<Lines> = texts
                 .into_iter()
@@ -135,7 +143,14 @@ fn a_text_has_the_lines_that_the_vocabulary_gives_it() {
             kinds.insert(own.kind().word());
         }
     }
-    let without = [Kind::Column, Kind::Row, Kind::Scroll, Kind::Divider];
+    let without = [
+        Kind::Column,
+        Kind::Row,
+        Kind::Scroll,
+        Kind::Divider,
+        Kind::RichText,
+        Kind::CodeBlock,
+    ];
     assert_eq!(kinds.len() + without.len(), Kind::ALL.len(), "{kinds:?}");
 }
 
@@ -306,6 +321,52 @@ fn a_tree_says_each_value_it_shows_once() {
     );
 }
 
+/// The texts with a format are said apart, each once for each way in which it is read: only for those
+/// is something to be read off the interface's thread.
+#[test]
+fn a_tree_says_which_texts_are_read_for_it() {
+    let shown = prepared(&column(
+        "",
+        &[
+            &of_field("richText", "a", "one", ""),
+            &of_field("richText", "b", "one", r#""growing":{"bind":"status.on"}"#),
+            &of_field("codeBlock", "c", "one", ""),
+            &of_field("codeBlock", "d", "two", r#""language":"rust""#),
+            &rich("e", "x", ""),
+            r#"{"kind":"text","text":{"bind":"status.three"}}"#,
+        ],
+    ));
+    let written = shown.written().iter().map(|(bind, how)| {
+        let how = match how {
+            As::Formatted => "with a format",
+            As::Code => "as a code",
+        };
+        (bind.clone(), how)
+    });
+    let written: Vec<_> = written.collect();
+    let all = [
+        ("status.one", "with a format"),
+        ("status.one", "as a code"),
+        ("status.two", "as a code"),
+    ];
+    assert_eq!(written, all.map(|(own, how)| (bind(own), how)));
+    assert_eq!(shown.reads(), ["status.on", "status.three"].map(bind));
+}
+
+/// The blocks of a text are told apart from those of every other node by a number, so each node has as
+/// many as a text may have blocks, and one for the line that says that it goes on.
+#[test]
+fn a_node_has_numbers_of_its_own() {
+    let texts: Vec<String> = (0..500).map(|n| rich(&format!("t{n}"), "x", "")).collect();
+    let children: Vec<&str> = texts.iter().map(String::as_str).collect();
+    let shown = prepared(&column("", &children));
+    let mut spaces: Vec<u64> = shown.pieces().map(|own| own.space()).collect();
+    assert!(spaces.iter().all(|own| own.is_multiple_of(SPACES)));
+    spaces.sort_unstable();
+    spaces.dedup();
+    assert_eq!(spaces.len(), 501);
+}
+
 /// A text of the tables is held once, however many nodes show it, or a tree of one frame could
 /// take fifty megabytes.
 #[test]
@@ -352,6 +413,29 @@ fn the_texts_of_a_tree_have_a_limit() {
     );
     assert!(sizes[fits] < whole, "{}", sizes[fits]);
     assert_eq!(sizes[fits + 1], LINE_SIZE + 1, "the ellipsis alone");
+}
+
+/// The texts with a format that are written in a tree have one room together: the last of thirty, which
+/// would fit by itself, is cut.
+#[test]
+fn the_written_texts_of_a_tree_share_their_room() {
+    let blocks = TEXT_DATA_UNITS / 3;
+    let long = "a\n\n".repeat(blocks);
+    let own: Vec<String> = (0..30).map(|n| rich(&format!("t{n}"), &long, "")).collect();
+    let own: Vec<&str> = own.iter().map(String::as_str).collect();
+    let shown = prepared(&column("", &own));
+    let values = Values::default();
+    let read = |n: usize| {
+        let What::Written { text, .. } = piece(&shown, &format!("area-t{n}")).what() else {
+            panic!("it is a written text");
+        };
+        text.now(&values).expect("it says something").clone()
+    };
+    let all: Vec<_> = (0..30).map(read).collect();
+    assert_eq!((all[0].count(), all[0].is_cut()), (blocks, false));
+    assert!(all[29].is_cut() && !all[29].goes_on() && all[29].count() < blocks);
+    let held: usize = all.iter().map(|own| own.weight()).sum();
+    assert!(held <= MOST && held > MOST / 4 * 3, "{held}");
 }
 
 #[test]

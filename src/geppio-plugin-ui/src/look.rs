@@ -4,6 +4,7 @@
 use geppio_plugin_api::icon::Icon;
 use geppio_plugin_api::view::Color;
 use geppio_plugin_api::view::kind::{ColorToken, TextVariant};
+use geppui::rich_text::{Block, BlockKind, Level};
 use geppui::{FontFamily, Metrics, Theme};
 use gpui::{App, FontWeight, Hsla, Rgba, Window};
 
@@ -25,6 +26,8 @@ pub(crate) const WIDEST: f32 = 280.0;
 pub(crate) const FIELD_WIDTH: f32 = 120.0;
 /// The width of a `select` that has the room.
 pub(crate) const SELECT_WIDTH: f32 = 180.0;
+/// The least width of a written text beside others.
+pub(crate) const WRITTEN_WIDTH: f32 = 120.0;
 /// The height of a badge.
 pub(crate) const BADGE: f32 = 18.0;
 /// The library never has one wider: past it, its text is cut.
@@ -110,6 +113,26 @@ pub(crate) fn line_of(variant: TextVariant) -> (f32, f32) {
     }
 }
 
+/// The same of a block of a written text, as the library draws it; none for one whose lines do not go
+/// on in others.
+pub(crate) fn line_of_block(block: &Block) -> Option<(f32, f32)> {
+    match block.kind {
+        BlockKind::Heading(1) => Some((17.0, 24.0)),
+        BlockKind::Heading(2) => Some((15.0, 22.0)),
+        BlockKind::Paragraph | BlockKind::Heading(_) => Some((13.0, 20.0)),
+        BlockKind::Code(_) | BlockKind::Table | BlockKind::Rule => None,
+    }
+}
+
+/// How much room the lines of its quotations and the marks of its items take beside such a block.
+pub(crate) fn beside_a_block(block: &Block) -> f32 {
+    let room = |level: &Level| match level {
+        Level::Quote => 12.0,
+        Level::Item(_) => 24.0,
+    };
+    block.inside.iter().map(room).sum()
+}
+
 /// The icons that the library does not have: the application's own, in its assets.
 pub const OWN_GLYPHS: [&str; 3] = ["git", "move", "pin"];
 
@@ -148,9 +171,32 @@ pub fn glyph(icon: Icon) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use geppui::RichText;
     use geppui::assets::ICON_NAMES;
+    use geppui::rich_text::Reader;
 
     use super::*;
+
+    /// The library keeps the sizes of a block to itself, but says how high one is in a place so wide.
+    #[test]
+    fn a_block_has_the_sizes_of_the_library() {
+        for before in ["", "# ", "## ", "### ", "> ", "- ", "> 1. > "] {
+            let mut reader = Reader::new();
+            reader.push(&format!("{before}{}", "x".repeat(100)));
+            reader.read();
+            let text = RichText::new("text");
+            text.set_from(0, reader.blocks().iter().cloned());
+            let [block] = reader.blocks() else {
+                panic!("{before} is one block");
+            };
+            let (size, line) = line_of_block(block).expect("its lines go on in others");
+            assert_eq!(text.height(0, f32::INFINITY), line, "{before}");
+            // Room for fifty of its letters: two lines, and three with a little less.
+            let width = beside_a_block(block) + 25.0 * size;
+            assert_eq!(text.height(0, width), 2.0 * line, "{before}");
+            assert_eq!(text.height(0, width - 1.0), 3.0 * line, "{before}");
+        }
+    }
 
     #[test]
     fn every_icon_has_a_glyph_and_no_two_the_same() {

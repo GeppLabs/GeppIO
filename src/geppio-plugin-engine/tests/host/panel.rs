@@ -2,7 +2,7 @@
 //! the test: its widget comes into view and it draws there, what the person does comes to its
 //! handler, and nothing that they typed is in its log.
 
-use geppio_plugin_api::protocol::{UiEvent, UiHappened, UiValue, UiValues};
+use geppio_plugin_api::protocol::{SourceValue, UiEvent, UiHappened, UiValue, UiValues};
 use geppio_plugin_api::view::{Data, NodeKey, Target};
 use geppio_plugin_api::{Capability, FieldName, SurfaceName, Texts, Tree};
 use geppio_plugin_host::broker::{Act, Edition, InstanceId, InterfaceChange, Placement};
@@ -132,7 +132,7 @@ impl Interface {
         InterfaceChange::Values {
             installation: self.id,
             source: Name::parse(FORM).expect("a source"),
-            values: UiValues::from([(field, Some(UiValue::Text(text(says))))]),
+            values: UiValues::from([(field, SourceValue::text(says))]),
         }
     }
 }

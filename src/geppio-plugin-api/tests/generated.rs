@@ -572,7 +572,7 @@ const PIECES: [&str; 14] = [
     "\u{201c}",
     "\u{200d}",
     "\u{301}",
-    "\u{301}\u{301}",
+    "\u{301}\u{301}\u{301}",
     "\u{202e}",
     "gepp",
     "IO",
@@ -581,7 +581,7 @@ const PIECES: [&str; 14] = [
 ];
 
 /// One combining mark more than a text may hold in a row.
-const FOUR_MARKS: &str = "\u{301}\u{301}\u{301}\u{301}";
+const TOO_MANY_MARKS: &str = "\u{301}\u{301}\u{301}\u{301}\u{301}";
 
 /// Why the rules of a plugin's own area refuse a text made of [`PIECES`], if they do.
 fn own_area(text: &str) -> Option<&'static str> {
@@ -589,7 +589,7 @@ fn own_area(text: &str) -> Option<&'static str> {
         Some("Empty")
     } else if text.contains('\u{202e}') {
         Some("Character")
-    } else if text.replace('\u{200d}', "").contains(FOUR_MARKS) {
+    } else if text.replace('\u{200d}', "").contains(TOO_MANY_MARKS) {
         Some("Marks")
     } else {
         None

@@ -55,6 +55,8 @@ fn called(kind: Kind) -> Option<Msg> {
         | Kind::Row
         | Kind::Divider
         | Kind::Text
+        | Kind::RichText
+        | Kind::CodeBlock
         | Kind::Icon
         | Kind::Badge
         | Kind::Empty => return None,

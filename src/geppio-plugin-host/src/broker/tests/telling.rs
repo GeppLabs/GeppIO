@@ -2,7 +2,7 @@
 //! what changed is for now ([`Broker::tells_interface`]) or waits, merged, for what comes with it.
 
 use geppio_plugin_api::Capability;
-use geppio_plugin_api::protocol::UiValue;
+use geppio_plugin_api::protocol::SourceValue;
 
 use super::desk::*;
 use super::*;
@@ -195,7 +195,7 @@ fn what_is_drawn_out_of_view_waits_merged_and_comes_in_one_report() {
     };
     assert_eq!(**drawn, tree(board("199", 0)));
     let texts = set.values().map(|value| match value {
-        Some(UiValue::Text(text)) => text.raw(),
+        Some(SourceValue::Text(text)) => &**text.raw(),
         other => panic!("{other:?}"),
     });
     assert_eq!(texts.collect::<Vec<_>>(), ["199", "x"]);

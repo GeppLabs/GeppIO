@@ -77,9 +77,9 @@
       "replace": [["Counts minutes.", "Counts minutes for GeppIO."]]
     },
     {
-      "name": "name-with-an-apostrophe-and-three-combining-marks",
+      "name": "name-with-an-apostrophe-and-four-combining-marks",
       "base": "minimal",
-      "replace": [["\"Hello\"", "\"Today{U+2019}s ne{U+0301}{U+0302}{U+0303}ws\""]]
+      "replace": [["\"Hello\"", "\"Today{U+2019}s ne{U+0301}{U+0302}{U+0303}{U+0304}ws\""]]
     },
     {
       "name": "inner-space-is-fine",
@@ -512,9 +512,9 @@
       "replace": [["Counts minutes.", "Counts {U+0600}minutes."]]
     },
     {
-      "name": "19-purpose-with-four-combining-marks",
+      "name": "19-purpose-with-five-combining-marks",
       "base": "declarer",
-      "replace": [["Counts minutes.", "Counts mi{U+0301}{U+0301}{U+0301}{U+0301}nutes."]]
+      "replace": [["Counts minutes.", "Counts mi{U+0301}{U+0301}{U+0301}{U+0301}{U+0301}nutes."]]
     },
     {
       "name": "19-purpose-too-long",

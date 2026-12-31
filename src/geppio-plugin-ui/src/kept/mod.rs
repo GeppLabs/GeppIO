@@ -1,15 +1,16 @@
 //! What goes on in an area from one tree to the next: what each control holds, what is written in
-//! a field, where a list and a scroll are, and the focus. A node is the one that was drawn before
-//! when its kind and its [`Target`](geppio_plugin_api::view::Target) are the same ([`Same`]),
-//! wherever it is now, hidden or not.
+//! a field, where a list and a scroll are, which code of a text is open, and the focus. A node is the
+//! one that was drawn before when its kind and its [`Target`](geppio_plugin_api::view::Target) are the
+//! same ([`Same`]), wherever it is now, hidden or not.
 
 mod bar;
 mod focus;
 mod heights;
 mod held;
 mod rows;
+mod texts;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -23,9 +24,11 @@ use gpui::{
 };
 
 use crate::act::{Did, Seen, Teller};
+use crate::flat::Now;
 use crate::prepared::{Piece, Prepared, Same, TREE_SIZE, What};
 use crate::values::Values;
 use crate::words::size_of;
+use crate::written::Read;
 pub(crate) use bar::{Bar, Stay};
 use focus::Focuses;
 pub(crate) use focus::Place;
@@ -34,6 +37,8 @@ pub(crate) use held::Held;
 use held::Own;
 pub(crate) use rows::Shown;
 use rows::{Lines, Present, Strip};
+pub(crate) use texts::Text;
+use texts::Texts;
 
 /// What is kept of the nodes of an area.
 #[derive(Default)]
@@ -46,6 +51,7 @@ pub(crate) struct Kept {
     fields: HashMap<Same, Field>,
     lists: HashMap<Same, Lines>,
     strips: HashMap<Same, Strip>,
+    texts: RefCell<Texts>,
     heights: Heights,
     present: Present,
 }
@@ -91,6 +97,13 @@ impl Kept {
         self.fields.retain(|same, _| prepared.holds(same));
         self.lists.retain(|same, _| prepared.holds(same));
         self.strips.retain(|same, _| prepared.holds(same));
+        self.texts.get_mut().follow(prepared);
+    }
+
+    /// Nothing is kept any more, as before the first tree.
+    pub(crate) fn end(&mut self) -> Vec<Arc<Read>> {
+        self.texts.get_mut().end();
+        std::mem::take(self).gone()
     }
 
     /// `values` are the ones that the area goes by, whether it is drawn for them or not.
@@ -257,15 +270,52 @@ impl Kept {
         (strip.state.clone(), strip.numbers.order().to_vec())
     }
 
+    /// The written text `piece` as it shows with these `values`; none when nothing of it is there.
+    pub(crate) fn text_of(&self, piece: &Piece, values: &Values) -> Option<Text> {
+        let What::Written { text, growing, .. } = piece.what() else {
+            return None;
+        };
+        let read = text.now(values).filter(|own| !own.is_empty())?;
+        let growing = growing.is_on(|bind| values.flag(bind));
+        self.texts.borrow_mut().of(piece, read, growing)
+    }
+
+    /// How many blocks of such texts were given to the library, or gone over, since this was asked last.
+    pub(crate) fn blocks_given(&mut self) -> usize {
+        self.texts.get_mut().given()
+    }
+
+    /// What was read of such texts and is not kept any more. It may be much, so somebody else than the
+    /// interface's thread is to let go of it.
+    pub(crate) fn gone(&mut self) -> Vec<Arc<Read>> {
+        self.texts.get_mut().gone()
+    }
+
+    /// The written text that has the control `id`, one of the library's own, and the part of it that this
+    /// is in.
+    pub(crate) fn text_with(&self, id: &str) -> Option<(Same, usize)> {
+        self.texts.borrow().with(id)
+    }
+
+    /// What `look` finds in a tree as it is now, with these `values`.
+    pub(crate) fn now<R>(&self, values: &Values, look: impl FnOnce(Now<'_>) -> R) -> R {
+        look(Now {
+            values,
+            chosen: &|same| self.chosen(same).cloned(),
+            text: &|piece| self.text_of(piece, values),
+        })
+    }
+
     /// How far the scroll was scrolled.
     pub(crate) fn scroll(&mut self, same: &Same) -> Bar {
         self.scrolls.entry(same.clone()).or_default().clone()
     }
 
-    /// Another draw begins.
-    pub(crate) fn begin(&mut self, window: &Window) {
+    /// Another draw begins, of what is in the area by this number ([`Stay`]).
+    pub(crate) fn begin(&mut self, contents: u64, window: &Window) {
         self.focuses.begin(window);
         self.heights.begin();
+        self.texts.get_mut().begin(contents);
     }
 
     /// The height of the node `id`, at least `least`, as the last draw saw it ([`Heights::of`]).

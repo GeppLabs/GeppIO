@@ -270,9 +270,12 @@ fn a_table_text_may_hold_quotation_marks_and_joiners() {
         ("a\\rb", TextProblem::Character),
         ("a\u{202e}b", TextProblem::Character),
         ("a\u{e000}b", TextProblem::Character),
-        ("e\u{301}\u{301}\u{301}\u{301}", TextProblem::Marks),
+        ("e\u{301}\u{301}\u{301}\u{301}\u{301}", TextProblem::Marks),
         // A joiner between marks draws nothing, so it does not end the row.
-        ("e\u{301}\u{301}\u{200d}\u{301}\u{301}", TextProblem::Marks),
+        (
+            "e\u{301}\u{301}\u{200d}\u{301}\u{301}\u{301}",
+            TextProblem::Marks,
+        ),
     ] {
         let en = table(&format!(r#""a":"{text}""#));
         assert_eq!(

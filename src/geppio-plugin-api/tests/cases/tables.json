@@ -84,14 +84,17 @@
       "en": {"base": "en", "replace": [["\"Idle\"", "\"{U+E000}\""]]}
     },
     {
-      "name": "a-text-with-four-combining-marks",
-      "en": {"base": "en", "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+0301}{U+0301}\""]]}
+      "name": "a-text-with-five-combining-marks",
+      "en": {
+        "base": "en",
+        "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+0301}{U+0301}{U+0301}\""]]
+      }
     },
     {
       "name": "combining-marks-across-a-joiner",
       "en": {
         "base": "en",
-        "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+200D}{U+0301}{U+0301}\""]]
+        "replace": [["\"Idle\"", "\"e{U+0301}{U+0301}{U+200D}{U+0301}{U+0301}{U+0301}\""]]
       }
     },
     {

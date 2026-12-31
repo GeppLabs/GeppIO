@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use super::at::At;
 use super::kind::{ColorToken, Field, Kind, RESERVED_IN_TEXT, RESERVED_KINDS};
-use super::value::{Color, Data, Flag, Length, NodeKey, Text};
+use super::value::{Color, Data, Flag, Language, Length, NodeKey, Text, Written};
 use crate::bind::Binding;
 use crate::error::{ApiError, GrammarProblem, ViewProblem};
 use crate::icon::{Icon, RESERVED_ICONS};
@@ -219,6 +219,25 @@ pub(super) fn text(value: &Value, at: &At<'_>) -> Result<Text, ApiError> {
             args: fields.or("args", arguments, Vec::new())?,
         })
     }
+}
+
+/// One of the two spellings of a text that is read. A member of the others is no member of this one.
+pub(super) fn written(value: &Value, at: &At<'_>) -> Result<Written, ApiError> {
+    let members = value
+        .as_object()
+        .ok_or_else(|| at.refuse(ViewProblem::Malformed))?;
+    let fields = Fields { members, at };
+    if members.contains_key("bind") {
+        alone(&fields, &["bind"])?;
+        fields.required("bind", binding).map(Written::Bound)
+    } else {
+        alone(&fields, &["data"])?;
+        fields.required("data", data).map(Written::Data)
+    }
+}
+
+pub(super) fn language(value: &Value, at: &At<'_>) -> Result<Language, ApiError> {
+    Language::parse(string(value, at)?).map_err(grammar(at))
 }
 
 /// No member but these.

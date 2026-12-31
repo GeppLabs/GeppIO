@@ -17,6 +17,7 @@ mod stack;
 mod tabs;
 mod turn;
 mod width;
+mod written;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ use width::Breadth;
 pub(crate) use fill::Told;
 pub(crate) use fill::{Fill, Looks, PATIENCE, Taken};
 pub(crate) use flow::{Flowing, Why};
+pub(crate) use known::{Face, Size};
 pub(crate) use list::row;
 pub(crate) use order::Within;
 pub(crate) use scroller::Scroller;
@@ -99,6 +101,9 @@ pub(crate) struct Way {
     /// So many of these are drawn past the end of the view too: those to a field that the person is in,
     /// or to a node of something laid flat.
     pub(crate) past_the_end: usize,
+    /// The written text, and the part of it, where a control of the library has the focus or is to have
+    /// it. That is no node: the text is the last of the nodes then.
+    pub(crate) block: Option<(Same, usize)>,
 }
 
 impl Way {
@@ -165,6 +170,12 @@ impl Pen<'_> {
     /// Whether `piece` is what the person is in, or holds it.
     fn is_on_way(&self, piece: &Piece) -> bool {
         self.way.has(piece, self.over)
+    }
+
+    /// The part of the written text `own` where the person is.
+    fn is_in(&self, own: &Piece) -> Option<usize> {
+        let (same, part) = self.way.block.as_ref()?;
+        (own.same() == Some(same)).then_some(*part)
     }
 
     /// How wide the area is, CSS pixels: the window, before its first layout.
@@ -299,6 +310,7 @@ fn shows(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
         What::Row(style) => Some(stack::stack(piece, style, Axis::Horizontal, along, pen)),
         What::Scroll => stack::scroll(piece, along, pen),
         What::Divider => Some(stack::divider(piece, along, pen)),
+        What::Written { .. } => written::whole(piece, along, pen),
         What::Icon { icon, color, label } => {
             Some(content::icon(piece, *icon, *color, label.as_ref(), pen))
         }

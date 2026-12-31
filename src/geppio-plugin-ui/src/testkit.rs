@@ -5,16 +5,17 @@ use std::sync::Arc;
 
 use geppio_plugin_api::bind::{Binding, FieldName};
 use geppio_plugin_api::id::Name;
-use geppio_plugin_api::protocol::{UiValue, UiValues};
+use geppio_plugin_api::protocol::{SourceValue, UiValues};
 use geppio_plugin_api::text::Locale;
 use geppio_plugin_api::view::kind::Kind;
-use geppio_plugin_api::view::{Data, NodeKey, Target};
+use geppio_plugin_api::view::{NodeKey, Target};
 use geppio_plugin_api::{ApiLevel, Texts, Tree};
 use gpui::{App, Global, SharedString};
 
 use crate::prepared::{Piece, Prepared, Run};
 use crate::surface::Application;
 use crate::values::Values;
+use crate::written::Readers;
 
 /// The area of the tests, and the plugin it is of.
 pub(crate) const AREA: &str = "area";
@@ -82,6 +83,71 @@ fn stack(kind: &str, more: &str, children: &[&str]) -> String {
 pub(crate) fn text(key: &str, data: &str, more: &str) -> String {
     let comma = if more.is_empty() { "" } else { "," };
     format!(r#"{{"kind":"text","key":"{key}","text":{{"data":"{data}"}}{comma}{more}}}"#)
+}
+
+/// A `richText` under the key `key` that shows `text`, with the fields `more`.
+pub(crate) fn rich(key: &str, text: &str, more: &str) -> String {
+    let text = format!(r#"{{"data":{}}}"#, quoted(text));
+    written("richText", key, &text, more)
+}
+
+/// A `codeBlock` of this code.
+pub(crate) fn code(key: &str, text: &str, more: &str) -> String {
+    let text = format!(r#"{{"data":{}}}"#, quoted(text));
+    written("codeBlock", key, &text, more)
+}
+
+/// A `richText` or a `codeBlock` that shows what the plugin sets for `field` of `status`.
+pub(crate) fn of_field(kind: &str, key: &str, field: &str, more: &str) -> String {
+    let text = format!(r#"{{"bind":"status.{field}"}}"#);
+    written(kind, key, &text, more)
+}
+
+fn written(kind: &str, key: &str, text: &str, more: &str) -> String {
+    let comma = if more.is_empty() { "" } else { "," };
+    format!(r#"{{"kind":"{kind}","key":"{key}","text":{text}{comma}{more}}}"#)
+}
+
+/// `text` as a tree writes one.
+fn quoted(text: &str) -> String {
+    let mut own = String::from('"');
+    for sign in text.chars() {
+        match sign {
+            '"' | '\\' => own.extend(['\\', sign]),
+            '\n' => own.push_str("\\n"),
+            _ if sign < ' ' => own.push_str(&format!("\\u{:04x}", u32::from(sign))),
+            _ => own.push(sign),
+        }
+    }
+    own.push('"');
+    own
+}
+
+/// The values of a plugin whose texts are read as the application reads them, turn by turn.
+#[derive(Default)]
+pub(crate) struct Sets {
+    values: Values,
+    readers: Readers,
+}
+
+impl Sets {
+    /// Sets these fields of `status`, for an area that shows `tree`, and reads all of them.
+    pub(crate) fn set(
+        &mut self,
+        tree: &Prepared,
+        fields: &[(&str, Option<SourceValue>)],
+    ) -> Values {
+        self.values = set(&self.values, fields);
+        loop {
+            let shown = std::slice::from_ref(tree.written());
+            if let Some(read) = self.readers.read(&self.values, shown) {
+                self.values = read;
+            }
+            if !self.readers.is_behind() {
+                return self.values.clone();
+            }
+        }
+    }
 }
 
 /// A button under the key `key`, with the fields `more`.
@@ -194,16 +260,16 @@ pub(crate) fn node(text: &str) -> Target {
 }
 
 /// A text or a flag that a plugin sets.
-pub(crate) fn a_text(text: &str) -> Option<UiValue> {
-    Some(UiValue::Text(Data::new(text).expect("it is short")))
+pub(crate) fn a_text(text: &str) -> Option<SourceValue> {
+    Some(SourceValue::text(text).expect("it is not too long"))
 }
 
-pub(crate) fn a_flag(on: bool) -> Option<UiValue> {
-    Some(UiValue::Flag(on))
+pub(crate) fn a_flag(on: bool) -> Option<SourceValue> {
+    Some(SourceValue::Flag(on))
 }
 
 /// `values` after the plugin sets fields of the source `status`; `None` removes one.
-pub(crate) fn set(values: &Values, fields: &[(&str, Option<UiValue>)]) -> Values {
+pub(crate) fn set(values: &Values, fields: &[(&str, Option<SourceValue>)]) -> Values {
     let source = Name::parse_endpoint("status").expect("the source's name reads");
     let changes: UiValues = fields
         .iter()

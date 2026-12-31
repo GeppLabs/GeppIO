@@ -35,8 +35,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geppio_plugin_api::limits::{UI_ACT_MS, UI_ACTS};
-use geppio_plugin_api::protocol::{Event, ReplyError, UiEvent, UiHappened, UiValue};
-use geppio_plugin_api::view::{Data, NodeKey, Target};
+use geppio_plugin_api::protocol::{Event, ReplyError, SourceValue, UiEvent, UiHappened};
+use geppio_plugin_api::view::{NodeKey, Target};
 use geppio_plugin_api::{Capability, FieldName, SurfaceName};
 use serde_json::{Value, json};
 
@@ -215,7 +215,7 @@ struct Run {
     /// The last tree rendered in each open surface.
     drawn: BTreeMap<Place, Drawn>,
     /// The values each set, by field.
-    values: BTreeMap<InstallationId, BTreeMap<FieldName, UiValue>>,
+    values: BTreeMap<InstallationId, BTreeMap<FieldName, SourceValue>>,
     /// The last run of each whose trees were cleared.
     over: BTreeMap<InstallationId, InstanceId>,
     /// When a slow machine last ended a run of each.
@@ -223,7 +223,7 @@ struct Run {
     /// What the interface has: the trees, the values and the edition of each plugin, and which
     /// were updated since it looked.
     screens: BTreeMap<Place, Screen>,
-    given: BTreeMap<InstallationId, BTreeMap<FieldName, UiValue>>,
+    given: BTreeMap<InstallationId, BTreeMap<FieldName, SourceValue>>,
     editions: BTreeMap<InstallationId, Edition>,
     outdated: BTreeSet<InstallationId>,
     /// The areas it shows, and the plugins that were uninstalled since it looked.
@@ -419,7 +419,7 @@ impl Run {
     /// Whether the button of `of` is off.
     fn off(&self, of: InstallationId) -> bool {
         let own = self.values.get(&of);
-        own.and_then(|own| own.get(&field("busy"))) == Some(&UiValue::Flag(true))
+        own.and_then(|own| own.get(&field("busy"))) == Some(&SourceValue::Flag(true))
     }
 
     /// Whether the latest tree of its surface has use for `did` when `taker` comes to it, or, with
@@ -972,11 +972,14 @@ impl Run {
             revision: u64::from(rng.below(4) == 0),
             run: side.guest.id,
         };
-        let text = UiValue::Text(Data::new(&drawn.note).unwrap());
+        let text = SourceValue::text(&drawn.note).unwrap();
         let sets = match rng.below(4) {
             0 => vec![("note", None)],
-            1 => vec![("busy", Some(UiValue::Flag(true)))],
-            2 => vec![("busy", Some(UiValue::Flag(false))), ("note", Some(text))],
+            1 => vec![("busy", Some(SourceValue::Flag(true)))],
+            2 => vec![
+                ("busy", Some(SourceValue::Flag(false))),
+                ("note", Some(text)),
+            ],
             _ => vec![("note", Some(text))],
         };
         let target = node(["draft", "send"][rng.below(2)]);

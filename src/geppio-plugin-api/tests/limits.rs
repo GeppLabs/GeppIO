@@ -411,6 +411,16 @@ fn the_largest_interface_requests_are_a_frame() {
     let most = values(10, 3);
     assert!(most.len() > limits::VALUE_BYTES && most.len() < limits::FRAME_BYTES);
     assert!(read(&most));
+    // One text alone may take all of it.
+    let one = |units: usize| {
+        format!(
+            r#"{{"type":"request","id":1,"method":"ui.values","params":{{"source":"s","values":{{"f":"{}"}}}}}}"#,
+            "a".repeat(units)
+        )
+    };
+    let room = limits::FRAME_BYTES - one(0).len();
+    assert!(room < limits::UI_TEXT_UNITS && read(&one(room)));
+    assert_eq!(receive(&one(room + 1)), Err(FrameProblem::TooLarge));
 }
 
 #[test]

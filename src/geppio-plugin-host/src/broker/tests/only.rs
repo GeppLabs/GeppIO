@@ -9,7 +9,7 @@
 //!   API is sent and the grants and modes are compared.
 
 use geppio_plugin_api::protocol::{
-    DenyReason, LogLevel, Method, MethodCall, ReplyError, RequestId, ToHost, UiValue, UiValues,
+    DenyReason, LogLevel, Method, MethodCall, ReplyError, RequestId, SourceValue, ToHost, UiValues,
 };
 use geppio_plugin_api::view::{NodeKey, Target};
 use geppio_plugin_api::{
@@ -166,7 +166,7 @@ pub(super) fn sample(method: Method) -> MethodCall {
             source: Name::parse_endpoint("agents").unwrap(),
             values: UiValues::from([(
                 FieldName::parse("busy").unwrap(),
-                Some(UiValue::Flag(true)),
+                Some(SourceValue::Flag(true)),
             )]),
         },
         Method::UiFocus => MethodCall::UiFocus {

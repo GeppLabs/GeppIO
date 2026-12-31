@@ -180,7 +180,7 @@
       "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Character"}
     },
     {
-      "case": "19-purpose-with-four-combining-marks",
+      "case": "19-purpose-with-five-combining-marks",
       "result": {"path": "/capabilities/0/purpose/en", "problem": "Text", "text": "Marks"}
     },
     {
@@ -828,7 +828,7 @@
       }
     },
     {
-      "case": "name-with-an-apostrophe-and-three-combining-marks",
+      "case": "name-with-an-apostrophe-and-four-combining-marks",
       "result": {
         "activation": "onDemand",
         "api": "1.0",
@@ -838,7 +838,7 @@
         "exposes": [],
         "id": "acme.hello",
         "kind": "geppio-plugin",
-        "name": {"en": "Today’s né̂̃ws"},
+        "name": {"en": "Today’s né̂̃̄ws"},
         "pluginVersion": "0.1.0",
         "version": 1
       }

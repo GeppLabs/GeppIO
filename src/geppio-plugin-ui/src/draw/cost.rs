@@ -14,9 +14,9 @@ use std::collections::HashSet;
 
 use geppio_plugin_api::view::NodeKey;
 
-use super::Pen;
 use super::choice::BESIDE;
 use super::known::{Drew, Face, Text};
+use super::{Pen, written};
 use crate::look::ROW;
 use crate::prepared::{Choice, Piece, What, Worded};
 use crate::words::{CUT, IN_A_LINE, Laying, Words, far, size};
@@ -43,6 +43,10 @@ pub(crate) const TABS: usize = 200;
 pub(crate) const TEXT_AGAIN: usize = 30;
 pub(crate) const LINE_AGAIN: usize = 20;
 pub(crate) const LETTERS_AGAIN: usize = 60;
+/// A quotation or an item of a list that a block is in, and what a code has besides its lines: the
+/// controls that copy it and show the rest of it.
+pub(crate) const LEVEL: usize = 32;
+pub(crate) const OF_CODE: usize = 200;
 /// An option in a closed menu, one beside the others, and a title of `tabs`.
 pub(crate) const OPTION: usize = 1;
 pub(crate) const SEGMENT: usize = 150;
@@ -112,6 +116,8 @@ pub(super) fn with_texts<'a>(own: &'a Piece, pen: &'a Pen<'_>) -> (usize, Vec<(S
         What::Scroll => SCROLL,
         What::Divider => DIVIDER,
         What::Text { .. } => 0,
+        // Each of its blocks is paid for by itself ([`super::written`]).
+        What::Written { .. } => STACK,
         What::Icon { .. } => ICON,
         What::Badge { text, .. } => {
             says(text, Laying::Cut);
@@ -188,7 +194,12 @@ pub(super) fn with_texts<'a>(own: &'a Piece, pen: &'a Pen<'_>) -> (usize, Vec<(S
 
 /// What a text that was drawn costs, once each frame draws it: its lines go on in others or not.
 pub(super) fn again(words: &Words, wraps: bool) -> usize {
-    TEXT_AGAIN + (words.lines() - 1) * LINE_AGAIN + words.drawn(wraps) * LETTERS_AGAIN / 100
+    again_of(words.lines(), words.drawn(wraps))
+}
+
+/// The same of so many `lines`, never none, with so many UTF-16 `units` in them.
+pub(crate) fn again_of(lines: usize, units: usize) -> usize {
+    TEXT_AGAIN + (lines - 1) * LINE_AGAIN + units * LETTERS_AGAIN / 100
 }
 
 /// As much of a text as is drawn again for `left`, with the sign that there is more.
@@ -263,6 +274,16 @@ fn both(piece: &Piece, most: usize, pen: &Pen<'_>, with_new: bool) -> (usize, us
         return (again(&words, *wrap), new);
     }
     let mut all = alone(piece, pen);
+    if let Some(text) = pen.kept.text_of(piece, pen.values) {
+        for part in 0..text.drawn.count() {
+            if all.0 > most {
+                break;
+            }
+            let (again, new) = written::price(piece, (&text, part), pen).both();
+            all = (all.0 + again, all.1 + new);
+        }
+        return all;
+    }
     let children = piece.children();
     let inside = match piece.what() {
         What::List { .. } => &children[..in_view(children.len(), pen)],
