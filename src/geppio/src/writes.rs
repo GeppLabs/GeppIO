@@ -130,8 +130,8 @@ pub fn run_within<D: Disk, T: Send + 'static>(
 }
 
 /// The message of a background write that failed: the one the same write showed when it ran
-/// on the spot. `None` for a write of plugins' own data, which the plugin host reports itself
-/// (`data_problems`).
+/// on the spot. `None` for a write of plugins' permissions or own data: the plugin host tells how
+/// these stand, and the window says so ([`crate::plugins_bell`]).
 pub fn message(failure: &Failure) -> Option<Msg> {
     match (&failure.key, failure.error) {
         // The plugin host tells these itself (`geppio_app_core::plugins::Report`).

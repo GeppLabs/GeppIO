@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 
 use geppio_plugin_host::broker::{InterfaceChange, Saved, Standing};
 use geppio_plugin_host::grants_file::{Problems, Reported};
-use geppio_plugin_host::{DataProblems, HostError, InstallationId, StoreProblem};
+use geppio_plugin_host::{
+    DataProblems, FileState, HostError, InstallationId, OwnFile, OwnFiles, StoreProblem,
+};
 
 use super::message::{Answer, Message, RequestNo};
 use super::{INBOX, RESERVED, RuntimeProblem, SendProblem};
@@ -56,6 +58,9 @@ pub struct Report {
     pub grant_problems: Vec<Reported>,
     /// Problems with plugins' own data.
     pub data_problems: Vec<StoreProblem>,
+    /// How the host's files that moved stand now: what the problems above come to. One stands so
+    /// until it is here again, and one that never was is well.
+    pub files: BTreeMap<OwnFile, FileState>,
     /// The plugins whose run state, instance, ends or log moved, for a screen that shows one
     /// to ask for it again. Nobody is woken for it alone: a plugin that writes in its log every
     /// second draws no window every second.
@@ -84,6 +89,7 @@ pub struct Report {
 pub(super) struct Lists {
     pub(super) grants: Problems,
     pub(super) data: DataProblems,
+    pub(super) files: OwnFiles,
 }
 
 impl Report {
@@ -113,6 +119,7 @@ impl Report {
             || !self.refused.is_empty()
             || !self.grant_problems.is_empty()
             || !self.data_problems.is_empty()
+            || !self.files.is_empty()
             || self.over.is_some()
             || self.late
     }
@@ -143,6 +150,7 @@ impl Report {
                 self.data_problems.push(problem);
             }
         }
+        self.files.extend(later.files);
         self.changed.extend(later.changed);
         self.standing.extend(later.standing);
         self.interface.extend(later.interface);
@@ -243,6 +251,7 @@ impl Out {
         self.put(Report {
             grant_problems: lists.grants.take(),
             data_problems: lists.data.take(),
+            files: lists.files.take(),
             late,
             ..Report::default()
         });

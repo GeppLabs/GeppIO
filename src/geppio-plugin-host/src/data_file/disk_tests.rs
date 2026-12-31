@@ -20,6 +20,8 @@ use crate::service::{DataStore, StoreError, StoreProblem};
 use crate::time::Monotonic;
 use crate::wake::Wake;
 
+mod standing;
+
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 
 fn folder(tag: &str) -> String {

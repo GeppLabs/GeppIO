@@ -1,6 +1,7 @@
 //! The end, in every order: with work under way, with an inbox nobody read, with a thread
 //! that does not come back, after a panic, and with nobody left to ask for it.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::RecvTimeoutError;
 
@@ -12,7 +13,7 @@ use geppio_plugin_host::broker::{DataChoice, RETRY_FIRST_MS, Saved};
 use geppio_plugin_host::data_file::HANDOVER_MS;
 use geppio_plugin_host::grants_file::FileProblem;
 use geppio_plugin_host::testing::quiet;
-use geppio_plugin_host::{DataFiles, DataStore, StoreError, StoreProblem};
+use geppio_plugin_host::{DataFiles, DataStore, FileState, OwnFile, StoreError, StoreProblem};
 
 use super::stored::{both, granted, on_disk};
 use super::*;
@@ -264,17 +265,17 @@ fn what_the_person_changed_for_good_is_applied_before_the_end() {
     assert_eq!(on_disk(&folder).grants().count(), 0);
 }
 
-/// A clock that fails from the moment it is told to, as a defect of the host's own code
+/// A clock that fails from the moment it is `broken`, as a defect of the host's own code
 /// would; `twice` also as the host is dropped.
 struct Broken {
     clock: ManualClock,
-    broken: Arc<AtomicBool>,
+    broken: Box<dyn Fn() -> bool + Send>,
     twice: bool,
 }
 
 impl Broken {
     fn check(&self) {
-        assert!(!self.broken.load(Ordering::SeqCst), "broken on purpose");
+        assert!(!(self.broken)(), "broken on purpose");
     }
 }
 
@@ -311,9 +312,10 @@ fn broken(twice: bool) -> Plugins {
 /// Starts `plugins` over `start`, which has the installation 1, and breaks that host.
 pub(super) fn breaks(plugins: &Plugins, start: Start<MemoryDisk>, twice: bool) {
     let told = Arc::new(AtomicBool::new(false));
+    let tells = Arc::clone(&told);
     let clock = Broken {
         clock: ManualClock::new(now()),
-        broken: Arc::clone(&told),
+        broken: Box::new(move || tells.load(Ordering::SeqCst)),
         twice,
     };
     started_at(plugins, start, clock, |_| {});
@@ -337,6 +339,44 @@ fn a_host_that_panics_is_reported_and_the_application_goes_on() {
     let shown = asked(&plugins, Message::Show(id(1)));
     assert!(matches!(shown, Answer::Shown(_)));
     assert!(plugins.end(PATIENCE));
+}
+
+/// The disk refuses a permission taken away, and the host breaks before it looks at that: the next
+/// start would read the permission again, so it is told with the end.
+#[test]
+fn what_the_disk_refused_just_before_a_panic_is_told_with_it() {
+    let folder = Folder::new("refused-broken");
+    granted(&folder);
+    let plugins = Plugins::default();
+    let armed = Arc::new(AtomicBool::new(false));
+    let (tells, disk) = (Arc::clone(&armed), folder.disk.clone());
+    let clock = Broken {
+        clock: ManualClock::new(now()),
+        // The host waits for the save, which reads the file that it finds changed: the host's next
+        // look at the clock is after it.
+        broken: Box::new(move || tells.load(Ordering::SeqCst) && disk.count(Step::Read) > 0),
+        twice: false,
+    };
+    started_at(&plugins, folder.with(both()), clock, |_| {});
+    asked(&plugins, Message::Show(id(1)));
+    folder.settle();
+    let foreign = b"{}";
+    let file = folder.grants_file();
+    folder.disk.write_file(&file, foreign).unwrap();
+    folder.disk.revive();
+    armed.store(true, Ordering::SeqCst);
+    let uninstall = Message::Uninstall(id(2), DataChoice::Keep);
+    let no = plugins.send(uninstall).unwrap();
+    let report = until(&plugins, |report| report.over.is_some());
+    assert_eq!(report.over, Some(Over::Panicked));
+    let [(at, Answer::Saved(Saved::NotSaved(_)))] = &report.answers[..] else {
+        panic!("it was done before the panic: {:?}", report.answers);
+    };
+    assert_eq!(*at, no);
+    let unsaved = BTreeMap::from([(OwnFile::Grants, FileState::Unsaved)]);
+    assert_eq!(report.files, unsaved);
+    assert_eq!(report.grant_problems.len(), 1);
+    assert_eq!(folder.disk.file(&file).unwrap(), foreign);
 }
 
 #[test]

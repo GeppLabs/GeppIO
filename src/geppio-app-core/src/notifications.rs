@@ -47,6 +47,8 @@ pub struct Notification {
     pub at: f64,
     /// Whether the person has read it.
     pub read: bool,
+    /// Whether it stays in a full list whatever comes after it ([`Notification::staying`]).
+    pub stays: bool,
 }
 
 impl Notification {
@@ -88,6 +90,7 @@ impl Notification {
             detail: None,
             at,
             read: false,
+            stays: false,
         }
     }
 
@@ -95,6 +98,15 @@ impl Notification {
     #[must_use]
     pub fn detailed(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// The same, and no other entry pushes it out of a full list: it leaves when it is so no more, or
+    /// when the person takes it away. Only for what GeppIO says itself: of a plugin's it changes
+    /// nothing.
+    #[must_use]
+    pub fn staying(mut self) -> Self {
+        self.stays = self.owner == Owner::Geppio;
         self
     }
 }
@@ -120,7 +132,8 @@ impl Notifications {
     /// Puts `item` at the top, not read. It takes the place of the one that its owner posted about
     /// the same subject, if any. Past [`MAX_NOTIFICATIONS`] the oldest entry of the owner that has
     /// the most leaves: one that posts without end takes no more than an equal share, and the
-    /// places that nobody else uses.
+    /// places that nobody else uses. One that stays ([`Notification::staying`]) leaves only a list
+    /// of nothing else.
     pub fn post(&mut self, mut item: Notification) {
         self.items
             .retain(|other| (&other.owner, &other.subject) != (&item.owner, &item.subject));
@@ -129,12 +142,14 @@ impl Notifications {
         self.items.insert(0, item);
         if self.items.len() > MAX_NOTIFICATIONS {
             let of = |owner: &Owner| self.items.iter().filter(|i| i.owner == *owner).count();
+            let goes = |item: &&Notification| !item.stays;
+            let most = self.items.iter().filter(goes).map(|item| of(&item.owner));
+            let most = most.max();
             // From the oldest on, the first of those with the most.
-            let most = self.items.iter().map(|item| of(&item.owner)).max();
-            let leaves = (self.items.iter()).rposition(|item| Some(of(&item.owner)) == most);
-            if let Some(leaves) = leaves {
-                self.items.remove(leaves);
-            }
+            let leaves = (self.items.iter())
+                .rposition(|item| goes(&item) && Some(of(&item.owner)) == most)
+                .unwrap_or(self.items.len() - 1);
+            self.items.remove(leaves);
         }
     }
 
@@ -150,6 +165,12 @@ impl Notifications {
             Action::Dismiss(number) => self.items.retain(|item| item.number != number),
             Action::Clear => self.items.clear(),
         }
+    }
+
+    /// Takes away what `owner` posted about `subject`, if it is still there: it is so no more.
+    pub fn remove(&mut self, owner: &Owner, subject: &str) {
+        self.items
+            .retain(|item| (&item.owner, item.subject.as_str()) != (owner, subject));
     }
 
     /// Takes away what `owner` posted: a plugin that is no longer there has nothing to show.

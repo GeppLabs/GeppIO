@@ -1,6 +1,7 @@
 //! The window's side of the plugins' thread: it starts with the plugins the application has, and
 //! while one was started, what the thread tells is taken here, at most once a frame, for the
-//! plugins' areas ([`crate::areas`]); what is missing of them is noted in the diagnostics folder
+//! plugins' areas ([`crate::areas`]); what is missing of them is told to the person
+//! ([`crate::plugins_bell`]) and noted in the diagnostics folder
 //! ([`crate::plugins_told`]).
 //!
 //! The window is woken for what is to be acted on, and for what a plugin does in view.
@@ -18,6 +19,7 @@ use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, SharedStr
 use crate::areas::{self, AreaKey, Areas, Files, Known, ListChanged, Placed, Seen, ShowAsked, Why};
 use crate::automation::Shown;
 use crate::crash::now_seconds;
+use crate::plugins_bell::PluginsBell;
 use crate::plugins_start::{self, Had};
 use crate::plugins_told::Told;
 use crate::regions::SidebarMode;
@@ -83,6 +85,8 @@ pub struct PluginsHere {
     around: BTreeMap<AreaKey, Around>,
     /// The plugins that GeppIO has, for what the place of a widget says that nobody lists.
     pub(crate) known: Vec<Known>,
+    /// What the person is told of them.
+    bell: PluginsBell,
 }
 
 /// What is around an area in its frame.
@@ -133,7 +137,7 @@ impl Workbench {
     /// sees the projects that the person shared with it. When none is to run there is none of this,
     /// and the list of projects is not read for it; the window knows all the same which there are.
     pub(crate) fn start_plugins(&mut self, had: &Had, window: &Window, cx: &mut Context<Self>) {
-        self.plugins.known = Known::of(had);
+        self.have_plugins(had);
         if !had.runs() {
             return;
         }
@@ -162,7 +166,13 @@ impl Workbench {
             over: Some(Over::NoRuntime(RuntimeProblem(why.to_owned()))),
             ..Report::default()
         };
-        self.note_of_plugins(&report, cx);
+        self.tell_of_plugins(&report, cx);
+    }
+
+    /// The window knows which plugins there are, and by which names to tell of them.
+    pub(crate) fn have_plugins(&mut self, had: &Had) {
+        self.plugins.known = Known::of(had);
+        self.plugins.bell = PluginsBell::of(had);
     }
 
     /// Has areas for the plugins of the thread, whose files `read` reads.
@@ -226,8 +236,8 @@ impl Workbench {
         sidebar_world
     }
 
-    /// Takes what the plugins' thread tells until it is over: what is missing is noted, and the
-    /// areas follow the rest.
+    /// Takes what the plugins' thread tells until it is over: what is missing is told and noted, and
+    /// the areas follow the rest.
     pub(crate) fn follow_plugins(&self, window: &Window, cx: &mut Context<Self>) {
         let changed = self.plugins.held.thread.changed();
         let executor = cx.background_executor().clone();
@@ -235,7 +245,7 @@ impl Workbench {
             let take = || {
                 let goes_on = this.update_in(cx, |this, window, cx| {
                     let report = this.plugins.held.thread.take();
-                    this.note_of_plugins(&report, cx);
+                    this.tell_of_plugins(&report, cx);
                     let goes_on = report.over.is_none();
                     if let Some(areas) = &this.plugins.areas {
                         areas.update(cx, |areas, cx| areas.follow(report, window, cx));
@@ -254,6 +264,22 @@ impl Workbench {
     pub(crate) fn trace_plugins(&self, cx: &App) -> serde_json::Value {
         let areas = self.plugins.areas.as_ref();
         areas.map_or(serde_json::Value::Null, |areas| areas.read(cx).traced())
+    }
+
+    /// Tells the person what `report` says is missing, or no longer is, and notes it.
+    pub(crate) fn tell_of_plugins(&mut self, report: &Report, cx: &mut Context<Self>) {
+        self.note_of_plugins(report, cx);
+        let locale = areas::locale(crate::i18n::choice(cx).locale());
+        let (bell, told) = (&mut self.plugins.bell, PluginsBell::is_for(report));
+        if told {
+            let at = now_seconds() as f64 * 1_000.0;
+            bell.follow(report, &mut self.panels.notifications, locale, at);
+        }
+        // Also with a report that has nothing for the list: something may have waited for one.
+        let said = bell.says(&mut self.toasts, locale, geppui::now(cx));
+        if told || said {
+            cx.notify();
+        }
     }
 
     /// Notes what `report` says is missing, once each, off this thread.

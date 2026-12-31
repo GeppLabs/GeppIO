@@ -16,6 +16,8 @@ use crate::fixtures::*;
 use crate::grant::{Lifetime, Subject};
 use crate::time::Time;
 
+mod standing;
+
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";
 
 fn folder(tag: &str) -> String {

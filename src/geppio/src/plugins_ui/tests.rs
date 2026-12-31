@@ -14,6 +14,7 @@ use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
 use super::*;
+use crate::i18n::{Msg, Text, TextArg};
 use crate::options::Options;
 use crate::plugins_start::tests::{NOWHERE, PATIENCE, alone, had, known, ticker};
 use crate::plugins_start::{run, start_of};
@@ -69,6 +70,14 @@ fn notes(root: &Path) -> Vec<String> {
         told.to_owned()
     };
     paths.iter().map(note).collect()
+}
+
+/// What the list behind the bell says, the newest first.
+fn told(app: &ViewTest<Workbench>) -> Vec<TextArg> {
+    app.read(|wb, _| {
+        let items = wb.panels.notifications.items().iter();
+        items.map(|item| item.message.clone()).collect()
+    })
 }
 
 /// Whether a task of the window waits for what the plugins' thread tells: it holds the signal, as
@@ -177,6 +186,7 @@ fn where_nothing_can_be_written_no_plugin_starts(cx: &mut TestAppContext) {
     assert!(!plugins.running() && !followed(&plugins));
     let why = "No plugin runs: nothing can be written in the data folder.\n";
     assert_eq!(notes(&root.0), [why]);
+    assert_eq!(told(&app), [TextArg::from(Msg::PluginsNotStarted)]);
 }
 
 #[gpui::test]
@@ -348,8 +358,13 @@ fn the_plugins_the_application_has_start_with_its_window(cx: &mut TestAppContext
     let refused = format!("Plugin {id}: it does not run, refused (");
     let [note]: [String; 1] = notes(&root.0).try_into().expect("one note");
     assert!(note.starts_with(&refused), "{note}");
+    let locale = app.read(|_, cx| areas::locale(crate::i18n::choice(cx).locale()));
+    let name = ticker().manifest.name().get(locale).to_owned();
+    let says: [TextArg; 1] = [Text::with(Msg::PluginsRefused, [name]).into()];
+    assert_eq!(told(&app), says);
     assert!(plugins.end(PATIENCE));
     app.advance(FRAME);
     assert!(!followed(&plugins), "it is over");
     assert_eq!(notes(&root.0).len(), 1, "its end is no problem");
+    assert_eq!(told(&app), says);
 }

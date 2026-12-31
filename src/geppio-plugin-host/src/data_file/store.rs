@@ -35,8 +35,9 @@
 //! failure is seen, then twice as long each time up to a minute (the grants file's rule);
 //! every failure reaches the host with the installation it concerns, and calls its [`Wake`]
 //! once it is recorded, so a host asleep sees it. Meanwhile the values in memory are the
-//! plugin's data. Without a writer (a test's data folder, written from any
-//! thread), the job runs at once.
+//! plugin's data. How the file stands after each read and write is marked in the host's
+//! [`OwnFiles`]; a removal marks nothing, since nothing is to be kept there any more. Without a
+//! writer (a test's data folder, written from any thread), the job runs at once.
 //!
 //! **Removing.** [`DataStore::forget`] (the person removed the data as they uninstalled the
 //! plugin) empties the values at once and hands the writer the removal of the file, whatever it
@@ -50,15 +51,15 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use geppio_fs::profile::plugin_data_name;
 use geppio_fs::{
     Disk, Expect, FileName, FsError, Profile, ProfileFolder, RealDisk, Witness, WriteKey, Writer,
 };
 use geppio_plugin_api::Json;
 
-use super::{FORMAT, Values, decode, encode, identity, size};
+use super::{FORMAT, Values, decode, encode, file_name, size};
 use crate::broker::Backoff;
 use crate::identity::Installation;
+use crate::own_files::{OwnFile, OwnFiles, Wrote};
 use crate::service::{DataFault, DataStore, StoreError, StoreProblem, Usage};
 use crate::time::{Monotonic, SECOND};
 use crate::wake::Wake;
@@ -98,7 +99,9 @@ pub struct DataFiles<D: Disk = RealDisk> {
     writer: Option<Writer<D>>,
     files: BTreeMap<Installation, File>,
     problems: DataProblems,
-    /// Called once a write failed.
+    /// Where it is marked how each file stands.
+    own: OwnFiles,
+    /// Called once a write failed, or ended a failure.
     wake: Wake,
     /// How many times values were encoded, for the tests that hold what that costs.
     #[cfg(test)]
@@ -258,6 +261,7 @@ impl<D: Disk> DataFiles<D> {
             writer,
             files: BTreeMap::new(),
             problems: DataProblems::default(),
+            own: OwnFiles::default(),
             wake: Wake::default(),
             #[cfg(test)]
             encoded: 0,
@@ -269,6 +273,11 @@ impl<D: Disk> DataFiles<D> {
         DataFiles { wake, ..self }
     }
 
+    /// The same store, marking in `own` how each file stands.
+    pub fn marking(self, own: OwnFiles) -> DataFiles<D> {
+        DataFiles { own, ..self }
+    }
+
     /// Where its problems are left, also those of the writes that end after it is gone.
     pub fn problem_list(&self) -> DataProblems {
         self.problems.clone()
@@ -277,7 +286,7 @@ impl<D: Disk> DataFiles<D> {
     /// `owner`'s file, as this store holds it.
     fn file(&mut self, owner: &Installation) -> Result<&mut File, StoreError> {
         if !self.files.contains_key(owner) {
-            let name = plugin_data_name(&identity(owner)).map_err(|_| StoreError::Read)?;
+            let name = file_name(owner).map_err(|_| StoreError::Read)?;
             let file = File {
                 name,
                 state: State::Unread,
@@ -326,15 +335,21 @@ impl<D: Disk> DataFiles<D> {
             Some(writer) => {
                 let key = WriteKey::InFolder(FOLDER, name.clone());
                 if !writer.submit(key, job) {
-                    report(&self.problems, owner, StoreError::Write);
+                    self.not_written(owner);
                 }
             }
             // A test's data folder: the failure is the job's to report.
             None if self.profile.may_write() => {
                 let _ = job(&self.profile);
             }
-            None => report(&self.problems, owner, StoreError::Write),
+            None => self.not_written(owner),
         }
+    }
+
+    /// A write of `owner`'s file did not get as far as the disk, and does not by itself.
+    fn not_written(&self, owner: &Installation) {
+        report(&self.problems, owner, StoreError::Write);
+        let _ = self.own.wrote(OwnFile::Data(owner.id()), Wrote::Failed);
     }
 
     /// Hands `owner`'s values over to be written, unless the file holds them or will.
@@ -358,13 +373,13 @@ impl<D: Disk> DataFiles<D> {
         let bytes = match encode(owner, values) {
             Ok(text) => text.into_bytes(),
             Err(_) => {
-                report(&self.problems, owner, StoreError::Write);
+                self.not_written(owner);
                 return None;
             }
         };
         // Never a file the reader would refuse.
         if decode(&bytes, owner).as_ref() != Ok(values) {
-            report(&self.problems, owner, StoreError::Write);
+            self.not_written(owner);
             return None;
         }
         let (id, generation) = {
@@ -375,6 +390,7 @@ impl<D: Disk> DataFiles<D> {
                 if shared.handed.is_none() {
                     shared.retry = false;
                     shared.failed = false;
+                    let _ = self.own.wrote(OwnFile::Data(owner.id()), Wrote::Done);
                 }
                 return None;
             }
@@ -382,7 +398,7 @@ impl<D: Disk> DataFiles<D> {
         };
         let (shared, problems) = (Arc::clone(&file.shared), self.problems.clone());
         let (name, who) = (file.name.clone(), owner.clone());
-        let wake = self.wake.clone();
+        let (own, wake) = (self.own.clone(), self.wake.clone());
         let job = move |profile: &Profile<D>| {
             let outcome = if lock(&shared).generation == generation {
                 removal(profile, &name, &shared, generation)
@@ -391,7 +407,17 @@ impl<D: Disk> DataFiles<D> {
                 // A removal was asked after it was handed over.
                 Ok(())
             };
-            finish(&shared, &problems, &who, id, outcome, &wake)
+            // Of data that is to go nothing is told, whatever became of this write: a removal that is
+            // asked now waits for the lock, and takes the mark away after it.
+            let ended = {
+                let shared = lock(&shared);
+                shared.generation == generation && own.wrote(OwnFile::Data(who.id()), how(outcome))
+            };
+            let outcome = finish(&shared, &problems, &who, id, outcome, &wake);
+            if ended {
+                wake.call();
+            }
+            outcome
         };
         Some((file.name.clone(), Box::new(job)))
     }
@@ -462,6 +488,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
                     let _ = backoff.due(now);
                     file.read_backoff = Some(backoff);
                 }
+                self.own.read(OwnFile::Data(owner.id()), false);
                 return Err(StoreError::Read);
             }
         };
@@ -471,6 +498,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
             _ => Ok(()),
         };
         file.state = state;
+        self.own.read(OwnFile::Data(owner.id()), unreadable.is_ok());
         unreadable
     }
 
@@ -537,6 +565,7 @@ impl<D: Disk> DataStore for DataFiles<D> {
         let place = FileName::new(&format!("{}.removed-{generation}", file.name.as_str()));
         let place = place.unwrap_or_else(|_| file.name.clone());
         self.submit(owner, &place, job);
+        self.own.gone(OwnFile::Data(owner.id()));
         Ok(())
     }
 
@@ -597,6 +626,15 @@ impl<D: Disk> DataStore for DataFiles<D> {
 /// Whether a write that failed so may succeed if tried again without anything else changing.
 fn may_pass(error: FsError) -> bool {
     matches!(error, FsError::Io | FsError::Unconfirmed)
+}
+
+/// How a write with this `outcome` ended.
+fn how(outcome: Result<(), FsError>) -> Wrote {
+    match outcome {
+        Ok(()) => Wrote::Done,
+        Err(error) if may_pass(error) => Wrote::MayPass,
+        Err(_) => Wrote::Failed,
+    }
 }
 
 /// The end of job `id`: it no longer stands for what the file will hold, and its failure is

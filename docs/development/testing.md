@@ -36,7 +36,7 @@ The plugins of `src/geppio-plugin-engine/tests/plugins/` are for the engine's te
 | --- | --- |
 | `panel-form` | one widget, a form: a field, a button that has the plugin say back what the field holds, and a list of 500 rows; its view file shows the field and the button before it runs |
 | `long-names` | one widget with a line of text; its title and the name of the plugin are long in both languages |
-| `stops` | one widget with a button that has the plugin take more memory than it may, which ends it, and how many times the plugin started; its view file has the button too |
+| `stops` | one widget with a button that has the plugin take more memory than it may, which ends it, and how many times the plugin started; its view file has the button too; it keeps that count, and goes on without what GeppIO cannot read |
 
 A plugin of the engine's tests becomes one of these by its folder's name, a byte for its installation id and the files that its manifest names, in that module's table. No other build holds them: `check release-binary` refuses an executable with the manifest of one, by a text (`"id": "acme.`) that `check policy` finds in each manifest of that folder. Their tests in the application are of that build alone: `cargo test --locked -p geppio --features automation test_plugins`.
 
@@ -339,6 +339,7 @@ A case declares its snapshot names, and each launch records all of them (or the 
 | `plugin-widget` | with a [test plugin](#test-plugins): its widget in the catalog, placed in Edit, drawn by its plugin, used (a text goes to the plugin and comes back), maximized, and there again once the application reopens (drawn and used also in the dark theme; the catalog too, in English) |
 | `plugin-long-names` | a [test plugin](#test-plugins) whose name and widget's title are too long for a tile and for the Sidebar: both are cut, each on its line of the tile and beside each other in the heading (also in English) |
 | `plugin-stopped` | a [test plugin](#test-plugins) that ends each time its button is pressed: after the third time the place of its widget says that it stopped working, and the button there starts it again (also in English) |
+| `plugin-data-unread` | a [test plugin](#test-plugins) whose data was damaged while GeppIO was closed: the mark on the bell, what the list says, the entry dismissed, and the file as it was (also in English) |
 | `code-documents` | two tabs, two editor groups, the tab arrangement menu, a pinned and a moved tab, the find and replace rows, a changed tab (the menu and the find and replace rows also in English) |
 | `code-documents-on-disk` | another program writes an open file: a tab without changes shows the new text, one with a change keeps it and says that the file changed until the file is as before; the file deleted, its row gone from the tree and its tab still there (the conflict and the deleted file also in English) |
 | `code-documents-conflict` | another program writes a file whose tab has a change: the bar, the text kept by keyboard and saved over the other one, two groups with the left one as narrow as it can be, the disk's text taken (the bar and the narrow group also in English and in the dark theme) |

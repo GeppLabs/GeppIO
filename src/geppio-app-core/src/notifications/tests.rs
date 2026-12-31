@@ -80,6 +80,29 @@ fn what_others_have_less_of_stays() {
     assert_eq!(owners.map(|owner| count(&even, &owner)), [8, 9, 3]);
 }
 
+/// Twenty others after one that stays: the oldest of them leaves in its place.
+#[test]
+fn what_stays_is_pushed_out_by_no_other() {
+    let others = || (0..MAX_NOTIFICATIONS).map(|i| own(&i.to_string()));
+    let mut full = list(std::iter::once(own("stays").staying()).chain(others()));
+    assert_eq!(full.items().len(), MAX_NOTIFICATIONS);
+    assert_eq!(subjects(&full)[MAX_NOTIFICATIONS - 2..], ["1", "stays"]);
+    // It goes as any other when it is so no more.
+    full.remove(&Owner::Geppio, "stays");
+    assert_eq!(subjects(&full).last(), Some(&"1"));
+    // A plugin's own words stay for nobody's sake but GeppIO's.
+    let loud = (0..MAX_NOTIFICATIONS).map(|i| plugins("a", &i.to_string()));
+    let full = list(std::iter::once(plugins("a", "stays").staying()).chain(loud));
+    assert!(!subjects(&full).contains(&"stays"));
+    // Of nothing but such the list is no longer than of others.
+    let full = list(others().chain([own("last")]).map(Notification::staying));
+    assert_eq!(full.items().len(), MAX_NOTIFICATIONS);
+    assert_eq!(
+        (subjects(&full)[0], subjects(&full).last()),
+        ("last", Some(&"1"))
+    );
+}
+
 #[test]
 fn a_subject_posted_again_into_a_full_list_takes_nobody_elses_place() {
     let mut list = list((0..20).map(|i| own(&i.to_string())));
@@ -146,6 +169,17 @@ fn what_one_owner_posted_goes_with_it() {
     assert_eq!(subjects(&list), ["3", "2", "0"]);
     list.remove_owner(&Owner::Geppio);
     assert_eq!(subjects(&list), ["2"]);
+}
+
+/// What is solved goes, and nothing else that its owner said, nor what another said of the same.
+#[test]
+fn what_is_so_no_more_goes_alone() {
+    let mut list = list([own("0"), own("1"), plugins("a", "1")]);
+    list.remove(&Owner::Geppio, "1");
+    assert_eq!(subjects(&list), ["1", "0"]);
+    assert_eq!(count(&list, &plugin("a")), 1);
+    list.remove(&Owner::Geppio, "1");
+    assert_eq!(list.items().len(), 2, "it went already");
 }
 
 /// A plugin's words are its own, and its title is the name that the person knows it by.

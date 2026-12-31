@@ -154,6 +154,9 @@ fn drive<R: PluginRuntime, D: Disk>(
     // Dropped here, never while unwinding: the drop hands plugins' data over, and a second
     // panic there would then abort the process.
     let dropped = catch_unwind(AssertUnwindSafe(move || drop(cycle)));
+    // A panic may have come before the host's look at what the disk refused, and whoever follows the
+    // thread does so to its end and no longer: a permission taken away may be on the disk still.
+    seat.out.look_back(false);
     match ran {
         Ok(over) if dropped.is_ok() => over,
         _ => Over::Panicked,

@@ -11,7 +11,7 @@ use geppio_fs::Disk;
 use geppio_plugin_host::broker::{Broker, EXPIRY_CHECK_MS, PluginMark, Setup, Standing};
 use geppio_plugin_host::{
     Clock, Control, DataFiles, DataStore, Due, GrantStore, GrantsFile, InstallationId, MemoryStore,
-    PluginHost, PluginRuntime, Pumped, Time, Wake,
+    OwnFiles, PluginHost, PluginRuntime, Pumped, Time, Wake,
 };
 
 use super::message::{Installed, Message};
@@ -91,16 +91,21 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
         let mut lists = Lists::default();
         let mut data: Box<dyn DataStore> = Box::new(MemoryStore::new());
         if let Some((profile, writer)) = folder {
-            let stored =
-                GrantsFile::new(profile.clone(), Some(writer.clone())).waking(wake.clone());
+            let own = OwnFiles::default();
+            let stored = GrantsFile::new(profile.clone(), Some(writer.clone()))
+                .waking(wake.clone())
+                .marking(own.clone());
             // A file that cannot be read is among its problems, gives no grant and is never written
             // over.
             let now = Time::from_millis(clock.wall_ms());
             grants = stored.load(&known, &policy, now).unwrap_or_default();
-            let files = DataFiles::new(profile, Some(writer)).waking(wake);
+            let files = DataFiles::new(profile, Some(writer))
+                .waking(wake)
+                .marking(own.clone());
             lists = Lists {
                 grants: stored.problems(),
                 data: files.problem_list(),
+                files: own,
             };
             file = Some(stored);
             data = Box::new(files);
@@ -251,7 +256,9 @@ impl<R: PluginRuntime, D: Disk> Cycle<R, D> {
     /// The problems since the last look, and the plugins that moved.
     fn look(&mut self, news: &mut Report) {
         news.grant_problems = self.lists.grants.take();
-        news.data_problems = self.lists.data.take();
+        // The host has the reads that failed beside what its store lists, which is of the writes.
+        news.data_problems = self.host.control().data_problems();
+        news.files = self.lists.files.take();
         let broker = self.host.broker();
         let here = |id| broker.run_state(id).is_some();
         let changed = moved(&mut self.marks, broker.marks(), here);

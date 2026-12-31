@@ -29,8 +29,10 @@
 //!   between them and the only one that runs plugin code, in its bounded pump; with the
 //!   `test-support` feature, `testing` holds an in-memory runtime of scripted plugins and a
 //!   clock set by hand. [`PluginHost::next_due`] says when the host next has something to do,
-//!   and [`Wake`] is what a write that failed calls: with both, the thread that drives the host
-//!   sleeps while nothing happens.
+//!   and [`Wake`] is what a write that failed calls, or one that ended a failure: with both, the
+//!   thread that drives the host sleeps while nothing happens.
+//! - [`OwnFiles`]: how the host's own files stand, for the application to tell the person what is
+//!   not being kept.
 //! - [`time`]: the two clocks the caller injects ([`Clock`]): the monotonic one everything
 //!   scheduled counts on, and the wall clock of grant expiry and the time of day.
 //!
@@ -48,6 +50,7 @@ mod error;
 pub mod grant;
 pub mod grants_file;
 pub mod identity;
+mod own_files;
 mod plugin_host;
 pub mod projects;
 pub mod runtime;
@@ -63,6 +66,7 @@ pub use error::{HostError, Invalid};
 pub use grant::{GrantStore, Lifetime, Subject};
 pub use grants_file::GrantsFile;
 pub use identity::{Installation, InstallationId};
+pub use own_files::{FileState, OwnFile, OwnFiles};
 pub use plugin_host::{Control, PER_ROUND, PUMP_TURNS, PluginHost, Pumped};
 pub use projects::{ProjectViews, SeenProject, Views};
 pub use runtime::{Bound, Breach, Frames, Launch, PluginRuntime, Turn, TurnEnd};

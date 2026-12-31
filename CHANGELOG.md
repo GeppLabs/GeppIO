@@ -2,6 +2,12 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.128
+
+- There is still no way to install a plugin, so nothing visible changes, and every stored file is read and written as before.
+- The bell now says when plugins could not start or were ended by an error of GeppIO, when one of them could not be read, and when their permissions or a plugin's saved data could not be read or saved. Until now only a note in the diagnostics folder had it, and a plugin's data that could not be read was not even there; it is now. Each entry goes by itself once it is solved, and that of a file names it, so that you can put a copy back while GeppIO is closed.
+- What could not be saved is also said in a passing message, one at a time and the permissions first: it may be lost if GeppIO closes, and a permission that you took away may come back.
+
 ## 0.2.0-beta.127
 
 - **The colours of a line of code cannot close GeppIO or hold it up any more.** A line with thousands of tags of a script language, one in another, could close it. One with many beginnings and no end could keep it from answering, and so could a document with many brackets that close none. A line that takes too long to read has no colours from some point on.

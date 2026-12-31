@@ -1,7 +1,8 @@
-//! What the plugins' thread tells that no screen shows yet, as notes in the diagnostics folder: the
-//! grants that could not be read or saved, the plugins the host refused, their own data that could
-//! not be read or saved, why the thread is over, and that the application ended too early for some
-//! of what was left to write.
+//! What the plugins' thread tells that went wrong, as notes in the diagnostics folder with its
+//! causes: the grants that could not be read or saved, the plugins the host refused, their own data
+//! that could not be read or saved, why the thread is over, and that the application ended too early
+//! for some of what was left to write. What the person is to know of it while GeppIO runs is behind
+//! the bell ([`crate::plugins_bell`]).
 //!
 //! A note says it in fixed texts of the code, with the numbers of installations: nothing that a
 //! plugin or the person wrote is in it, and no path. Each thing is told once in a run, so one that
@@ -83,7 +84,7 @@ impl Told {
 const LATE: &str = "The end of GeppIO did not wait for all that was left to write, so what plugins \
                     changed last may be missing.";
 
-/// What `report` tells that no screen shows, one line each.
+/// What `report` tells that went wrong, one line each.
 fn lines(report: &Report) -> Vec<String> {
     let mut lines = Vec::new();
     for reported in &report.grant_problems {

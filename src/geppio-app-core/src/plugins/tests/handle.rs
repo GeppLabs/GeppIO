@@ -1,9 +1,11 @@
 //! The handle: nothing runs without a plugin, a message comes back with its answer, and the
 //! interface is never held, whatever the thread does.
 
+use std::collections::BTreeMap;
+
 use geppio_plugin_host::broker::{Run, Saved};
 use geppio_plugin_host::grants_file::{FileProblem, Reported};
-use geppio_plugin_host::{HostError, StoreError, StoreProblem};
+use geppio_plugin_host::{FileState, HostError, OwnFile, StoreError, StoreProblem};
 
 use super::*;
 
@@ -223,6 +225,27 @@ fn the_thread_has_its_name_whatever_its_builder_says() {
     let name = name.recv_timeout(PATIENCE).unwrap();
     assert_eq!(name.as_deref(), Some(THREAD_NAME));
     assert!(plugins.end(PATIENCE));
+}
+
+/// A file that failed and is well again before anyone looked is well, whatever came first.
+#[test]
+fn of_a_file_the_last_state_is_told() {
+    let out = Out::default();
+    let files = [OwnFile::Grants, OwnFile::Data(id(1))];
+    let put = |n: usize, state| {
+        out.put(Report {
+            files: BTreeMap::from([(files[n], state)]),
+            ..Report::default()
+        });
+    };
+    put(0, FileState::Unsaved);
+    put(1, FileState::Unread);
+    put(0, FileState::Well);
+    assert!(out.changed().hold(Duration::ZERO), "the window is woken");
+    let (report, _) = out.take(Instant::now());
+    let stand = [(files[0], FileState::Well), (files[1], FileState::Unread)];
+    assert_eq!(report.files, BTreeMap::from(stand));
+    assert!(out.take(Instant::now()).0.is_empty());
 }
 
 #[test]

@@ -2,19 +2,21 @@
 //!
 //! The host's thread sleeps until something is due (`PluginHost::next_due`), and a save it
 //! queued may fail long after that, on another thread. The grants file and the store of
-//! plugins' own data call this once they recorded such a failure, so the host looks again only
-//! when there is something to see, and never asks at intervals whether a write is done.
+//! plugins' own data call this once they recorded such a failure, or that one the application was
+//! told of is over, so the host looks again only when there is something to see, and never asks at
+//! intervals whether a write is done.
 
 use std::fmt;
 use std::sync::Arc;
 
 /// What a queued write that failed calls, from the writer's thread, after its failure was
-/// recorded. It must return at once and never wait for the host.
+/// recorded, and one that went through after a failure that was told
+/// ([`OwnFiles`](crate::OwnFiles)). It must return at once and never wait for the host.
 #[derive(Clone, Default)]
 pub struct Wake(Option<Arc<dyn Fn() + Send + Sync>>);
 
 impl Wake {
-    /// Calls `call` after each queued write that failed.
+    /// Calls `call` after each queued write that failed, and after one that ended a failure.
     pub fn new(call: impl Fn() + Send + Sync + 'static) -> Wake {
         Wake(Some(Arc::new(call)))
     }

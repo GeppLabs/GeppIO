@@ -66,6 +66,7 @@ mod missing_view;
 mod options;
 mod pairs_view;
 mod panels;
+mod plugins_bell;
 mod plugins_panel;
 mod plugins_start;
 mod plugins_told;

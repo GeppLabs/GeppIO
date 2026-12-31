@@ -116,8 +116,17 @@ impl Session {
     /// Quits the application and starts it again on the same profile and project, as a
     /// user closing and reopening it would.
     pub fn restart(&mut self) -> Result<(), Failure> {
+        self.restart_after(|_| Ok(()))
+    }
+
+    /// The same, `between` changing the files of the profile while no application runs.
+    pub fn restart_after(
+        &mut self,
+        between: impl FnOnce(&Path) -> Result<(), Failure>,
+    ) -> Result<(), Failure> {
         self.step("restart".into(), |s| {
             s.quit()?;
+            between(s.fixture.profile.path())?;
             let running = launch::start(&s.executable, &s.launch, &s.fixture)?;
             let started = running.started;
             s.child = running.child;

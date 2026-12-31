@@ -25,6 +25,7 @@ mod store;
 use std::collections::BTreeMap;
 
 use geppio_format::{Format, FormatError, Plain};
+use geppio_fs::{FileName, FsError};
 use geppio_plugin_api::budget::DEFAULTS;
 use geppio_plugin_api::{Json, StorageKey, limits};
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,11 @@ fn owner_record(owner: &Installation) -> OwnerRecord {
         id: owner.plugin().id.as_str().to_owned(),
         installation: owner.id().to_string(),
     }
+}
+
+/// The name of `owner`'s file in the `plugin-data` folder.
+pub fn file_name(owner: &Installation) -> Result<FileName, FsError> {
+    geppio_fs::profile::plugin_data_name(&identity(owner))
 }
 
 /// The bytes a file's name is derived from: the installation's publisher, plugin id and

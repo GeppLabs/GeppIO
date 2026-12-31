@@ -1,7 +1,11 @@
 //! The widgets of the test plugins (`GEPPIO_TEST_PLUGINS`) in the window: found in the catalog, placed,
 //! drawn by their plugin, used, maximized, and there again after the application reopens; and the
-//! place of one whose plugin stopped working. The timed scenarios reach their widgets the same way.
-use std::time::Duration;
+//! place of one whose plugin stopped working; and what the person is told when a plugin's data cannot be
+//! read. The timed scenarios reach their widgets the same way.
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use serde_json::Value;
 
@@ -59,6 +63,15 @@ pub const CASES: &[Case] = &[
         skip: None,
         run: plugin_stopped,
     },
+    Case {
+        name: "plugin-data-unread",
+        description: "a plugin whose data was damaged while GeppIO was closed: the bell says so, \
+                      nothing opens by itself, and the file is kept as it is",
+        launches: &[STOPS_LAUNCH, super::english(STOPS_LAUNCH, &[])],
+        snapshots: &["marked", "told", "dismissed"],
+        skip: None,
+        run: plugin_data_unread,
+    },
 ];
 
 /// The plugin `panel-form`: one widget, a form that says back what its field holds.
@@ -74,7 +87,7 @@ const LONG_LAUNCH: Launch = Launch {
     ..Launch::PLAIN
 };
 
-/// The plugin `stops`: one widget, whose button ends its plugin.
+/// The plugin `stops`: one widget, whose button ends its plugin, which counts its starts.
 const STOPS_LAUNCH: Launch = Launch {
     hooks: &[("GEPPIO_TEST_PLUGINS", "stops")],
     ..Launch::PLAIN
@@ -203,6 +216,63 @@ fn works(s: &mut Session, starts: usize) -> Result<usize, Failure> {
         started(tree).filter(|now| *now > starts)
     })?;
     now.ok_or_else(|| Failure::new("it did not draw"))
+}
+
+/// The plugin counts its starts, so its file is there once GeppIO closed.
+pub fn plugin_data_unread(s: &mut Session) -> Result<(), Failure> {
+    const DAMAGED: &str = "damaged";
+    s.keep_state(&["editing", "plugins", "notificationTitles"]);
+    edits(s, &["stops"], "desenvolvimento")?;
+    puts(s, "main")?;
+    concluded(s, 1)?;
+    works(s, 0)?;
+    let mut data = None;
+    s.restart_after(|profile| {
+        let file = the_data(profile)?;
+        std::fs::write(&file, DAMAGED).map_err(|e| Failure::new(format!("its data: {e}")))?;
+        data = Some(file);
+        Ok(())
+    })?;
+    s.wait_for("what is told", |st| {
+        let told = st["notificationTitles"].as_array();
+        told.is_some_and(|told| told.len() == 1)
+    })?;
+    // It goes on without what it had: it says 0 then.
+    let without = s.look_for(
+        super::CONDITION,
+        "the plugin without its data",
+        |tree, _| started(tree).filter(|now| *now == 0),
+    )?;
+    without.ok_or_else(|| Failure::new("the plugin does not go on without its data"))?;
+    s.snapshot("marked")?;
+    s.click("bell")?;
+    s.wait_idle()?;
+    s.snapshot("told")?;
+    s.click("notification-dismiss-1")?;
+    s.wait_idle()?;
+    s.snapshot("dismissed")?;
+    // What GeppIO writes as it closes goes round it too.
+    let mut kept = None;
+    s.restart_after(|_| {
+        kept = data.and_then(|file| std::fs::read(file).ok());
+        Ok(())
+    })?;
+    if kept.as_deref() == Some(DAMAGED.as_bytes()) {
+        Ok(())
+    } else {
+        Err(Failure::new("the damaged file was not kept as it was"))
+    }
+}
+
+/// The one file that the plugins of `profile` keep their data in.
+fn the_data(profile: &Path) -> Result<PathBuf, Failure> {
+    let folder = profile.join("plugin-data");
+    let files = std::fs::read_dir(&folder).map_err(|e| Failure::new(format!("{folder:?}: {e}")))?;
+    let files: Vec<_> = files.flatten().map(|entry| entry.path()).collect();
+    match &files[..] {
+        [one] => Ok(one.clone()),
+        _ => Err(Failure::new(format!("one file of data, not {files:?}"))),
+    }
 }
 
 /// Edits the layout once `listed` are the widgets that there are of plugins, in any order, with the

@@ -25,7 +25,8 @@
 //! ([`GrantsFile::needs_retry`]): the broker writes it once more, with a delay that grows. Every
 //! failure there also calls the host's [`Wake`], once it is recorded, so a host asleep sees it.
 //! One that cannot pass by itself (another program's content in the file, a refusal of the
-//! system, a file never read) is not tried again until the next change.
+//! system, a file never read) is not tried again until the next change. How the file stands after
+//! each read and write is marked in the host's [`OwnFiles`].
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -39,6 +40,7 @@ use crate::authority::Policy;
 use crate::error::HostError;
 use crate::grant::GrantStore;
 use crate::identity::Installation;
+use crate::own_files::{OwnFile, OwnFiles, Wrote};
 use crate::time::Time;
 use crate::wake::Wake;
 
@@ -54,7 +56,9 @@ pub struct GrantsFile<D: Disk = RealDisk> {
     problems: Problems,
     /// A queued save failed in a way that may pass: it is to be written again.
     retry: Arc<AtomicBool>,
-    /// Called on the writer's thread once a queued save failed.
+    /// Where it is marked how the file stands.
+    own: OwnFiles,
+    /// Called on the writer's thread once a queued save failed, or ended a failure.
     wake: Wake,
 }
 
@@ -91,6 +95,7 @@ impl<D: Disk> GrantsFile<D> {
             seen: Arc::default(),
             problems: Problems::default(),
             retry: Arc::default(),
+            own: OwnFiles::default(),
             wake: Wake::default(),
         }
     }
@@ -98,6 +103,11 @@ impl<D: Disk> GrantsFile<D> {
     /// The same file, calling `wake` when a queued save failed.
     pub fn waking(self, wake: Wake) -> GrantsFile<D> {
         GrantsFile { wake, ..self }
+    }
+
+    /// The same file, marking in `own` how it stands.
+    pub fn marking(self, own: OwnFiles) -> GrantsFile<D> {
+        GrantsFile { own, ..self }
     }
 
     /// Whether a queued save failed, in a way that may pass by itself, since the last save
@@ -129,6 +139,7 @@ impl<D: Disk> GrantsFile<D> {
         if let Err(error) = &loaded {
             self.problems.push(FileProblem::Unreadable(error.clone()));
         }
+        self.own.read(OwnFile::Grants, loaded.is_ok());
         loaded
     }
 
@@ -196,21 +207,27 @@ impl<D: Disk> GrantsFile<D> {
         let Some(writer) = &self.writer else {
             let written = self.in_place(move |profile: &Profile<D>| write(profile, &seen, &save));
             if written.is_ok() {
-                self.retry.store(false, Ordering::Release);
+                self.saved();
             }
             return written;
         };
         // On the writer's thread a failure is reported here and through the writer's own,
         // marks the file to be saved again, and then wakes the host.
         let (problems, retry) = (self.problems.clone(), Arc::clone(&self.retry));
-        let wake = self.wake.clone();
+        let (own, wake) = (self.own.clone(), self.wake.clone());
         let job = move |profile: &Profile<D>| {
             let written = write(profile, &seen, &save);
             match written {
-                Ok(()) => retry.store(false, Ordering::Release),
+                Ok(()) => {
+                    retry.store(false, Ordering::Release);
+                    if own.wrote(OwnFile::Grants, Wrote::Done) {
+                        wake.call();
+                    }
+                }
                 Err(error) => {
                     retry.store(may_pass(error), Ordering::Release);
                     problems.push(FileProblem::NotSaved(HostError::Disk(error)));
+                    let _ = own.wrote(OwnFile::Grants, how(error));
                     wake.call();
                 }
             }
@@ -244,9 +261,15 @@ impl<D: Disk> GrantsFile<D> {
             None => self.in_place(job),
         };
         if written.is_ok() {
-            self.retry.store(false, Ordering::Release);
+            self.saved();
         }
         written
+    }
+
+    /// A save its caller waited for is on the disk: whoever drives the host looks after it.
+    fn saved(&self) {
+        self.retry.store(false, Ordering::Release);
+        let _ = self.own.wrote(OwnFile::Grants, Wrote::Done);
     }
 
     /// The next save, of `store`, once its own reader reads its bytes and the file was read.
@@ -280,6 +303,11 @@ impl<D: Disk> GrantsFile<D> {
     fn report(&self, saved: Result<(), HostError>) -> Result<(), HostError> {
         if let Err(error) = &saved {
             self.problems.push(FileProblem::NotSaved(error.clone()));
+            let ended = match error {
+                HostError::Disk(error) => how(*error),
+                _ => Wrote::Failed,
+            };
+            let _ = self.own.wrote(OwnFile::Grants, ended);
         }
         saved
     }
@@ -290,6 +318,15 @@ impl<D: Disk> GrantsFile<D> {
 /// content, a refusal, a file never read, a link and the like stay as they are.
 fn may_pass(error: FsError) -> bool {
     matches!(error, FsError::Io | FsError::Unconfirmed)
+}
+
+/// How a write that failed so ended.
+fn how(error: FsError) -> Wrote {
+    if may_pass(error) {
+        Wrote::MayPass
+    } else {
+        Wrote::Failed
+    }
 }
 
 /// The write, on the writer's thread: over the file last read or written.
