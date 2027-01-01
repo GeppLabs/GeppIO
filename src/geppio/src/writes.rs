@@ -17,10 +17,11 @@
 //! This module holds no window code, so the file modules may use it; the window's side (the
 //! failures shown as messages, the flush when the window closes) is `crate::writes_ui`.
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use geppio_fs::{
-    Disk, Failure, Failures, FsError, Profile, ProfileFile, ProfileFolder, WriteKey, Writer,
+    Disk, Failure, Failures, FileName, FsError, Profile, ProfileFile, ProfileFolder, Witness,
+    WriteKey, Writer,
 };
 use geppio_i18n::Msg;
 
@@ -127,6 +128,21 @@ pub fn run_within<D: Disk, T: Send + 'static>(
         None if profile.may_write() => Ok(job(profile)),
         None => Err(FsError::Refused),
     }
+}
+
+/// Moves `file` aside while it is still `witness`, on the writer's thread: it is renamed to
+/// `<name>.unrecognized-<ms>.<extension>` beside where it was, so all of it is kept, whatever its
+/// size, and nothing is replaced. A new one can be written then where none is.
+pub fn set_aside<D: Disk>(
+    profile: &Profile<D>,
+    file: ProfileFile,
+    witness: &Witness,
+) -> Result<(), FsError> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let stamp = now.map_or(0, |now| now.as_millis());
+    let (name, extension) = file.name().split_once('.').unwrap_or((file.name(), "old"));
+    let aside = FileName::new(&format!("{name}.unrecognized-{stamp}.{extension}"))?;
+    profile.rename_to(file, witness, &aside, false)
 }
 
 /// The message of a background write that failed: the one the same write showed when it ran

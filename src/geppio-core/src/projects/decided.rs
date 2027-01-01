@@ -44,6 +44,24 @@ impl Project {
         }
     }
 
+    /// Those of `who` that see the project now: what is left of `who` when nobody comes to see it.
+    /// [`Index::narrow`] takes it whatever `who` is, so whoever changes who sees a project takes
+    /// away first and then gives.
+    pub fn left_of(&self, who: &Visibility) -> Visibility {
+        match who {
+            Visibility::Core => Visibility::Core,
+            Visibility::Creator if self.sees_all_of(who) => Visibility::Creator,
+            Visibility::Creator => Visibility::Core,
+            Visibility::All => self.visibility.clone(),
+            Visibility::Chosen(chosen) => {
+                let chosen = chosen.installations().iter();
+                let left = Chosen::new(chosen.filter(|one| self.seen_by(one)).cloned().collect());
+                // Of a choice only some are left, so what else a choice may not be is no case.
+                left.map_or(Visibility::Core, Visibility::Chosen)
+            }
+        }
+    }
+
     fn created_by(&self, plugin: &PluginInstallation) -> bool {
         matches!(&self.creator, Creator::Plugin(creator) if creator == plugin)
     }

@@ -7,26 +7,37 @@
 //! opening of the folder, or of another one at its path, or trusts the folder at another path.
 //!
 //! **What the preference holds back.** While it is off an opening writes nothing, what waits
-//! included. There are two exceptions: the end of a trust, and that a plugin that is gone sees
-//! nothing any more ([`List::keep_installed`]).
+//! included, and what the person gives holds for this run ([`decided`]). What takes away is
+//! written all the same: the end of a trust or of a sharing, a project that left the list, and
+//! that a plugin that is gone sees nothing any more ([`List::keep_installed`]).
 //!
-//! **What outlives every reading.** A trust that ended here stays ended for the whole run,
-//! whatever is read or saved after it. It goes to an entry that the file has whatever the
-//! preference says, and changes nothing else of the entry.
+//! **What outlives every reading.** What was taken away here stays so for the whole run, whatever
+//! is read or saved after it, until the person gives it again. It goes to an entry that the file
+//! has whatever the preference says, and changes nothing else of the entry.
 //!
 //! **What the plugins see** is made of this list each time that it changes, and each time that a
 //! trust ends, before the file has it ([`List::tell`]). It is made and handed over in one step with
 //! the change, so what was made earlier never comes after what was made later.
 
+mod decided;
+
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
+use std::sync::Arc;
 
 use geppio_app_core::plugins::{Plugins, Viewers};
 use geppio_core::explorer::FileId;
 use geppio_core::projects::{
     Creator, Folder, Index, Inspected, PROJECTS, PluginInstallation, Project, ProjectId, Trust,
+    Visibility,
 };
 use geppio_plugin_host::Views;
+
+use super::decisions::Holding;
+use decided::ForNow;
+
+pub(super) use decided::{Giving, same_place};
+pub use decided::{Listed, Row, Taking, Trusts};
 
 /// A folder that a window opened, inspected.
 #[derive(Clone)]
@@ -52,7 +63,7 @@ pub(super) struct Moved {
 pub enum Problem {
     /// The file cannot be read. It was kept, and there is no list.
     Unreadable,
-    /// The trust of a project ended, and the file does not say so.
+    /// Something was taken away from a project, and the file does not say so.
     RestrictionNotSaved,
 }
 
@@ -61,6 +72,17 @@ pub enum Problem {
 pub(super) struct Seat {
     window: u64,
     turn: u64,
+}
+
+/// What a window has open.
+#[derive(Default)]
+struct Place {
+    /// The number of its last opening.
+    turn: u64,
+    /// The folder of that opening, while there is no list that has it.
+    waits: Option<FileId>,
+    /// Its project, in the last list that had it.
+    project: Option<ProjectId>,
 }
 
 /// The project an opening gave, and whether its trust ended with it.
@@ -80,27 +102,41 @@ pub(super) struct Plan {
     project: Option<ProjectId>,
     /// The other openings that waited, but those of a folder that is gone from its path.
     others: Vec<Opening>,
-    /// Whether the file that was read trusts a project that it has to trust no more.
-    restricts: bool,
+    /// The projects of which the file that was read gives more than it has to.
+    takes: BTreeSet<ProjectId>,
 }
 
 #[derive(Default)]
 pub(super) struct List {
     index: Option<Index>,
+    /// What the file held when it was last read or written here.
+    in_file: Option<Index>,
     /// In the order they happened, one for each folder and for each path.
     waiting: Vec<Opening>,
-    /// The projects whose trust ended in this run.
+    /// The projects whose trust ended in this run, and was not given again for good.
     restricted: BTreeSet<ProjectId>,
+    /// Who still sees a project, of those that were taken away from in this run.
+    narrowed: BTreeMap<ProjectId, Visibility>,
+    /// The projects that the person took out of the list in this run.
+    removed: BTreeSet<ProjectId>,
+    /// What the person gave for this run alone.
+    given: BTreeMap<ProjectId, ForNow>,
+    /// How often something was decided about each project in this run, or ended its trust: an answer
+    /// counts only while the number is the one it was given with ([`Self::number`]).
+    numbers: BTreeMap<ProjectId, u64>,
+    /// The projects of which the file still gives more than it has to.
+    unsaved: BTreeSet<ProjectId>,
     /// The projects that were found at another path than the list has, still trusted there, until
     /// one of their folder's openings is registered.
     moved: BTreeSet<ProjectId>,
-    /// Each window's last opening, and its project once it is registered.
-    windows: BTreeMap<u64, (u64, Option<ProjectId>)>,
+    windows: BTreeMap<u64, Place>,
     last_window: u64,
     /// Each problem that is there, and whether the person was told.
     problems: BTreeMap<Problem, bool>,
-    /// The openings that are being registered.
-    pub registering: usize,
+    /// What is being done with it off the interface's thread ([`Working`]), and how much of that is
+    /// for the file.
+    pub working: usize,
+    pub writing: usize,
     /// The plugins that see projects, once some are to run.
     viewers: Option<(Plugins, Viewers)>,
     /// Which of the plugins that the list named, as it was first read for these viewers, were gone;
@@ -226,6 +262,7 @@ impl List {
         if let Some((before, _)) = self.viewers.take() {
             before.set_projects(Views::default());
         }
+        self.keep_given(&viewers);
         self.viewers = Some((plugins, viewers));
         self.gone = None;
         if let Some(mut index) = self.index.take() {
@@ -235,6 +272,30 @@ impl List {
         self.tell();
     }
 
+    /// The file has nothing any more of a plugin that is gone, so a project can be shared by name with
+    /// one that is new too.
+    pub fn cleaned(&mut self) {
+        self.is_clean();
+        self.tell();
+    }
+
+    fn is_clean(&mut self) {
+        let Some((plugins, viewers)) = self.viewers.take() else {
+            return;
+        };
+        let viewers = viewers.settled();
+        if let Some(gone) = &mut self.gone {
+            gone.retain(|one| !viewers.may_be_chosen(one));
+        }
+        self.viewers = Some((plugins, viewers));
+    }
+
+    /// Whether the person may share a project with `one` by name.
+    pub fn may_share_with(&self, one: &PluginInstallation) -> bool {
+        let viewers = self.viewers.as_ref();
+        viewers.is_some_and(|(_, viewers)| viewers.may_be_chosen(one))
+    }
+
     /// Hands over what each plugin sees now: no views while there is no list, and no project as
     /// trusted whose trust ended in this run, or is not decided at the path where its folder was
     /// found. Nobody waits for it.
@@ -242,13 +303,34 @@ impl List {
         let Some((plugins, viewers)) = &self.viewers else {
             return;
         };
-        let elsewhere = self.elsewhere();
-        let trusted = |project: &Project| {
-            project.recorded_trust() == Trust::Trusted
-                && !self.restricted.contains(project.id())
-                && !elsewhere.contains(project.id())
-        };
+        let trusted = self.trusting();
         plugins.set_projects(viewers.views(self.index.as_ref(), trusted));
+    }
+
+    /// Whether the person trusts a project of the list, by all that this run knows. It is for
+    /// showing: what decides is [`Self::trust`], over the folder as it is now.
+    fn trusting(&self) -> impl Fn(&Project) -> bool + '_ {
+        let elsewhere = self.elsewhere();
+        move |project| {
+            project.recorded_trust() == Trust::Trusted
+                && !self.ended(project.id())
+                && !elsewhere.contains(project.id())
+        }
+    }
+
+    /// Whether the trust of the project `id` ended in this run, and was not given again since.
+    fn ended(&self, id: &ProjectId) -> bool {
+        let given = self.given.get(id).is_some_and(ForNow::trusted);
+        self.restricted.contains(id) && !given
+    }
+
+    /// The trust of the project `id` ends in this run, whatever is read after it.
+    fn ends(&mut self, id: ProjectId) {
+        self.counts(&id);
+        if let Some(given) = self.given.get_mut(&id) {
+            given.ends();
+        }
+        self.restricted.insert(id);
     }
 
     /// The projects of which the last that is known is that their folder is at another path than
@@ -284,15 +366,13 @@ impl List {
     /// has to hold instead, when it shares a project with a plugin that is not installed any more:
     /// the next one may have its id.
     pub fn loaded(&mut self, saved: &Index) -> Option<Index> {
+        self.in_file = Some(saved.clone());
         let mut file = saved.clone();
         let shared = self.keep_installed(&mut file);
         if self.index.is_none() {
-            let (mut run, open) = (file.clone(), self.open());
-            for earlier in &self.waiting {
-                self.restricted.extend(earlier.enter_again(&mut run, &open));
-            }
-            self.restrict(&mut run);
-            self.index = Some(run);
+            let waiting = self.waiting.clone();
+            let run = self.for_run(&file, &waiting, false);
+            self.becomes(run);
             self.problems.remove(&Problem::Unreadable);
             self.tell();
         }
@@ -301,15 +381,79 @@ impl List {
 
     /// What the person decided about the folder `now`. `None` is "not decided": there is no list,
     /// the folder is not in it, or it has the project as trusted at another path, where nobody
-    /// has looked yet whether the folder is there still.
-    pub fn trust(&self, now: &Inspected) -> Option<Trust> {
+    /// has looked yet whether the folder is there still. A trust for this run holds as long as
+    /// the folder that comes with it is held where it was ([`Holding::leads_here`]), which whoever
+    /// asks has to see for itself: that asks the drive.
+    pub fn trust(&self, now: &Inspected) -> Option<(Trust, Option<Arc<Holding>>)> {
         let project = self.index.as_ref()?.find(now.folder().identity())?;
-        if project.trusted_at(now) && !self.restricted.contains(project.id()) {
+        if project.trusted_at(now) && !self.ended(project.id()) {
             let here = project.folder().same_path(now.folder());
-            here.then_some(Trust::Trusted)
+            let held = self.given.get(project.id()).and_then(ForNow::held);
+            here.then_some((Trust::Trusted, held))
         } else {
-            Some(Trust::Restricted)
+            Some((Trust::Restricted, None))
         }
+    }
+
+    /// The folder `now`, trusted for this run, is not the one that was held: the trust ends.
+    pub fn let_go(&mut self, now: &Inspected) {
+        let listed = self.index.as_ref();
+        let project = listed.and_then(|index| index.find(now.folder().identity()));
+        if let Some(id) = project.map(|project| project.id().clone()) {
+            self.ends(id);
+            self.tell();
+        }
+    }
+
+    /// The list `saved` as the file has to hold it: with what was taken away here, and with those
+    /// of `waiting` that it may have when it `may` have any.
+    fn for_file(&mut self, saved: &Index, waiting: &[Opening], may: bool) -> Index {
+        let (mut file, open) = (saved.clone(), self.open());
+        self.keep_installed(&mut file);
+        self.take_away(&mut file);
+        for earlier in waiting.iter().filter(|earlier| may && earlier.keep) {
+            let ended = earlier.enter_again(&mut file, &open);
+            ended.into_iter().for_each(|id| self.ends(id));
+        }
+        file
+    }
+
+    /// The list `file` with the others of `waiting`, for this run.
+    fn for_run(&mut self, file: &Index, waiting: &[Opening], may: bool) -> Index {
+        let (mut run, open) = (file.clone(), self.open());
+        for earlier in waiting.iter().filter(|earlier| !(may && earlier.keep)) {
+            let ended = earlier.enter_again(&mut run, &open);
+            ended.into_iter().for_each(|id| self.ends(id));
+        }
+        run
+    }
+
+    /// `run` is the list of this run, with what was taken away and given since it was made.
+    fn becomes(&mut self, mut run: Index) {
+        self.take_away(&mut run);
+        self.lets_go(&run);
+        self.give_for_now(&mut run);
+        for place in self.windows.values_mut() {
+            if let Some(project) = place.waits.and_then(|folder| run.find(folder)) {
+                place.project = Some(project.id().clone());
+                place.waits = None;
+            }
+        }
+        self.index = Some(run);
+    }
+
+    /// The projects of which `saved` gives more than `file`, by what was taken away here.
+    fn takes(&self, saved: &Index, file: &Index) -> BTreeSet<ProjectId> {
+        let more = |project: &&Project| {
+            let id = project.id();
+            let left = file.get(id);
+            let seen = left.is_some_and(|left| left.visibility() != project.visibility());
+            self.removed.contains(id)
+                || (project.recorded_trust() == Trust::Trusted && !trusted(file, id))
+                || (self.narrowed.contains_key(id) && seen)
+        };
+        let projects = saved.projects().iter().filter(more);
+        projects.map(|project| project.id().clone()).collect()
     }
 
     /// What `opening` makes of the list `saved` that the file holds, after all that waits.
@@ -321,6 +465,7 @@ impl List {
         opening: &Opening,
         looked: Option<&str>,
     ) -> Result<Plan, Moved> {
+        self.in_file = Some(saved.clone());
         let ended = self.restricted.len();
         let plan = self.planned(saved, opening, looked);
         let moved = plan.as_ref().err().map(|moved| moved.project.clone());
@@ -342,66 +487,50 @@ impl List {
         let others = waiting.filter(|earlier| !opening.replaces(earlier));
         let others: Vec<Opening> = others.cloned().collect();
         let open = self.open();
-        let mut file = saved.clone();
-        self.keep_installed(&mut file);
-        self.restrict(&mut file);
-        let goes = |earlier: &&Opening| opening.keep && earlier.keep;
-        let mut ends = |ended: Option<ProjectId>| self.restricted.extend(ended);
-        for earlier in others.iter().filter(goes) {
-            ends(earlier.enter_again(&mut file, &open));
-        }
+        let mut file = self.for_file(saved, &others, opening.keep);
         let mut entered = None;
         if opening.keep {
             entered = opening.enter(&mut file, &open, looked)?;
         }
-        let mut run = file.clone();
-        for earlier in others.iter().filter(|earlier| !goes(earlier)) {
-            ends(earlier.enter_again(&mut run, &open));
-        }
+        let mut run = self.for_run(&file, &others, opening.keep);
         if !opening.keep {
             entered = opening.enter(&mut run, &open, looked)?;
         }
-        let own = entered.as_ref().filter(|entered| entered.trust_ended);
-        ends(own.map(|entered| entered.project.clone()));
-        // The list of this run has them already.
-        self.restrict(&mut file);
-        let restricts = saved.projects().iter().any(|project| {
-            project.recorded_trust() == Trust::Trusted && !trusted(&file, project.id())
-        });
+        if let Some(entered) = entered.as_ref().filter(|entered| entered.trust_ended) {
+            self.ends(entered.project.clone());
+        }
+        // The list of this run gets it as it becomes that.
+        self.take_away(&mut file);
         Ok(Plan {
+            takes: self.takes(saved, &file),
             file,
             run,
             opening,
             project: entered.map(|entered| entered.project),
             others,
-            restricts,
         })
-    }
-
-    /// Ends in `index` every trust that ended in this run.
-    fn restrict(&self, index: &mut Index) {
-        for id in &self.restricted {
-            index.restrict(id);
-        }
     }
 
     /// The drive of `project` was copied: its trust ends, whatever the next reading finds.
     pub fn copied(&mut self, project: ProjectId) {
-        self.restricted.insert(project);
+        self.ends(project);
         self.tell();
     }
 
     /// Takes what `plan` came to: `saved` says whether the file has all of it now.
     pub fn settle(&mut self, plan: Plan, saved: bool, seat: Seat) {
         let Plan {
+            file,
             run,
             opening,
             project,
             others,
-            restricts,
-            ..
+            takes,
         } = plan;
-        self.index = Some(run);
+        if let Some(project) = &project {
+            self.registered(project, opening.folder.folder());
+        }
+        self.becomes(run);
         // What waited is dropped from here on, and of those that were found elsewhere nobody
         // decided anything.
         let elsewhere: Vec<_> = self.elsewhere().into_iter().cloned().collect();
@@ -412,33 +541,59 @@ impl List {
             self.moved.remove(project);
         }
         self.problems.remove(&Problem::Unreadable);
+        if saved && opening.keep {
+            self.waiting.retain(|earlier| !earlier.keep);
+        }
+        self.file_takes(takes, saved);
         if saved {
-            if opening.keep {
-                self.waiting.retain(|earlier| !earlier.keep);
-            }
-            self.problems.remove(&Problem::RestrictionNotSaved);
-        } else if restricts {
-            self.found(Problem::RestrictionNotSaved);
+            self.in_file = Some(file);
+            self.is_clean();
         }
         if let Some(project) = project {
             if !(saved && opening.keep) {
                 self.wait(opening);
             }
-            if let Some((turn, open)) = self.windows.get_mut(&seat.window)
-                && *turn == seat.turn
-            {
-                *open = Some(project);
+            if let Some(place) = self.place(seat) {
+                place.project = Some(project);
             }
         }
         self.tell();
     }
 
-    /// The file cannot be read: there is no list, and `opening` waits for one.
-    pub fn unreadable(&mut self, opening: &Opening) {
-        self.index = None;
+    /// The file had to take away from the projects `takes`; whether it did is `saved`.
+    fn file_takes(&mut self, takes: BTreeSet<ProjectId>, saved: bool) {
+        self.unsaved = if saved { BTreeSet::new() } else { takes };
+        if self.unsaved.is_empty() {
+            self.problems.remove(&Problem::RestrictionNotSaved);
+        } else {
+            self.found(Problem::RestrictionNotSaved);
+        }
+    }
+
+    /// The file cannot be read: there is no list, and `opening` waits for one. So does the window at
+    /// `seat`, which has the folder open all the same.
+    pub fn unreadable(&mut self, opening: &Opening, seat: Seat) {
+        self.is_gone();
         self.wait(self.with_known_id(opening));
+        if let Some(place) = self.place(seat) {
+            place.waits = Some(opening.folder.folder().identity());
+        }
         self.found(Problem::Unreadable);
         self.tell();
+    }
+
+    /// There is no list any more. The next one may have a folder that a window has open as another
+    /// project, so each of them waits for it.
+    fn is_gone(&mut self) {
+        let Some(index) = self.index.take() else {
+            return;
+        };
+        for place in self.windows.values_mut() {
+            let project = place.project.as_ref().and_then(|id| index.get(id));
+            if let Some(project) = project {
+                place.waits = Some(project.folder().identity());
+            }
+        }
     }
 
     /// `opening` with the id that its folder has in this run, if it waited already.
@@ -477,7 +632,7 @@ impl List {
     /// The place of a new window.
     pub fn sit(&mut self) -> u64 {
         self.last_window += 1;
-        self.windows.insert(self.last_window, (0, None));
+        self.windows.insert(self.last_window, Place::default());
         self.last_window
     }
 
@@ -489,25 +644,29 @@ impl List {
     /// The window opened another folder or closed its own: its project is open there no more, and
     /// an answer for an earlier opening gives it none.
     pub fn turn(&mut self, window: u64) -> Seat {
-        let (turn, project) = self.windows.entry(window).or_default();
-        *turn += 1;
-        *project = None;
-        Seat {
-            window,
-            turn: *turn,
-        }
+        let place = self.windows.entry(window).or_default();
+        let turn = place.turn + 1;
+        *place = Place {
+            turn,
+            ..Place::default()
+        };
+        Seat { window, turn }
+    }
+
+    /// What the window of `seat` has open, unless it opened or closed a folder since.
+    fn place(&mut self, seat: Seat) -> Option<&mut Place> {
+        let place = self.windows.get_mut(&seat.window)?;
+        (place.turn == seat.turn).then_some(place)
     }
 
     /// The project open in `window`.
     pub fn open_in(&self, window: u64) -> Option<ProjectId> {
-        self.windows.get(&window)?.1.clone()
+        self.windows.get(&window)?.project.clone()
     }
 
     /// The projects open in windows.
     pub fn open(&self) -> Vec<ProjectId> {
-        let projects = self.windows.values();
-        projects
-            .filter_map(|(_, project)| project.clone())
-            .collect()
+        let places = self.windows.values();
+        places.filter_map(|place| place.project.clone()).collect()
     }
 }

@@ -1943,10 +1943,9 @@ impl Render for Workbench {
         if self.automation.trace.is_some() {
             self.trace_edit_state(now, window, cx);
         }
-        let (floating, status_rect) = (s.floating, s.status);
-        let peek_open = self.regions.peek;
+        let (floating, status_rect, peek_open) = (s.floating, s.status, self.regions.peek);
         self.say_news(cx);
-        div()
+        let root = div()
             .automation_id("workbench")
             .relative()
             .size_full()
@@ -2046,6 +2045,7 @@ impl Render for Workbench {
             )
             .children(first)
             .children(self.automation.marked(layers))
-            .child(self.voice.element(window))
+            .child(self.voice.element(window));
+        geppio_app_core::protected::over(root, window, cx)
     }
 }

@@ -11,8 +11,13 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use geppio_app_core::plugins::{Over, Plugins, Report, RuntimeProblem, StartProblem, Viewers};
+use geppio_app_core::plugins::{
+    Over, Plugins, Report, RuntimeProblem, StartProblem, Viewers, listed_as,
+};
+use geppio_app_core::protected::Choosable;
+use geppio_core::projects::PluginInstallation;
 use geppio_fs::{Disk, Profile, Writer};
+use geppio_plugin_api::LocalText;
 use geppio_plugin_host::broker::Placement;
 use gpui::{App, AppContext, Context, Entity, FocusHandle, IntoElement, SharedString, Window};
 
@@ -22,6 +27,7 @@ use crate::crash::now_seconds;
 use crate::plugins_bell::PluginsBell;
 use crate::plugins_start::{self, Had};
 use crate::plugins_told::Told;
+use crate::projects_fs::Projects;
 use crate::regions::SidebarMode;
 use crate::signal::Signal;
 use crate::workbench::Workbench;
@@ -78,6 +84,8 @@ pub struct PluginsHere {
     drawing: areas::Drawing,
     /// Where the window last said that they are.
     placed: Placed,
+    /// Every one that is installed, the disabled ones with them.
+    installed: Vec<Offered>,
     /// The window did not take the last list of their widgets: the person was dragging something.
     pub(crate) owes_list: bool,
     /// What is around each of them in its frame: one for each widget that was in a frame since the
@@ -98,7 +106,28 @@ pub(crate) struct Around {
     pub(crate) notice: SharedString,
 }
 
+/// A plugin with which a project may be shared.
+struct Offered {
+    installation: PluginInstallation,
+    name: LocalText,
+    /// Whether it was installed before this start.
+    known: bool,
+}
+
 impl PluginsHere {
+    /// The plugins that the person can choose to see a project of `projects`, each by its name in
+    /// the language of `cx`: not one whose id the list may still have of another.
+    pub(crate) fn to_choose(&self, projects: &Projects, cx: &App) -> Vec<Choosable> {
+        let locale = areas::locale(crate::i18n::choice(cx).locale());
+        let offered = self.installed.iter();
+        let offered = offered.filter(|one| one.known || projects.may_share_with(&one.installation));
+        let choosable = offered.map(|one| Choosable {
+            installation: one.installation.clone(),
+            name: one.name.get(locale).to_owned(),
+        });
+        choosable.collect()
+    }
+
     /// What the window draws first of all for the areas, in each of its frames.
     pub(crate) fn frame(
         &self,
@@ -169,10 +198,20 @@ impl Workbench {
         self.tell_of_plugins(&report, cx);
     }
 
-    /// The window knows which plugins there are, and by which names to tell of them.
+    /// The window knows which plugins there are, by which names to tell of them, and with which a
+    /// project may be shared.
     pub(crate) fn have_plugins(&mut self, had: &Had) {
         self.plugins.known = Known::of(had);
         self.plugins.bell = PluginsBell::of(had);
+        let known = had.known.all().unwrap_or_default();
+        let offered = had.installed.iter().filter_map(|one| {
+            Some(Offered {
+                installation: listed_as(&one.installation)?,
+                name: one.manifest.name().clone(),
+                known: known.contains(&one.installation),
+            })
+        });
+        self.plugins.installed = offered.collect();
     }
 
     /// Has areas for the plugins of the thread, whose files `read` reads.

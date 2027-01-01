@@ -8,6 +8,7 @@ mod git;
 mod layout;
 mod menus;
 pub(crate) mod plugins;
+mod projects;
 mod search_replace;
 mod tools;
 mod workbench;
@@ -67,6 +68,7 @@ pub fn all() -> Vec<Case> {
         menus::CASES,
         layout::CASES,
         plugins::CASES,
+        projects::CASES,
         documents::CASES,
         search_replace::CASES,
         git::CASES,

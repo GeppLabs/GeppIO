@@ -99,42 +99,49 @@
       "states": ["expanded"]
     },
     {
-      "bounds": [23.0, 334.0, 236.0, 38.0],
+      "bounds": [23.0, 372.0, 236.0, 38.0],
       "id": "project-copy-path",
       "name": "Copy path",
       "role": "menu-item",
       "states": []
     },
     {
-      "bounds": [23.0, 410.0, 236.0, 38.0],
+      "bounds": [23.0, 448.0, 236.0, 38.0],
       "id": "project-export",
       "name": "Export configuration…",
       "role": "menu-item",
       "states": []
     },
     {
-      "bounds": [23.0, 448.0, 236.0, 38.0],
+      "bounds": [23.0, 486.0, 236.0, 38.0],
       "id": "project-git-window",
       "name": "Open Git in a window",
       "role": "menu-item",
       "states": []
     },
     {
-      "bounds": [23.0, 372.0, 236.0, 38.0],
+      "bounds": [23.0, 410.0, 236.0, 38.0],
       "id": "project-info",
       "name": "Project information",
       "role": "menu-item",
       "states": []
     },
     {
-      "bounds": [12.0, 40.0, 258.0, 531.0],
+      "bounds": [23.0, 178.0, 236.0, 38.0],
+      "id": "project-manage",
+      "name": "Manage projects…",
+      "role": "menu-item",
+      "states": []
+    },
+    {
+      "bounds": [12.0, 40.0, 258.0, 569.0],
       "id": "project-menu",
       "name": null,
       "role": null,
       "states": []
     },
     {
-      "bounds": [12.0, 40.0, 258.0, 531.0],
+      "bounds": [12.0, 40.0, 258.0, 569.0],
       "id": "project-menu-scroller",
       "name": null,
       "role": null,
@@ -148,14 +155,14 @@
       "states": []
     },
     {
-      "bounds": [23.0, 296.0, 236.0, 38.0],
+      "bounds": [23.0, 334.0, 236.0, 38.0],
       "id": "project-rename",
       "name": "Rename project…",
       "role": "menu-item",
       "states": []
     },
     {
-      "bounds": [23.0, 486.0, 236.0, 38.0],
+      "bounds": [23.0, 524.0, 236.0, 38.0],
       "id": "project-search-window",
       "name": "Open search in a window",
       "role": "menu-item",
@@ -169,7 +176,7 @@
       "states": []
     },
     {
-      "bounds": [23.0, 524.0, 236.0, 38.0],
+      "bounds": [23.0, 562.0, 236.0, 38.0],
       "id": "project-tools-window",
       "name": "Open project reports",
       "role": "menu-item",
@@ -260,7 +267,7 @@
       "states": []
     },
     {
-      "bounds": [35.0, 187.0, 11.0, 11.0],
+      "bounds": [35.0, 225.0, 11.0, 11.0],
       "id": "workspace-remember",
       "name": "Remember project and saved tabs",
       "role": "check-box",

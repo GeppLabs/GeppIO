@@ -91,11 +91,11 @@ impl Workbench {
     }
 
     /// Whether a write is queued or in progress: the writer's, a copy of drafts (one waiting for
-    /// its timer included), or a folder on its way to the list of projects.
+    /// its timer included), or what goes to the list of projects.
     pub(crate) fn writing(&self) -> bool {
         self.writer().is_some_and(geppio_fs::Writer::busy)
             || self.documents.recovery.working()
-            || self.explorer.projects().registering()
+            || self.explorer.projects().working()
     }
 
     /// Writes the preferences through the writer (in the background).

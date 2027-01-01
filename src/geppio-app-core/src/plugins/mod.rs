@@ -66,7 +66,7 @@ use geppio_plugin_host::broker::Numbers;
 use geppio_plugin_host::{Clock, Installation, PluginRuntime, ProjectViews, Views, Wake};
 
 pub use message::{Answer, Did, Installed, Message, RequestNo, Shown};
-pub use projects::{Known, Viewers};
+pub use projects::{Known, Viewers, listed_as};
 pub use report::{Over, Report};
 
 use crate::signal::Signal;

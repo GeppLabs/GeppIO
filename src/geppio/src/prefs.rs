@@ -10,11 +10,10 @@
 //!   opens the file as itself (a link is refused, never followed) and a write replaces it
 //!   atomically, so a crash leaves either the old or the new file. Writes run on the writer's
 //!   thread, in the background ([`Prefs::save`]).
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use geppio_core::apps::{self, pins};
 use geppio_core::stored::{self, LenientFormat};
-use geppio_fs::{Disk, Expect, FileName, FsError, Profile, ProfileFile, Writer, limits};
+use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, Writer, limits};
 use geppui::ThemeName;
 use serde::{Deserialize, Serialize};
 
@@ -134,14 +133,18 @@ fn write_file<D: Disk>(profile: &Profile<D>, bytes: &[u8]) -> Result<(), FsError
 
 /// One read, one decision and one write of [`write_file`].
 fn write_once<D: Disk>(profile: &Profile<D>, bytes: &[u8]) -> Result<(), FsError> {
+    let aside = |witness: &geppio_fs::Witness| {
+        crate::writes::set_aside(profile, ProfileFile::Preferences, witness)
+            .map(|()| Expect::Absent)
+    };
     let expect = match profile.read(ProfileFile::Preferences, limits::PREFERENCES) {
         Ok(None) | Err(FsError::Missing) => Expect::Absent,
         Ok(Some(contents)) if !Prefs::parse(&contents.bytes).unrecognized => {
             Expect::Unchanged(contents.witness)
         }
-        Ok(Some(contents)) => set_aside(profile, &contents.witness)?,
+        Ok(Some(contents)) => aside(&contents.witness)?,
         Err(FsError::TooLarge) => match profile.entry(ProfileFile::Preferences)? {
-            Some(entry) => set_aside(profile, &entry.witness)?,
+            Some(entry) => aside(&entry.witness)?,
             None => Expect::Absent,
         },
         Err(error) => return Err(error),
@@ -154,21 +157,6 @@ fn write_once<D: Disk>(profile: &Profile<D>, bytes: &[u8]) -> Result<(), FsError
             limits::PREFERENCES,
         )
         .map(|_| ())
-}
-
-/// Moves the unrecognized file `witness` aside (renamed, not copied: the whole file is kept,
-/// whatever its size); the new file is then written where none is.
-fn set_aside<D: Disk>(
-    profile: &Profile<D>,
-    witness: &geppio_fs::Witness,
-) -> Result<Expect, FsError> {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let aside = FileName::new(&format!("preferences.unrecognized-{stamp}.json"))?;
-    profile.rename_to(ProfileFile::Preferences, witness, &aside, false)?;
-    Ok(Expect::Absent)
 }
 
 impl Prefs {

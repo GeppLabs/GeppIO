@@ -13,7 +13,7 @@
 
 use std::collections::HashSet;
 
-use geppio_core::projects::{Index, PluginInstallation, Project, Visibility};
+use geppio_core::projects::{Chosen, Index, PluginInstallation, Project, Visibility};
 use geppio_plugin_api::ProjectKey;
 use geppio_plugin_host::{Installation, SeenProject, Views};
 
@@ -47,7 +47,9 @@ impl Known {
 }
 
 /// The plugins that may see projects, as one start of them has it. One that is installed while they
-/// run is not among them, and sees none until the application makes these again.
+/// run is not among them, and sees none until the application makes these again. One that is new at
+/// the start sees what is shared with all, and what is shared with it by name only once the list was
+/// cleaned of the plugins that are gone ([`Self::settled`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Viewers {
     each: Vec<Viewer>,
@@ -70,13 +72,33 @@ impl Viewers {
         let known = known.all();
         let there = |one: &Installation| known.is_some_and(|known| known.contains(one));
         let viewer = |installation: &Installation| Viewer {
-            named: there(installation).then(|| named(installation)).flatten(),
+            named: there(installation)
+                .then(|| listed_as(installation))
+                .flatten(),
             installation: installation.clone(),
         };
         Self {
             each: installed.into_iter().map(viewer).collect(),
-            known: known.map(|known| known.iter().filter_map(named).collect()),
+            known: known.map(|known| known.iter().filter_map(listed_as).collect()),
         }
+    }
+
+    /// The same ones once the list has nothing of a plugin that is gone: what it names from here on
+    /// was given to one of these, also to one that is new.
+    pub fn settled(mut self) -> Self {
+        if let Some(known) = &mut self.known {
+            for viewer in self.each.iter_mut().filter(|one| one.named.is_none()) {
+                viewer.named = listed_as(&viewer.installation);
+                known.extend(viewer.named.clone());
+            }
+        }
+        self
+    }
+
+    /// Whether the person may share a project with `one` by name: it is one of these, and what the
+    /// list has of its id was not given to another.
+    pub fn may_be_chosen(&self, one: &PluginInstallation) -> bool {
+        self.each.iter().any(|it| it.named.as_ref() == Some(one))
     }
 
     /// Those that `index` names and that were not installed before this start: what it shares with
@@ -93,6 +115,17 @@ impl Viewers {
         };
         let named = index.projects().iter().flat_map(Project::installations);
         named.filter(|one| !known.contains(one)).cloned().collect()
+    }
+
+    /// What is left of `who` without the plugins that are gone, as [`Self::gone`] says of a list.
+    pub fn left_of(&self, who: &Visibility) -> Visibility {
+        let (Visibility::Chosen(chosen), Some(known)) = (who, &self.known) else {
+            return who.clone();
+        };
+        let left = chosen.installations().iter();
+        let left = Chosen::new(left.filter(|one| known.contains(one)).cloned().collect());
+        // Of a choice only some are left, so what else a choice may not be is no case.
+        left.map_or(Visibility::Core, Visibility::Chosen)
     }
 
     /// What each of them sees of `index`, in its order. Without a list there are no views, which
@@ -127,7 +160,7 @@ impl Viewer {
 }
 
 /// `installation` as the list of projects names it.
-fn named(installation: &Installation) -> Option<PluginInstallation> {
+pub fn listed_as(installation: &Installation) -> Option<PluginInstallation> {
     let plugin = installation.plugin();
     let (publisher, id) = (plugin.publisher.to_string(), plugin.id.to_string());
     PluginInstallation::new(&publisher, &id, &installation.id().to_string()).ok()

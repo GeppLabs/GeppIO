@@ -2096,19 +2096,18 @@ fn classic_hbar(
     let drag_view = view.clone();
     let drag_scroll = scroll.clone();
     let probe = gpui::canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
+        // What is over the bar, such as a menu, a dialog or a question, keeps the pointer.
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |bounds, hitbox, window, _| {
             let view = drag_view.clone();
             let scroll = drag_scroll.clone();
             let thumb_bounds = Bounds::new(
                 point(bounds.origin.x + at, bounds.origin.y),
                 size(length, bounds.size.height),
             );
-            window.on_mouse_event(move |e: &MouseDownEvent, phase, _, cx| {
-                if phase == DispatchPhase::Capture
-                    && e.button == MouseButton::Left
-                    && thumb_bounds.contains(&e.position)
-                {
+            window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+                let here = hitbox.is_hovered(window) && thumb_bounds.contains(&e.position);
+                if here && phase == DispatchPhase::Capture && e.button == MouseButton::Left {
                     view.update(cx, |t, _| {
                         t.toolbar_drag = Some((e.position.x, -scroll.offset().x));
                     });

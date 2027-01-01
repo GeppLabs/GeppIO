@@ -21,7 +21,7 @@
 //!   the window closes, and restored only after the native consent.
 use std::path::PathBuf;
 
-use geppio_app_core::questions::{self, DialogOwner};
+use geppio_app_core::questions::DialogOwner;
 use geppio_core::explorer::write::{self, Mutation};
 use geppio_core::explorer::{ExplorerSession, NodeId, NodeKind};
 use geppio_core::git;
@@ -49,8 +49,8 @@ pub use name_form::NameForm;
 /// The longest a window close waits for an operation or the project save.
 const CLOSE_DEADLINE: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The window close while a project is open: it waits for the operation in flight, then for
-/// the project to be remembered.
+/// The window close: it waits for the operation in flight, then for the project to be remembered,
+/// then for the list of projects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Closing {
     #[default]
@@ -59,7 +59,10 @@ pub enum Closing {
     Waiting,
     /// Remembering the project.
     Saving,
-    /// The "Sessão local" warning is showing; the window closes when it is answered.
+    /// The file of the list of projects still gets something.
+    Listing,
+    /// What was not saved is being told, of the session or of the list of projects; the window
+    /// closes when it is answered.
     Warning,
     /// The window may close.
     Done,
@@ -680,19 +683,15 @@ impl Workbench {
         match self.explorer.closing {
             Closing::Done => return true,
             Closing::Saving | Closing::Warning => return false,
+            Closing::Listing => return self.explorer_close_finish(true, cx),
             Closing::Open | Closing::Waiting => {}
         }
         // A listing in flight stops at its next page.
         self.explorer.listing.stop_in_flight();
         // A started index write finishes before the window goes (bounded): a cut-off
-        // `apply` could leave `index.lock` in the user's repository.
-        if self.git.index_writing() {
-            self.explorer.closing = Closing::Waiting;
-            self.explorer_close_deadline(cx);
-            return false;
-        }
-        // The operation in flight holds the grant: ask again when it ends.
-        if self.project.is_lent() || self.explorer.busy {
+        // `apply` could leave `index.lock` in the user's repository. So does the operation in
+        // flight, which holds the grant: ask again when it ends.
+        if self.git.index_writing() || self.project.is_lent() || self.explorer.busy {
             self.explorer.closing = Closing::Waiting;
             self.explorer_close_deadline(cx);
             return false;
@@ -719,9 +718,9 @@ impl Workbench {
             cx.background_executor().timer(CLOSE_DEADLINE).await;
             let _ = this.update(cx, |this, cx| {
                 this.explorer.deadline = false;
-                let pending = matches!(this.explorer.closing, Closing::Waiting | Closing::Saving);
-                if !pending {
-                    return;
+                match this.explorer.closing {
+                    Closing::Open | Closing::Warning | Closing::Done => return,
+                    Closing::Waiting | Closing::Saving | Closing::Listing => {}
                 }
                 if this.explorer.consent_open {
                     // The answer resumes the close; keep a deadline armed for afterwards.
@@ -735,10 +734,11 @@ impl Workbench {
                 }
                 // The save did not end in time (or never started while it was needed): the
                 // memory was not updated, so the "Sessão local" warning shows like a failed
-                // save, together with an unconfirmed copy retirement.
+                // save, together with an unconfirmed copy retirement. The list of projects
+                // is not waited for again.
                 let remembered =
                     deadline_remembered(this.explorer.closing, this.close_save_needed());
-                if this.explorer_close_finish(remembered, cx) {
+                if this.close_tells(remembered, cx) {
                     this.explorer_close_window(cx);
                 }
             });
@@ -746,38 +746,22 @@ impl Workbench {
         .detach();
     }
 
-    /// The project save of the window close ended (`remembered`), or there was none. A save that was not confirmed (including missing files that no
-    /// longer fit in the eight remembered ones), a memory in error or copies whose
-    /// retirement was not confirmed show the "Sessão local" warning first; the window goes
-    /// when it is answered. Whether the window may close now.
+    /// The project save of the window close ended (`remembered`), or there was none. A save that
+    /// was not confirmed (including missing files that no longer fit in the eight remembered
+    /// ones), a memory in error or copies whose retirement was not confirmed show the "Sessão
+    /// local" warning first ([`Self::close_tells`]); the window goes when it is answered.
+    /// Whether the window may close now.
     fn explorer_close_finish(&mut self, remembered: bool, cx: &mut Context<Self>) -> bool {
         // A late save after the deadline (or a second finish) never shows a second warning.
         match self.explorer.closing {
             Closing::Done => return true,
             Closing::Warning => return false,
-            Closing::Open | Closing::Waiting | Closing::Saving => {}
+            Closing::Open | Closing::Waiting | Closing::Saving | Closing::Listing => {}
         }
-        let error = self
-            .explorer
-            .workspace
-            .as_ref()
-            .is_some_and(|status| status.error.is_some());
-        if !close_warns(remembered, error, self.explorer.profile_warning) {
-            self.explorer.closing = Closing::Done;
-            return true;
+        if remembered && self.close_waits_for_projects(cx) {
+            return false;
         }
-        self.explorer.closing = Closing::Warning;
-        let owner = geppio_platform::active_window();
-        cx.spawn(async move |this, cx| {
-            let dialog = geppio_core::document::recovery::controls::profile_dialog();
-            questions::ask(cx, owner, dialog).await;
-            let _ = this.update(cx, |this, cx| {
-                this.explorer.closing = Closing::Done;
-                this.explorer_close_window(cx);
-            });
-        })
-        .detach();
-        false
+        self.close_tells(remembered, cx)
     }
 
     /// Whether the window close saves the project: one is open and remembering is on.
@@ -792,7 +776,7 @@ impl Workbench {
 
     /// A close asked while an operation (or a Git index write) ran goes on once it ended.
     pub(crate) fn explorer_resume_close(&mut self, cx: &mut Context<Self>) {
-        if self.explorer.closing == Closing::Waiting
+        if matches!(self.explorer.closing, Closing::Waiting | Closing::Listing)
             && !self.explorer.busy
             && !self.project.is_lent()
             && self.explorer_close_flow(cx)
@@ -1096,9 +1080,10 @@ fn close_warns(remembered: bool, memory_error: bool, profile_warning: bool) -> b
 }
 
 /// At the close deadline: a save that was running, or one that was needed but never started
-/// (the close waited for another operation), did not update the memory.
+/// (the close waited for another operation), did not update the memory. A close that waits for
+/// the list of projects is past its save.
 fn deadline_remembered(closing: Closing, save_needed: bool) -> bool {
-    closing == Closing::Waiting && !save_needed
+    closing == Closing::Listing || (closing == Closing::Waiting && !save_needed)
 }
 
 /// Measures where "Atualizar" goes after the Git message (`.explorer-git-status` is inline
@@ -1176,6 +1161,7 @@ mod tests {
         // The deadline during the save, or while a needed save waited: the warning shows.
         assert!(!deadline_remembered(Closing::Saving, true));
         assert!(!deadline_remembered(Closing::Waiting, true));
+        assert!(deadline_remembered(Closing::Listing, true));
         assert!(close_warns(
             deadline_remembered(Closing::Saving, true),
             false,

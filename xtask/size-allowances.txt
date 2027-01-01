@@ -9,12 +9,12 @@ src/geppio/src/catalog.rs 951
 src/geppio/src/compositions_view.rs 2368
 src/geppio/src/document_view.rs 2600
 src/geppio/src/edit_view.rs 1563
-src/geppio/src/explorer_view.rs 918
+src/geppio/src/explorer_view.rs 898
 src/geppio/src/git_fs.rs 1360
-src/geppio/src/git_view.rs 1579
-src/geppio/src/panels.rs 1236
+src/geppio/src/git_view.rs 1577
+src/geppio/src/panels.rs 1227
 src/geppio/src/presentations_view.rs 1159
 src/geppio/src/recovery_view.rs 838
 src/geppio/src/search_view.rs 1551
-src/geppio/src/terminal_view.rs 1897
+src/geppio/src/terminal_view.rs 1895
 src/geppio/src/workbench.rs 1839

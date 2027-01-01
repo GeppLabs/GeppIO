@@ -13,9 +13,10 @@ use geppio_core::workspace::{FILES, Missing, RememberedFile, Selection};
 use geppui::testing::ViewTest;
 use gpui::TestAppContext;
 
+use super::super::CLOSE_DEADLINE;
 use super::*;
 use crate::options::Options;
-use crate::projects_fs::FILE;
+use crate::projects_fs::{FILE, Taking, Working};
 use crate::testkit::{self, Profile};
 
 const MOMENT: u64 = 1_766_275_200_000;
@@ -139,8 +140,7 @@ fn a_trusted_folder_with_another_name_has_its_old_path_looked_at(cx: &mut TestAp
     assert_eq!(trust, Some(Trust::Trusted));
 }
 
-/// The file says that the person trusts its projects, which nothing in the application can do
-/// yet.
+/// The file says that the person trusts its projects.
 fn trust(profile: &Profile) {
     let list = std::fs::read_to_string(file(profile)).expect("the list's file");
     let trusting = list.replace(r#""trust":"restricted""#, r#""trust":"trusted""#);
@@ -297,6 +297,163 @@ fn opening_does_not_wait_for_the_list(cx: &mut TestAppContext) {
     assert_eq!(paths(&saved(&app, &profile)), from_ref(&project.0));
     assert!(!app.read(|wb, _| wb.writing()));
     assert!(app.read(|wb, _| wb.project.id().is_none()));
+}
+
+/// The person closes the window, which waits for the list: no frame is drawn of one that is gone.
+fn closes(app: &mut ViewTest<Workbench>) {
+    test_dialogs::asked();
+    let view = app.view().clone();
+    let cx = app.cx();
+    let closes = cx.update(|window, cx| view.update(cx, |wb, cx| wb.close_requested(window, cx)));
+    assert!(!closes);
+    cx.run_until_parked();
+    let closing = app.read(|wb, _| wb.explorer.closing);
+    assert_eq!(closing, Closing::Listing);
+}
+
+/// The project is remembered by then, and the window goes when the list has its folder.
+#[gpui::test]
+fn a_window_that_closes_waits_for_its_folder_to_be_registered(cx: &mut TestAppContext) {
+    let (profile, project) = (Profile::create(), folder());
+    let mut app = window(cx, &profile);
+    let held = staged::hold();
+    open(&mut app, &project.0);
+    closes(&mut app);
+    assert!(!file(&profile).exists());
+    drop(held);
+    app.cx().run_until_parked();
+    assert!(app.cx().windows().is_empty());
+    assert_eq!(test_dialogs::asked(), []);
+    assert_eq!(paths(&saved(&app, &profile)), from_ref(&project.0));
+}
+
+/// It does not wait for ever. A folder that is only slow to be registered is no loss: nobody is told.
+#[gpui::test]
+fn a_window_does_not_wait_for_ever_for_its_folder_to_be_registered(cx: &mut TestAppContext) {
+    let (profile, project) = (Profile::create(), folder());
+    let mut app = window(cx, &profile);
+    let held = staged::hold();
+    open(&mut app, &project.0);
+    closes(&mut app);
+    let cx = app.cx();
+    cx.executor().advance_clock(CLOSE_DEADLINE);
+    cx.run_until_parked();
+    assert_eq!(test_dialogs::asked(), []);
+    assert!(cx.windows().is_empty());
+    drop(held);
+}
+
+/// The person takes the project, whose folder is closed, out of the list, and the write hangs until
+/// what this gives is dropped.
+fn leaves_the_list(app: &mut ViewTest<Workbench>) -> Working {
+    let list = list(app).expect("a list");
+    let id = list.projects()[0].id().clone();
+    app.update(|wb, _, _| {
+        let projects = wb.explorer.projects();
+        let writing = projects.writes();
+        assert_eq!(projects.takes(&id, Taking::Place), Ok(()));
+        writing
+    })
+}
+
+/// What was taken away is told in words of its own, and nothing is told of the session, which is
+/// saved; so it is too when the window waits for an operation of the Explorer.
+#[gpui::test]
+fn a_window_that_waited_too_long_says_what_was_taken_away(
+    cx: &mut TestAppContext,
+    other: &mut TestAppContext,
+) {
+    for (cx, busy) in [(cx, false), (other, true)] {
+        let (profile, project, more) = (Profile::create(), folder(), folder());
+        let mut app = window(cx, &profile);
+        open(&mut app, &project.0);
+        close(&mut app);
+        if !busy {
+            open(&mut app, &more.0);
+        }
+        let writing = leaves_the_list(&mut app);
+        if busy {
+            test_dialogs::asked();
+            app.update(|wb, window, cx| {
+                wb.explorer.busy = true;
+                assert!(!wb.close_requested(window, cx));
+            });
+            let closing = app.read(|wb, _| wb.explorer.closing);
+            assert_eq!(closing, Closing::Waiting);
+        } else {
+            closes(&mut app);
+            assert!(app.read(|wb, _| wb.close_save_needed()));
+        }
+        let cx = app.cx();
+        cx.executor().advance_clock(CLOSE_DEADLINE);
+        cx.run_until_parked();
+        assert_eq!(test_dialogs::asked(), [Msg::ProjectsTitle], "{busy}");
+        assert!(cx.windows().is_empty());
+        drop(writing);
+    }
+}
+
+/// Of both there is a message, the session's first; also when nothing is being written.
+#[gpui::test]
+fn a_window_that_closes_tells_of_the_session_and_then_of_the_list(cx: &mut TestAppContext) {
+    let (profile, project) = (Profile::create(), folder());
+    let mut app = window(cx, &profile);
+    open(&mut app, &project.0);
+    close(&mut app);
+    drop(leaves_the_list(&mut app));
+    test_dialogs::asked();
+    let view = app.view().clone();
+    let cx = app.cx();
+    cx.update(|window, cx| {
+        view.update(cx, |wb, cx| {
+            wb.explorer.profile_warning = true;
+            assert!(!wb.explorer.projects().writing());
+            assert!(!wb.close_requested(window, cx));
+        });
+    });
+    cx.run_until_parked();
+    let both = [Msg::DraftsProfileTitle, Msg::ProjectsTitle];
+    assert_eq!(test_dialogs::asked(), both);
+    assert!(cx.windows().is_empty());
+}
+
+/// The folder is at another path as its registration comes to it, so the file is not read for it: what
+/// "Projects" says of the list is still true.
+#[gpui::test]
+fn a_registration_that_read_nothing_leaves_what_the_window_says(cx: &mut TestAppContext) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (profile, project, above) = (Profile::create(), folder(), Profile::create());
+    let mut app = window(cx, &profile);
+    let app = &mut app;
+    open(app, &project.0);
+    close(app);
+    let held = staged::hold();
+    open(app, &project.0);
+    close(app);
+    // Shared with nobody, so the window cannot read it.
+    let taken = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(file(&profile))
+        .expect("the file of the test");
+    app.update(|wb, _, cx| wb.manage_projects(cx));
+    let says = |app: &mut ViewTest<Workbench>| {
+        let elements = app.elements().into_iter().map(|one| one.id);
+        elements
+            .filter(|id| id.starts_with("projects-note-"))
+            .count()
+    };
+    let words = says(app);
+    assert!(words > 0);
+    drop(taken);
+    let moved = above.0.join("moved");
+    std::fs::rename(&project.0, &moved).expect("a moved folder");
+    drop(held);
+    app.settle();
+    assert!(!app.read(|wb, _| wb.writing()));
+    assert_eq!(says(app), words);
+    open(app, &moved);
+    assert_eq!(says(app), 0);
 }
 
 /// An operation that another one took the place of leaves no folder open.
@@ -477,7 +634,7 @@ fn the_bell_tells_each_problem_once(cx: &mut TestAppContext) {
         assert_eq!(told.len(), 1);
         assert_eq!((told[0].number, told[0].read), (1, false));
         assert_eq!(told[0].title, Msg::ProjectsTitle.into());
-        assert_eq!(told[0].message, Msg::ProjectsUnreadable.into());
+        assert_eq!(told[0].message, Msg::ProjectsUnreadableNotice.into());
     }
     // The person trusted the project, which is inside another folder by now.
     write(&profile, FILE, &list);

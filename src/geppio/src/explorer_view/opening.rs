@@ -10,11 +10,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use geppio_app_core::notifications::{Level, Notification};
 use geppio_app_core::plugins::{Plugins, Viewers};
 use geppio_app_core::questions;
+use geppio_core::document::dialogs::MessageBox;
+use geppio_core::document::recovery::controls;
 use geppio_core::explorer::ExplorerError;
 use geppio_plugin_host::Views;
 use gpui::{App, Context, Global};
 
-use super::{After, Closing, ExplorerUi};
+use super::{After, Closing, ExplorerUi, close_warns};
 use crate::explorer_fs::{MemoryBridge, Op};
 use crate::host_fs::{self, HostFs};
 use crate::i18n::{Msg, Text};
@@ -51,6 +53,19 @@ fn now_ms() -> u64 {
     }
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.map_or(0, |now| u64::try_from(now.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// What a person who closes the window is told when the file still gives what they took away.
+fn projects_not_saved() -> MessageBox {
+    MessageBox {
+        title: Msg::ProjectsTitle,
+        message: Msg::ProjectsCloseNotSaved.into(),
+        detail: Msg::ProjectsCloseNotSavedDetail.into(),
+        buttons: &[Msg::CommonOk],
+        default: 0,
+        cancel: 0,
+        warning: true,
+    }
 }
 
 impl Workbench {
@@ -121,7 +136,6 @@ impl Workbench {
             }
             return;
         };
-        let root = self.project.folder().map(|folder| folder.root.id);
         let registering = self.explorer.project.opens(opened, now_ms());
         #[cfg(test)]
         let gate = staged::gate();
@@ -130,19 +144,17 @@ impl Workbench {
             if let Some(gate) = gate {
                 gate.wait().await;
             }
-            registering.run(&mut HostFs, host_fs::status, projects_fs::LOOK);
-            registering
+            let was_read = registering.run(&mut HostFs, host_fs::status, projects_fs::LOOK);
+            (registering, was_read)
         });
         cx.spawn(async move |this, cx| {
-            let registering = registered.await;
+            let (registering, was_read) = registered.await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(root) = root {
-                    this.project.registered(root, this.explorer.project.id());
-                }
-                this.tell_project_problems(cx);
+                this.projects_changed(was_read, cx);
+                // Until here the application is busy with it.
+                drop(registering);
+                this.projects_done(cx);
             });
-            // Until here the application is busy with it.
-            drop(registering);
         })
         .detach();
     }
@@ -161,11 +173,67 @@ impl Workbench {
         cx.background_executor().spawn(show).detach();
     }
 
-    /// What the person has to know of the list goes to the bell and nowhere else.
+    /// Something that was done with the list is over: the window's folder has its project, also when it
+    /// waited for a list, the person is told what they have to know of it, and a close that waited for
+    /// it goes on.
+    pub(crate) fn projects_done(&mut self, cx: &mut Context<Self>) {
+        // The place in the list and the folder change in one update, so they are of one opening.
+        if let Some(root) = self.project.folder().map(|folder| folder.root.id) {
+            self.project.registered(root, self.explorer.project.id());
+        }
+        self.tell_project_problems(cx);
+        self.explorer_resume_close(cx);
+    }
+
+    /// Whether the window closes only once the file of the list has what it still has to get, such as
+    /// a trust that the person just took back, or at the close's deadline.
+    pub(super) fn close_waits_for_projects(&mut self, cx: &mut Context<Self>) -> bool {
+        let waits = self.explorer.projects().writing();
+        if waits {
+            self.explorer.closing = Closing::Listing;
+            self.explorer_close_deadline(cx);
+        }
+        waits
+    }
+
+    /// The close is over but for what the person is told, and waits for nothing more. They are told
+    /// of the session, unless it was `remembered` and nothing of it is in doubt, and then of what
+    /// was taken away from a project and is not in the file. The window goes once they answered.
+    /// Whether it may close now.
+    pub(super) fn close_tells(&mut self, remembered: bool, cx: &mut Context<Self>) -> bool {
+        let workspace = self.explorer.workspace.as_ref();
+        let error = workspace.is_some_and(|status| status.error.is_some());
+        let session = close_warns(remembered, error, self.explorer.profile_warning);
+        if !session && self.explorer.projects().is_saved() {
+            self.explorer.closing = Closing::Done;
+            return true;
+        }
+        self.explorer.closing = Closing::Warning;
+        let owner = geppio_platform::active_window();
+        cx.spawn(async move |this, cx| {
+            if session {
+                questions::ask(cx, owner, controls::profile_dialog()).await;
+            }
+            // What was on its way may be there by now.
+            let saved = this.read_with(cx, |this, _| this.explorer.projects().is_saved());
+            if saved.is_ok_and(|saved| !saved) {
+                questions::ask(cx, owner, projects_not_saved()).await;
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.explorer.closing = Closing::Done;
+                this.explorer_close_window(cx);
+            });
+        })
+        .detach();
+        false
+    }
+
+    /// What the person has to know of the list goes to the bell. The window "Projects" shows it
+    /// too.
     fn tell_project_problems(&mut self, cx: &mut Context<Self>) {
         while let Some(problem) = self.explorer.projects().take_problem() {
             let (subject, message) = match problem {
-                Problem::Unreadable => ("projects-unreadable", Msg::ProjectsUnreadable),
+                Problem::Unreadable => ("projects-unreadable", Msg::ProjectsUnreadableNotice),
                 Problem::RestrictionNotSaved => {
                     ("projects-restriction", Msg::ProjectsRestrictionNotSaved)
                 }

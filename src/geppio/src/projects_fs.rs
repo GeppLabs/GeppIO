@@ -20,7 +20,7 @@
 //!   in memory only; the writer is not used while a drive is asked. What waits for the job on the
 //!   writer is what comes after it: the session's save as the next folder opens, a layout's save,
 //!   the copies of drafts, and the flush as the application closes. Nothing is read before the
-//!   first folder is opened or the first plugin is to run.
+//!   first folder is opened, the first plugin is to run or the person looks at the list.
 //! - **Each plugin has its own part of the list** ([`Projects::show_to`]): the projects that the
 //!   person shared with it, each as a key, a name and whether it is trusted. It is made anew when
 //!   the list changes, and it is all that leaves this module for them. A trust that ended is gone
@@ -28,19 +28,20 @@
 //!   where the folder was found. Without a list there are no views, which a plugin is told apart
 //!   from an empty one. What the list shares with a plugin that is not installed any more goes
 //!   out of the file as the list is read for the plugins, and with each registration.
-//!   *Limits:* what another running copy takes back is seen until this one reads the file again;
-//!   and a sharing that was taken back, but not written, is there again with the next reading
-//!   (nothing in the application takes one back yet).
+//!   *Limit:* what another running copy takes back is seen until this one reads the file again.
+//! - **What the person decides** is in [`decisions`]: what gives counts once the file has it, or
+//!   for this run alone; what takes away counts at once, whatever becomes of the file.
 //! - **A copied drive** repeats the identities of its folders. So a project found at another path
 //!   and still trusted has the path it had looked at before anything is saved ([`copied`]). Until
 //!   that was done its trust is not decided ([`Projects::trust`]).
 //! - **A file that is damaged, too large, a link, a second name of another file or of a newer
 //!   version** is kept and never written over. There is no list then: nothing can be shared, and
-//!   nothing is trusted.
+//!   nothing is trusted, until the person begins a new one ([`Projects::start_again`]).
 //!
 //! The file holds absolute paths. Nothing else in the application names it
 //! (`xtask check policy`), and no `Debug` form and no error here holds a piece of it.
 
+mod decisions;
 mod list;
 
 use std::fmt;
@@ -52,14 +53,15 @@ use geppio_app_core::plugins::{Plugins, Viewers};
 use geppio_core::explorer::ExplorerError;
 use geppio_core::explorer::listing::{Stat, StatKind};
 use geppio_core::explorer::store::ExplorerFs;
-use geppio_core::projects::{Folder, Index, Inspected, ProjectId, Trust};
+use geppio_core::projects::{Folder, Index, Inspected, PluginInstallation, ProjectId, Trust};
 use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Writer, limits};
 
 use crate::host_fs::{self, InTheWay};
 use crate::workspace_fs::remembered;
 use list::{List, Moved, Opening, Seat};
 
-pub use list::Problem;
+pub use decisions::{Held, Refused, Shown};
+pub use list::{Listed, Problem, Row, Taking, Trusts};
 
 /// How many times one registration reads the file, at most, when it could not be read or
 /// written, or changed meanwhile. The reading that follows a look is not among them. So many
@@ -162,10 +164,13 @@ impl<D: Disk> Projects<D> {
     /// written only to take out of it what it shares with a plugin that is not installed any more,
     /// by a record of them that was read, whatever the person chose to remember: a file that still
     /// cannot be written then is cleaned at the next start. One that cannot be read shows nobody
-    /// anything, and the person is told as the next folder opens.
+    /// anything, and the person is told as the next folder opens, or the window "Projects".
+    ///
+    /// Once the file is as it should be, a plugin that is new can be chosen as well
+    /// ([`Self::may_share_with`]): what the file had of its id was another's.
     pub fn load(&self) {
         let Some(profile) = &self.profile else {
-            return;
+            return lock(&self.list).cleaned();
         };
         for reading in 1..=READINGS {
             let list = Arc::clone(&self.list);
@@ -174,7 +179,10 @@ impl<D: Disk> Projects<D> {
                     let instead = lock(&list).loaded(&saved);
                     instead.map_or(Ok(()), |file| write(profile, &file, &expect))
                 });
-                done != Err(Failed::ForNow)
+                if done.is_ok() {
+                    lock(&list).cleaned();
+                }
+                !done.is_err_and(Failed::may_pass)
             };
             let done =
                 crate::writes::run(profile, self.writer.as_ref(), ProfileFile::Projects, job);
@@ -185,15 +193,26 @@ impl<D: Disk> Projects<D> {
         }
     }
 
+    /// Whether the person may share a project with `one` by name: not before the plugins that run
+    /// are known and the file has nothing of one that is gone.
+    pub fn may_share_with(&self, one: &PluginInstallation) -> bool {
+        lock(&self.list).may_share_with(one)
+    }
+
     /// Whether the person trusts the folder `now`. `None` is "not decided", and counts as no:
     /// there is no list, the folder is not in it, or it was trusted at another path and nobody
     /// has looked yet whether its drive was copied.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "what starts a program is the first to ask")
-    )]
+    ///
+    /// It asks the drive of a folder that is trusted for this run alone, whether it still is the
+    /// one that is held: never on the interface's thread. One that is not is trusted no more.
     pub fn trust(&self, now: &Inspected) -> Option<Trust> {
-        lock(&self.list).trust(now)
+        let decided = lock(&self.list).trust(now);
+        let (trust, held) = decided?;
+        if held.is_some_and(|held| !held.leads_here()) {
+            lock(&self.list).let_go(now);
+            return Some(Trust::Restricted);
+        }
+        Some(trust)
     }
 
     /// The projects that windows have open.
@@ -207,9 +226,55 @@ impl<D: Disk> Projects<D> {
         lock(&self.list).take_problem()
     }
 
-    /// Whether a folder is being registered.
-    pub fn registering(&self) -> bool {
-        lock(&self.list).registering > 0
+    /// Something begins to be done with the list off the interface's thread, until what this gives
+    /// is dropped: nothing of it is for the file.
+    pub fn works(&self) -> Working<D> {
+        self.begins(false)
+    }
+
+    /// The same for what the file has to get, such as a registration or what was taken away: a window
+    /// does not close before it is over ([`Self::writing`]).
+    pub fn writes(&self) -> Working<D> {
+        self.begins(true)
+    }
+
+    fn begins(&self, writes: bool) -> Working<D> {
+        let mut list = lock(&self.list);
+        list.working += 1;
+        list.writing += usize::from(writes);
+        let projects = self.clone();
+        Working { projects, writes }
+    }
+
+    /// Whether something is being done with the list ([`Self::works`], [`Self::writes`]).
+    pub fn working(&self) -> bool {
+        lock(&self.list).working > 0
+    }
+
+    /// Whether something of it is for the file.
+    pub fn writing(&self) -> bool {
+        lock(&self.list).writing > 0
+    }
+
+    /// Whether the file has all that was taken away in this run, as it was last read or written: not
+    /// yet while that is on its way. A folder that is being registered takes nothing away by that.
+    pub fn is_saved(&self) -> bool {
+        lock(&self.list).is_saved()
+    }
+}
+
+/// Something that is being done with the list ([`Projects::works`]).
+#[must_use = "it is over when this is dropped"]
+pub struct Working<D: Disk = RealDisk> {
+    projects: Projects<D>,
+    writes: bool,
+}
+
+impl<D: Disk> Drop for Working<D> {
+    fn drop(&mut self) {
+        let mut list = lock(&self.projects.list);
+        list.working -= 1;
+        list.writing -= usize::from(self.writes);
     }
 }
 
@@ -228,12 +293,10 @@ impl<D: Disk> Window<D> {
     /// The window opened a folder, at `at_ms` (milliseconds since 1970-01-01 UTC): what registers
     /// it, off the interface's thread.
     pub fn opens(&self, opened: OpenedFolder, at_ms: u64) -> Registering<D> {
-        let mut list = lock(&self.projects.list);
-        list.registering += 1;
-        let seat = list.turn(self.seat);
-        drop(list);
+        let seat = lock(&self.projects.list).turn(self.seat);
         Registering {
             projects: self.projects.clone(),
+            _working: self.projects.writes(),
             seat,
             opened,
             at_ms,
@@ -261,15 +324,10 @@ impl<D: Disk> Drop for Window<D> {
 #[must_use = "the folder is registered when this runs"]
 pub struct Registering<D: Disk = RealDisk> {
     projects: Projects<D>,
+    _working: Working<D>,
     seat: Seat,
     opened: OpenedFolder,
     at_ms: u64,
-}
-
-impl<D: Disk> Drop for Registering<D> {
-    fn drop(&mut self) {
-        lock(&self.projects.list).registering -= 1;
-    }
 }
 
 /// What one reading of the file came to.
@@ -280,6 +338,8 @@ enum Step {
     Again,
     /// The path that the trusted project had has to be looked at first.
     Look(Moved),
+    /// The writer ended without telling what came of it.
+    Untold,
 }
 
 /// The one look at an old path that is under way: a drive without an answer keeps one thread,
@@ -307,28 +367,32 @@ impl<D: Disk> Registering<D> {
     /// Nor is it while a look of another folder's is under way, or when the list still has the
     /// project at another path after [`LOOKS`] of them: the entry keeps its path and its trust,
     /// and the next opening looks.
-    pub fn run<S>(&self, fs: &mut impl ExplorerFs, status: S, bound: Duration)
+    ///
+    /// Says whether the list is what the file says by now, be it that nobody can read that: not when
+    /// nothing was registered for one of these reasons.
+    pub fn run<S>(&self, fs: &mut impl ExplorerFs, status: S, bound: Duration) -> bool
     where
         S: Fn(&str) -> Result<Option<Stat>, ExplorerError> + Clone + Send + 'static,
     {
         let Some(opening) = self.inspected(fs) else {
-            return;
+            return false;
         };
         let (mut failed, mut looks) = (0, 0);
         // The path that was looked at last, when the folder is there no more.
         let mut looked = None;
         loop {
             match self.read_and_write(&opening, looked.as_deref(), failed + 1 == READINGS) {
-                Step::Done => return,
+                Step::Done => return true,
+                Step::Untold => return false,
                 Step::Again => {
                     failed += 1;
                     std::thread::sleep(PAUSE);
                 }
-                Step::Look(_) if looks == LOOKS => return,
+                Step::Look(_) if looks == LOOKS => return false,
                 Step::Look(moved) => {
                     looks += 1;
                     let Some(looking) = Looking::begin(&self.projects.looking) else {
-                        return;
+                        return false;
                     };
                     if copied(&moved.had, looking, status.clone(), bound) {
                         lock(&self.projects.list).copied(moved.project);
@@ -345,6 +409,8 @@ impl<D: Disk> Registering<D> {
     fn inspected(&self, fs: &mut impl ExplorerFs) -> Option<Opening> {
         let folder = Inspected::inspect(&self.opened.path, fs).ok()?;
         (folder.folder().chain() == self.opened.chain).then_some(())?;
+        // A folder that took the place of one that is trusted for this run is found out here.
+        let _ = self.projects.trust(&folder);
         // Without a data folder no file gets it.
         let keep = self.opened.remember && self.projects.profile.is_some();
         Some(Opening::new(folder, new_id()?, self.at_ms, keep))
@@ -377,7 +443,7 @@ impl<D: Disk> Registering<D> {
             )
         };
         crate::writes::run(profile, writer.as_ref(), ProfileFile::Projects, job)
-            .unwrap_or(Step::Done)
+            .unwrap_or(Step::Untold)
     }
 }
 
@@ -392,9 +458,9 @@ fn step<D: Disk>(
 ) -> Step {
     let (saved, expect) = match read(profile) {
         Ok(read) => read,
-        Err(Failed::ForNow) if !last => return Step::Again,
+        Err(why) if why.may_pass() && !last => return Step::Again,
         Err(_) => {
-            lock(shared).unreadable(opening);
+            lock(shared).unreadable(opening, seat);
             return Step::Done;
         }
     };
@@ -408,7 +474,7 @@ fn step<D: Disk>(
             // Whoever asks for the list does not wait for the disk.
             drop(list);
             let written = match write(profile, &plan.file, &expect) {
-                Err(Failed::ForNow) if !last => return Step::Again,
+                Err(why) if why.may_pass() && !last => return Step::Again,
                 written => written.is_ok(),
             };
             list = lock(shared);
@@ -428,6 +494,15 @@ enum Failed {
     ForGood,
     /// It changed meanwhile, or the system refused: a moment later it may work.
     ForNow,
+    /// It may have been written all the same, and could not be read since.
+    InDoubt,
+}
+
+impl Failed {
+    /// Whether one more try may end better.
+    fn may_pass(self) -> bool {
+        self != Self::ForGood
+    }
 }
 
 impl From<FsError> for Failed {
@@ -463,8 +538,15 @@ fn write<D: Disk>(profile: &Profile<D>, index: &Index, expect: &Expect) -> Resul
         return Err(Failed::ForGood);
     }
     let bytes = text.as_bytes();
-    profile.write(ProfileFile::Projects, bytes, expect, limits::PROJECTS)?;
-    Ok(())
+    match profile.write(ProfileFile::Projects, bytes, expect, limits::PROJECTS) {
+        // What is in the file now says whether it was written.
+        Err(FsError::Unconfirmed) => match read(Some(profile)) {
+            Ok((now, _)) if now == *index => Ok(()),
+            Ok((_, now)) if now == *expect => Err(Failed::ForNow),
+            _ => Err(Failed::InDoubt),
+        },
+        written => written.map(|_| ()).map_err(Failed::from),
+    }
 }
 
 /// Whether the folder `had` is at the path that a project had, so that its drive was copied.

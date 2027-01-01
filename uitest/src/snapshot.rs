@@ -6,6 +6,8 @@
 //! line feed, so a baseline diff reads line by line. Two snapshots match when they list the
 //! same ids with the same role, name, states and `live`, their bounds differ by at most
 //! [`TOLERANCE`] logical pixels in each value, and the selected state fields are equal.
+use std::path::{Path, PathBuf};
+
 use serde_json::{Map, Value, json};
 
 /// The largest difference, in logical pixels, between matching bounds values.
@@ -177,13 +179,82 @@ fn hide_times(element: &mut Value) {
     }
 }
 
+/// Takes the machine out of a snapshot, which goes to the repository. The folder of the `project` is
+/// `<project>` in every string of it, and the folder that one is in `<temp>`. `Err` when it still has
+/// one of `folders`, such as the person's own, however it is written there: the ids of the elements
+/// and the names of the state's fields that do, never the texts.
+pub fn hide_machine(
+    snapshot: &mut Value,
+    project: Option<&Path>,
+    folders: &[PathBuf],
+) -> Result<(), Vec<String>> {
+    if let Some(project) = project {
+        replace_text(snapshot, &project.to_string_lossy(), r"<temp>\<project>");
+        if let Some(name) = project.file_name() {
+            replace_text(snapshot, &name.to_string_lossy(), "<project>");
+        }
+    }
+    let folders = folders.iter().map(|folder| {
+        let folder = plain(&folder.to_string_lossy());
+        let folder = folder.trim_start_matches(r"\\?\");
+        folder.trim_end_matches('\\').to_owned()
+    });
+    let folders: Vec<String> = folders.filter(|folder| !folder.is_empty()).collect();
+    let elements = snapshot["elements"].as_array().into_iter().flatten();
+    let elements = elements.map(|element| (element["id"].as_str().unwrap_or_default(), element));
+    let fields = snapshot["state"].as_object().into_iter().flatten();
+    let fields = fields.map(|(field, value)| (field.as_str(), value));
+    let left = elements.chain(fields);
+    let left = left.filter(|(_, value)| holds(value, &folders));
+    let left: Vec<String> = left.map(|(id, _)| id.to_owned()).collect();
+    if left.is_empty() { Ok(()) } else { Err(left) }
+}
+
 /// Replaces `from` with `to` in every string of `value`, keys excepted.
-pub fn replace_text(value: &mut Value, from: &str, to: &str) {
+fn replace_text(value: &mut Value, from: &str, to: &str) {
     match value {
-        Value::String(text) if text.contains(from) => *text = text.replace(from, to),
+        Value::String(text) => {
+            let written = as_written(text);
+            if written.contains(from) {
+                *text = written.replace(from, to);
+            }
+        }
         Value::Array(items) => items.iter_mut().for_each(|v| replace_text(v, from, to)),
         Value::Object(map) => map.values_mut().for_each(|v| replace_text(v, from, to)),
         _ => {}
+    }
+}
+
+/// `text` without the characters that nobody sees, with which a question of the interface keeps a
+/// path whole: each space there is two of them, and a part that is written from the right has one
+/// after it.
+fn as_written(text: &str) -> String {
+    let spaces = ["\u{200b}\u{a0}", "\u{200b}\u{2007}"];
+    let mut written = text.replace('\u{200e}', "");
+    for space in spaces {
+        written = written.replace(space, " ");
+    }
+    written
+}
+
+/// `text` as paths are compared: in one letter case, with one separator.
+fn plain(text: &str) -> String {
+    as_written(text).replace('/', "\\").to_lowercase()
+}
+
+/// Whether a string of `value`, a key included, has one of `folders` ([`plain`]).
+fn holds(value: &Value, folders: &[String]) -> bool {
+    let has = |text: &str| {
+        let text = plain(text);
+        folders.iter().any(|folder| text.contains(folder.as_str()))
+    };
+    match value {
+        Value::String(text) => has(text),
+        Value::Array(items) => items.iter().any(|item| holds(item, folders)),
+        Value::Object(map) => map
+            .iter()
+            .any(|(key, item)| has(key) || holds(item, folders)),
+        _ => false,
     }
 }
 
@@ -521,13 +592,67 @@ mod tests {
     }
 
     #[test]
-    fn a_varying_name_is_replaced_in_every_string() {
-        let mut value = json!({"a": "Projeto: geppio-test-ui-9", "b": ["geppio-test-ui-9", 3]});
-        replace_text(&mut value, "geppio-test-ui-9", "<project>");
+    fn the_folder_of_the_project_is_hidden_in_every_string() {
+        let folder = r"C:\some one\Temp\geppio-test-ui-9";
+        // As a question draws it: whole words, and a part of the other direction in its order.
+        let drawn = "C:\\some\u{200b}\u{a0}one\\\u{200e}Temp\\geppio-test-ui-9";
+        let mut value = json!({
+            "a": "Projeto: geppio-test-ui-9",
+            "b": ["geppio-test-ui-9", 3],
+            "c": format!(r"{folder} e {folder}\src"),
+            "d": drawn,
+            "e": "1\u{a0}000",
+        });
+        assert_eq!(
+            hide_machine(&mut value, Some(Path::new(folder)), &[]),
+            Ok(())
+        );
         assert_eq!(
             value,
-            json!({"a": "Projeto: <project>", "b": ["<project>", 3]})
+            json!({
+                "a": "Projeto: <project>",
+                "b": ["<project>", 3],
+                "c": r"<temp>\<project> e <temp>\<project>\src",
+                "d": r"<temp>\<project>",
+                "e": "1\u{a0}000",
+            })
         );
+    }
+
+    /// However it is written there.
+    #[test]
+    fn a_result_that_still_has_a_folder_of_the_machine_is_refused() {
+        let folders = [r"C:\Users\Some One", r"\\?\D:\Temp\", ""];
+        let folders = folders.map(PathBuf::from);
+        let project = Path::new(r"D:\Temp\geppio-test-ui-9");
+        let snapshot = |name: &str, field: Value| {
+            json!({
+                "elements": [
+                    {"id": "clean", "name": r"D:\Projects"},
+                    {"id": "shown", "name": name},
+                ],
+                "state": {"documents": field, "theme": "dark"},
+            })
+        };
+        let left = |mut snapshot: Value| hide_machine(&mut snapshot, Some(project), &folders);
+        let clean = json!(["notes.txt"]);
+        assert_eq!(
+            left(snapshot(r"D:\Temp\geppio-test-ui-9\src", clean.clone())),
+            Ok(())
+        );
+        for name in [
+            r"C:\Users\Some One",
+            "c:/users/some one/project",
+            "In C:\\Users\\Some\u{200b}\u{a0}One\\project",
+            r"D:\TEMP\another",
+        ] {
+            let found = left(snapshot(name, clean.clone()));
+            assert_eq!(found, Err(vec!["shown".to_owned()]), "{name}");
+        }
+        for field in [json!([{"path": r"D:\Temp\x"}]), json!({r"D:\Temp\x": 1})] {
+            let found = left(snapshot("Notes", field.clone()));
+            assert_eq!(found, Err(vec!["documents".to_owned()]), "{field}");
+        }
     }
 
     #[test]

@@ -3,9 +3,9 @@
 //! window's stack ([`geppui::layers`]) in bands of GeppIO's own, above every band of the library's
 //! components, and so also above an open menu or dialog.
 //!
-//! These bands are for GeppIO's code. The values from 200 are left for the layer that protects an
-//! approval screen, which nothing else may stand above; a plugin is to name a narrower type, which
-//! holds neither.
+//! These bands are for GeppIO's code; a plugin is to name a narrower type, which does not hold them.
+//! Above all of them, and above whatever another part draws, is the question by which a person
+//! allows something ([`crate::protected`]): the library gives nobody a band as high.
 use geppui::automation::AutomationId;
 use geppui::layers::{Band, Layer, layer};
 use gpui::{Div, InteractiveElement, IntoElement, Stateful, Styled, div};
@@ -151,7 +151,6 @@ mod tests {
             DRAG_LABEL,
             COVER,
             SWAP_LABEL,
-            Band::new(199),
         ];
         assert!(from_back_to_front.is_sorted_by(|below, above| below < above));
     }

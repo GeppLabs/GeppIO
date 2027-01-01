@@ -620,6 +620,7 @@ impl Workbench {
         push("project-browse", open);
         push("project-standalone", !standalone_locked);
         push("project-close", open && !locked);
+        push("project-manage", true);
         push("workspace-remember", !remember_locked);
         push(
             "workspace-restore",
@@ -705,6 +706,12 @@ impl Workbench {
                     .into_any_element(),
             );
         }
+        out.push(
+            menu_item("project-manage", tr.t(Msg::ProjectManage))
+                .icon("rectangle-stack")
+                .on_click(cx.listener(|this, _, _, cx| this.manage_projects(cx)))
+                .into_any_element(),
+        );
         out.push(
             div()
                 .flex()

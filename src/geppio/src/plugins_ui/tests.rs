@@ -7,7 +7,7 @@ use std::pin::pin;
 use std::sync::mpsc::{Receiver, channel};
 use std::task::{Context as Task, Waker};
 
-use geppio_app_core::plugins::{Installed, Known};
+use geppio_app_core::plugins::{Installed, Known, listed_as};
 use geppio_plugin_api::Locale;
 use geppio_plugin_engine::EngineError;
 use geppui::testing::ViewTest;
@@ -16,7 +16,7 @@ use gpui::TestAppContext;
 use super::*;
 use crate::i18n::{Msg, Text, TextArg};
 use crate::options::Options;
-use crate::plugins_start::tests::{NOWHERE, PATIENCE, alone, had, known, ticker};
+use crate::plugins_start::tests::{NOWHERE, PATIENCE, alone, had, installation, known, ticker};
 use crate::plugins_start::{run, start_of};
 use crate::projects_fs::FILE;
 use crate::projects_fs::tests::plugins::Reader;
@@ -214,6 +214,40 @@ fn disabled_plugins_alone_start_nothing_in_the_window(cx: &mut TestAppContext) {
     let read = app.read(|wb, _| wb.explorer.projects().readable());
     assert_eq!(read, None, "nobody needs the list of projects");
     assert_eq!(list(&root), SHARED);
+}
+
+/// One that was there before this start can be chosen at any time. The list may still name another
+/// by the id of one that is new, until it was read and has nothing of that.
+#[gpui::test]
+fn a_new_plugin_is_offered_only_once_the_list_forgot_another_with_its_id(cx: &mut TestAppContext) {
+    let root = testkit::Profile::create();
+    let before = Installed {
+        enabled: false,
+        ..ticker()
+    };
+    let new = Installed {
+        installation: installation(before.manifest.id().clone(), 2),
+        ..before.clone()
+    };
+    let there = || known([&before.installation]);
+    let had = Had {
+        known: there(),
+        ..had(vec![before.clone(), new.clone()])
+    };
+    let (app, _) = opened(cx, &root, false, had);
+    let projects = Projects::new(None, None);
+    let offered = || {
+        let offered = app.read(|wb, cx| wb.plugins.to_choose(&projects, cx));
+        let offered = offered.into_iter().map(|one| one.installation);
+        offered.collect::<Vec<_>>()
+    };
+    let all = [&before.installation, &new.installation];
+    let named = all.map(|one| listed_as(one).expect("a list can name it"));
+    assert_eq!(offered(), named[..1]);
+    projects.show_to(Plugins::default(), Viewers::new(all, &there()));
+    assert_eq!(offered(), named[..1]);
+    projects.load();
+    assert_eq!(offered(), named);
 }
 
 /// It could run, but nobody read whether it is the one that the files mean.

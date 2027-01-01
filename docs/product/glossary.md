@@ -21,6 +21,8 @@ One English term in code; one English and one pt-BR term in the interface.
 | The open folder | `project` | Project | Projeto |
 | The projects GeppIO knows | `projects` | Projects | Projetos |
 | Whether the person trusts a project | `trust` | Trusted · Restricted | Confiável · Restrito |
+| Who may see a project | `visibility` | Only GeppIO · Chosen plugins · All plugins | Só o GeppIO · Plugins escolhidos · Todos os plugins |
+| A change or an answer that is not in its file | `not_saved` | Not saved · could not be saved | Não salvo · não foi possível salvar |
 | The projects a plugin may know of | `views` | Shared projects | Projetos compartilhados |
 | A file opened without a project | `single_file` | Single file | Arquivo avulso |
 | Explorer | `explorer` | Explorer | Explorador |

@@ -2,7 +2,7 @@
 //! is, who created it, who may see it and whether the person trusts it. Its stored form is
 //! `projects.json` in the data folder ([`codec`], `docs/architecture/data.md`). The
 //! application registers in it the folders that the person opens, and makes of it what each plugin
-//! may see (its `projects_fs`). Nothing shows the list or gives trust yet.
+//! may see (its `projects_fs`), and shows it in the window "Projects", where the person decides.
 //!
 //! **A record, never a permission.** An entry holds what was seen when its folder was last
 //! registered. Whoever acts on one (gives a plugin its path, starts a program in it) inspects
@@ -44,9 +44,8 @@
 //! the id.
 //!
 //! **What whoever uses the list has to add**, since this module cannot (the application's
-//! `projects_fs` does the parts on a registration, on a copied drive and on a trust that ended,
-//! for the folders that the person opens, and on an installation that is gone, as it reads the
-//! list for the plugins):
+//! `projects_fs` does it, but for the start of a program and for an uninstall, which nothing in
+//! the application does yet):
 //! - *to register a folder,* only the one that is open is registered: its path is inspected
 //!   again, and nothing is when another folder has taken it meanwhile;
 //! - *to give trust,* whoever asked the person keeps the [`Inspected`] that the question showed,
@@ -68,9 +67,7 @@
 //!   drive put in during the run can have the same serial number and give a folder the same
 //!   index and creation time;
 //! - *a restriction* (a trust that ended or was taken back, a sharing that was taken back) that
-//!   could not be saved outlives every new reading of the file, and the person is told. *Nobody
-//!   does it for a sharing yet:* until then one that was taken back, and could not be saved, is
-//!   there again at the next reading. With
+//!   could not be saved outlives every new reading of the file, and the person is told. With
 //!   "Remember project" off it is still written to an entry that exists, though neither the path
 //!   nor the moment is;
 //! - *an installation the host does not have* is taken out at its uninstall and when the list is

@@ -2,6 +2,16 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.131
+
+- **"Manage projects…", in the project's menu, opens a window with the projects that GeppIO knows:** each with its path, whether you trust it and who can see it. The menu of a row trusts a project, says who can see it, stops trusting it, stops sharing it and removes it from the list; its folder stays on disk. It also opens while no folder is open.
+- **A project is trusted only by you, and GeppIO asks first.** The question hangs from the title bar with GeppIO's mark, and everything else darkens. It says what you allow, shows the folder's name and its whole path, and asks who can see the project: only GeppIO, the plugins that you choose, or all of them. "Trust", or "Save" for a project that you trust already, can be pressed after a second in which you press nothing; in a window with no room for all that you allow, once you have scrolled through it. "Not now" and Escape answer at once, and a click outside does not close it.
+- **If the folder is not the same one when you answer, or you stopped trusting or sharing the project meanwhile, nothing new is allowed.** What you allow for good counts once it is saved, and what you take away counts at once. If what you took away cannot be saved, the bell says so, and so does the row of a project that is still in the list; it then lasts only until GeppIO closes. If you close GeppIO right after, it waits a moment for that to be saved, and tells you before it closes when it could not be.
+- **On a drive whose folders cannot be told apart for good,** such as most USB sticks, or with "Remember project and saved tabs" off, the answer lasts until GeppIO closes. GeppIO holds the folder meanwhile, so Windows can neither eject that drive nor rename a folder that this one is in before you stop trusting the project or GeppIO closes.
+- **A list of projects that is damaged can be replaced:** "Start a new list" keeps the old file beside the new one.
+- What a window shows over a comparison or over the scroll bar of the terminal's toolbar, such as a dialog, now takes the wheel and the presses there. Before, they reached what was below.
+- No plugin can be installed yet, so trusting or sharing a project gives nothing to anybody today.
+
 ## 0.2.0-beta.130
 
 - **The ring that shows where the keyboard is fills nothing any more.** Around a control without a background of its own it was a block of one colour behind the words. In the light theme nobody could read them there: buttons such as "Cancel", the name of the project in the title bar, the list of apps, the library of bars, the catalog, the compositions, the changes and the history of Git, the results of a search in the project. It is a line around the control now, and at the edge of a list or of the main area it lies inside, so that no side of it is cut. Elsewhere a control with a background of its own looks as before, but for a composition in the catalog.

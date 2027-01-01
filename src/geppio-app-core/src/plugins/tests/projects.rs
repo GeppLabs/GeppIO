@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use geppio_core::digest::sha256_hex;
-use geppio_core::projects::{Index, PROJECTS, Project, Trust};
+use geppio_core::projects::{Chosen, Index, PROJECTS, Project, Trust, Visibility};
 use geppio_plugin_api::protocol::{Event, ReplyError};
 use geppio_plugin_api::{Budget, Capability, Json, ProjectKey, limits};
 use geppio_plugin_host::broker::{Give, QUEUED_BYTES};
@@ -187,6 +187,41 @@ fn the_list_forgets_what_was_shared_with_a_plugin_that_is_gone() {
     assert!(keep(&Viewers::new([], &known([])), &mut index));
     let seen = views(&index, &both);
     assert!(both.iter().all(|one| names(seen.of(one)) == ["all"]));
+}
+
+/// Once the list was cleaned, what it names from then on was given to those that are there now.
+/// The same of what the person gave to some of them without the list.
+#[test]
+fn a_choice_forgets_the_plugins_that_are_gone() {
+    let (here, gone) = (tasks(1), tasks(2));
+    let named = |all: &[&Installation]| {
+        let named = all.iter().map(|one| listed_as(one).unwrap());
+        Visibility::Chosen(Chosen::new(named.collect()).unwrap())
+    };
+    let viewers = Viewers::new([&here], &known([&here]));
+    assert_eq!(viewers.left_of(&named(&[&here, &gone])), named(&[&here]));
+    assert_eq!(viewers.left_of(&named(&[&gone])), Visibility::Core);
+    for who in [Visibility::Core, Visibility::Creator, Visibility::All] {
+        assert_eq!(viewers.left_of(&who), who);
+    }
+    let nobody_knows = Viewers::new([&here], &Known::Unread);
+    assert_eq!(nobody_knows.left_of(&named(&[&gone])), named(&[&gone]));
+}
+
+#[test]
+fn a_new_plugin_can_be_chosen_once_the_list_was_cleaned() {
+    let (one, two) = (tasks(1), tasks(2));
+    let new = listed_as(&one).unwrap();
+    let viewers = Viewers::new([&one, &two], &known([&two]));
+    assert!(!viewers.may_be_chosen(&new));
+    let settled = viewers.settled();
+    assert!(settled.may_be_chosen(&new) && settled.may_be_chosen(&listed_as(&two).unwrap()));
+    assert_eq!(settled, Viewers::new([&one, &two], &known([&two, &one])));
+    // One that does not run now is chosen when it runs again.
+    assert!(!settled.may_be_chosen(&listed_as(&tasks(3)).unwrap()));
+    // While nobody knows what is installed, none can be.
+    let unread = Viewers::new([&one], &Known::Unread).settled();
+    assert!(!unread.may_be_chosen(&new));
 }
 
 /// The record of the plugins was not read: that says of none of them that it is gone. A plugin

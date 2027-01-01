@@ -27,6 +27,7 @@ use gpui::{
 
 use crate::compositions_fs::{LayoutFileError, read_layout_file};
 use crate::i18n::{I18n, Msg, Preference, Text, Tr};
+use crate::projects_view::ProjectsView;
 use crate::workbench::{VERSION, Workbench};
 
 /// The open header panel.
@@ -40,6 +41,8 @@ pub enum Menu {
     Rename,
     Info,
     Plugins,
+    /// "Projects": the projects that GeppIO knows ([`crate::projects_view`]).
+    Projects,
     /// "Aplicativos": every app with its pin, under the switcher's chevron.
     Apps,
     /// The editor's "Organizar abas" menu.
@@ -61,6 +64,8 @@ pub struct Panels {
     pub project_anchor: AnchorHandle,
     pub rename_field: Entity<TextField>,
     pub rename_error: bool,
+    /// The window of [`Menu::Projects`], as long as that is the open panel.
+    pub projects: Option<Entity<ProjectsView>>,
     /// Focus to return to when the panel closes (its trigger).
     pub trigger: Option<FocusHandle>,
 }
@@ -88,6 +93,7 @@ impl Panels {
             project_anchor: AnchorHandle::default(),
             rename_field,
             rename_error: false,
+            projects: None,
             trigger: None,
         }
     }
@@ -215,10 +221,20 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let tr = crate::i18n::tr(cx);
+        if self.menu != Some(Menu::Projects) {
+            self.panels.projects = None;
+        }
         let Some(menu) = self.menu else {
             return Vec::new();
         };
         vec![match menu {
+            Menu::Projects => {
+                let view = self.projects_dialog();
+                return view
+                    .map(IntoElement::into_any_element)
+                    .into_iter()
+                    .collect();
+            }
             Menu::Profile => self.profile_menu(m, t, tr, cx),
             Menu::About => self.about_dialog(m, t, tr, window, cx),
             Menu::Settings => self.settings_dialog(m, t, tr, window, cx),
@@ -725,7 +741,7 @@ impl Workbench {
         let entries = visible.iter().enumerate().map(|(i, item)| {
             let number = item.number;
             let title = tr.arg(&item.title);
-            let time = format_time(item.at, tr.0 == crate::i18n::Locale::En);
+            let time = crate::bell_time::format_time(item.at, tr.0 == crate::i18n::Locale::En);
             div()
                 .flex()
                 .gap(m.px(4.0))
@@ -1275,47 +1291,5 @@ impl Workbench {
             });
         })
         .detach();
-    }
-}
-
-/// An entry's time as local wall-clock time, `14:05` in Portuguese and `02:05 PM` in English.
-/// Without a local conversion it falls back to UTC.
-fn format_time(at_ms: f64, english: bool) -> SharedString {
-    let (h, mi) = geppio_platform::local_hour_minute(at_ms).unwrap_or_else(|| {
-        let minutes = (at_ms / 60_000.0).floor() as i64;
-        (
-            (minutes / 60).rem_euclid(24) as u16,
-            minutes.rem_euclid(60) as u16,
-        )
-    });
-    SharedString::from(clock_text(h, mi, english))
-}
-
-/// `HH:MM` (24-hour) or `hh:MM AM/PM` (12-hour, as V8 prints English with a plain space).
-fn clock_text(hour: u16, minute: u16, english: bool) -> String {
-    if english {
-        let h12 = if hour.is_multiple_of(12) {
-            12
-        } else {
-            hour % 12
-        };
-        let half = if hour < 12 { "AM" } else { "PM" };
-        format!("{h12:02}:{minute:02} {half}")
-    } else {
-        format!("{hour:02}:{minute:02}")
-    }
-}
-
-#[cfg(test)]
-mod clock_tests {
-    use super::clock_text;
-
-    #[test]
-    fn times_follow_the_twelve_and_twenty_four_hour_formats() {
-        assert_eq!(clock_text(17, 5, false), "17:05");
-        assert_eq!(clock_text(17, 5, true), "05:05 PM");
-        assert_eq!(clock_text(0, 0, true), "12:00 AM");
-        assert_eq!(clock_text(12, 30, true), "12:30 PM");
-        assert_eq!(clock_text(9, 7, false), "09:07");
     }
 }

@@ -190,6 +190,12 @@ pub fn status(path: &str) -> Result<Option<Stat>, ExplorerError> {
     Ok(status.map(stat_of))
 }
 
+/// The folder at `path` held open, when it is the first one that `chain` records: other programs
+/// go on doing with it what they like ([`geppio_platform::hold_folder`]).
+pub fn hold(path: &str, chain: &str) -> Option<geppio_platform::HeldFolder> {
+    geppio_platform::hold_folder(&verbatim(path).ok()?, frozen_identity(chain)?)
+}
+
 /// What stands in the way to an object, where the folders above it should be.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InTheWay {

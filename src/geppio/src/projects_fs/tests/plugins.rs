@@ -106,7 +106,7 @@ impl Reader {
     }
 }
 
-fn own() -> Installation {
+pub(super) fn own() -> Installation {
     installation(
         geppio_plugin_api::PluginId::parse("acme.reader").unwrap(),
         1,
@@ -114,7 +114,7 @@ fn own() -> Installation {
 }
 
 /// The reader over the list of `run`, which nobody read for it yet.
-fn reader(run: &Run) -> Reader {
+pub(super) fn reader(run: &Run) -> Reader {
     let plugins = Plugins::default();
     let own = own();
     let viewers = Viewers::new([&own], &known([&own]));
@@ -122,9 +122,9 @@ fn reader(run: &Run) -> Reader {
     Reader::on(&plugins, &own)
 }
 
-/// The file says that every plugin sees each project of it, which nothing in the application can
-/// do yet.
-fn share_all(run: &Run) {
+/// The file says that every plugin sees each project of it, as another running copy of the
+/// application would have written it.
+pub(super) fn share_all(run: &Run) {
     let text = String::from_utf8(run.bytes().unwrap()).unwrap();
     let shared = text.replace(r#""visibility":"core""#, r#""visibility":"all""#);
     assert_ne!(shared, text);
@@ -132,7 +132,7 @@ fn share_all(run: &Run) {
 }
 
 /// The file says that [`own`] sees each project of it, and every other plugin none.
-fn share_with_own(run: &Run) {
+pub(super) fn share_with_own(run: &Run) {
     let text = String::from_utf8(run.bytes().unwrap()).unwrap();
     let own = own();
     let named = format!(
@@ -146,7 +146,7 @@ fn share_with_own(run: &Run) {
 }
 
 /// The next run, with the folder [`APP`] in its list, trusted and shared, and [`SITE`] in none.
-fn shared(tag: &str) -> Run {
+pub(super) fn shared(tag: &str) -> Run {
     let run = Run::new(tag);
     run.drives.put(APP, 11);
     run.drives.put(SITE, 12);
@@ -156,7 +156,7 @@ fn shared(tag: &str) -> Run {
     run.another()
 }
 
-fn one(name: &str, trusted: bool) -> Option<Vec<(String, bool)>> {
+pub(super) fn one(name: &str, trusted: bool) -> Option<Vec<(String, bool)>> {
     Some(vec![(name.to_owned(), trusted)])
 }
 

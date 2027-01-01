@@ -152,9 +152,9 @@ fn no_more_openings_wait_than_a_list_has_projects() {
     let path = |n: usize| format!(r"C:\work\{n}");
     for n in 0..=PROJECTS {
         run.drives.put(&path(n), 5000 + n as u64);
-        let opening = run.opens(&path(n), false);
-        let opening = opening.inspected(&mut run.drives.clone()).unwrap();
-        lock(&run.projects.list).unreadable(&opening);
+        let registering = run.opens(&path(n), false);
+        let opening = registering.inspected(&mut run.drives.clone()).unwrap();
+        lock(&run.projects.list).unreadable(&opening, registering.seat);
     }
     run.drives.put(SITE, 12);
     run.open(SITE);

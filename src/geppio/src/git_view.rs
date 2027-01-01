@@ -36,9 +36,9 @@ use geppui::{
     icon, titled,
 };
 use gpui::{
-    AnyElement, Context, Div, FocusHandle, Hsla, InteractiveElement, IntoElement, KeyDownEvent,
-    ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px, uniform_list,
+    AnyElement, Context, DispatchPhase, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
+    KeyDownEvent, ParentElement, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, prelude::FluentBuilder, px, uniform_list,
 };
 
 use crate::disk_follow::disk_now;
@@ -156,8 +156,8 @@ pub struct GitUi {
     /// the pointer is over it, and a slider drag (the side, the pointer's x and the offset when
     /// it began).
     pub(crate) diff_left: f32,
-    diff_hover: bool,
-    diff_drag: Option<(usize, f32, f32)>,
+    pub(crate) diff_hover: bool,
+    pub(crate) diff_drag: Option<(usize, f32, f32)>,
     /// What runs a status, comparison or index action off the UI thread.
     pub(crate) runner: git_fs::Runner,
     /// The status queries, for the timed runs, and the panels drawn while one runs.
@@ -1304,13 +1304,15 @@ impl Workbench {
             let view = cx.entity().downgrade();
             let areas = areas.clone();
             gpui::canvas(
-                |_, _, _| {},
-                move |bounds, _, window, _| {
+                // What is over the comparison, such as a menu, a dialog or a question, keeps the
+                // pointer: the listeners below are the window's and hear it wherever it is.
+                |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+                move |bounds, hitbox, window, _| {
                     let m_scale = f32::from(bounds.size.height) / host_h;
                     let css_x = move |x: gpui::Pixels| f32::from(x - bounds.origin.x) / m_scale;
-                    let view_wheel = view.clone();
-                    window.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
-                        if phase != gpui::DispatchPhase::Capture || !bounds.contains(&e.position) {
+                    let (view_wheel, under) = (view.clone(), hitbox.clone());
+                    window.on_mouse_event(move |e: &gpui::ScrollEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture || !under.should_handle_scroll(window) {
                             return;
                         }
                         let delta = e.delta.pixel_delta(px(line_h * m_scale));
@@ -1328,13 +1330,13 @@ impl Workbench {
                         });
                         cx.stop_propagation();
                     });
-                    let view_move = view.clone();
+                    let (view_move, under) = (view.clone(), hitbox.clone());
                     let areas_move = areas.clone();
-                    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, _, cx| {
-                        if phase != gpui::DispatchPhase::Bubble {
+                    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Bubble {
                             return;
                         }
-                        let hovered = bounds.contains(&e.position);
+                        let hovered = under.is_hovered(window);
                         let _ = view_move.update(cx, |this, cx| {
                             if let Some((side, start, left)) = this.git.diff_drag {
                                 if e.pressed_button != Some(gpui::MouseButton::Left) {
@@ -1358,10 +1360,10 @@ impl Workbench {
                     });
                     let view_down = view.clone();
                     let areas_down = areas.clone();
-                    window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, _, cx| {
-                        if phase != gpui::DispatchPhase::Capture
+                    window.on_mouse_event(move |e: &gpui::MouseDownEvent, phase, window, cx| {
+                        if phase != DispatchPhase::Capture
                             || e.button != gpui::MouseButton::Left
-                            || !bounds.contains(&e.position)
+                            || !hitbox.is_hovered(window)
                         {
                             return;
                         }
@@ -1384,9 +1386,7 @@ impl Workbench {
                     });
                     let view_up = view.clone();
                     window.on_mouse_event(move |e: &gpui::MouseUpEvent, phase, _, cx| {
-                        if phase == gpui::DispatchPhase::Bubble
-                            && e.button == gpui::MouseButton::Left
-                        {
+                        if phase == DispatchPhase::Bubble && e.button == gpui::MouseButton::Left {
                             let _ = view_up.update(cx, |this, cx| {
                                 if this.git.diff_drag.take().is_some() {
                                     cx.notify();

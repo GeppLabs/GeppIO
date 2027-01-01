@@ -22,7 +22,7 @@ fn nothing_is_read_before_a_folder_is_opened_or_a_plugin_is_to_run() {
     second.closes();
     drop(second);
     assert_eq!((run.listed(), run.problems()), (None, vec![]));
-    assert!(!run.projects.registering());
+    assert!(!run.projects.working());
     assert_eq!(run.disk.touched(), Vec::<String>::new());
 }
 

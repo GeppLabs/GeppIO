@@ -1,8 +1,9 @@
 //! The list of projects on a disk in memory, with folders that a table names. The file is in
 //! `file.rs`, what waits and the preference in `waiting.rs`, trust and copied drives in
-//! `trust.rs`, what the plugins see in `plugins.rs`. The windows, on the real disk, are in
-//! `explorer_view/opening/tests.rs`.
+//! `trust.rs`, what the person decides in `decisions.rs`, what the plugins see in `plugins.rs`.
+//! The windows, on the real disk, are in `explorer_view/opening/tests.rs`.
 
+mod decisions;
 mod file;
 pub(crate) mod plugins;
 mod trust;
@@ -142,10 +143,10 @@ impl Run {
         self.window.opens(opened, self.now.get())
     }
 
-    fn register(&self, registering: &Registering<MemoryDisk>) {
+    fn register(&self, registering: &Registering<MemoryDisk>) -> bool {
         let drives = self.drives.clone();
         let status = move |path: &str| Ok(drives.at(path));
-        registering.run(&mut self.drives.clone(), status, BOUND);
+        registering.run(&mut self.drives.clone(), status, BOUND)
     }
 
     fn open(&self, path: &str) {
@@ -180,8 +181,8 @@ impl Run {
         }
     }
 
-    /// The file says that the person trusts every project of it, which nothing in the
-    /// application can do yet.
+    /// The file says that the person trusts every project of it, as another running copy of the
+    /// application would have written it.
     fn trust_all(&self) {
         let text = String::from_utf8(self.bytes().unwrap()).unwrap();
         self.rewrite(trusting(&text).as_bytes());
@@ -258,7 +259,7 @@ fn a_folder_that_took_the_path_is_not_registered_as_the_open_one() {
         if index == 11 {
             run.drives.put(r"C:\work", 99);
         }
-        run.register(&registering);
+        assert!(!run.register(&registering), "nothing was read");
         assert_eq!((run.listed(), run.bytes()), (None, None), "{index}");
     }
     run.drives.remove(APP);
@@ -297,7 +298,7 @@ fn the_list_is_free_while_a_drive_is_asked() {
     run.trust_all();
     run.drives.rename(APP, SITE);
     let registering = run.opens(SITE, true);
-    assert!(run.projects.registering());
+    assert!(run.projects.working());
     let (list, drives) = (Arc::clone(&run.projects.list), run.drives.clone());
     let status = move |path: &str| {
         assert!(list.try_lock().is_ok());
@@ -308,8 +309,13 @@ fn the_list_is_free_while_a_drive_is_asked() {
     assert_eq!(asking.1, 3, "the folder and the two above it");
     // An answer that failed there would have ended the trust.
     assert!(trusts(&run.saved(), 0));
+    assert!(run.projects.writing());
     drop(registering);
-    assert!(!run.projects.registering());
+    assert!(!run.projects.working() && !run.projects.writing());
+    let looks = run.projects.works();
+    assert!(run.projects.working() && !run.projects.writing());
+    drop(looks);
+    assert!(!run.projects.working());
 }
 
 /// Each registration of a run is one job of the writer, and the drive is asked outside it.

@@ -13,6 +13,8 @@
 //! - [`files`]: reads opened as the object itself, for a grant-bound read.
 //! - [`listing`]: a folder listed through its own handle, with the status of each entry asked
 //!   by its name there, and its files opened to read by their names there.
+//! - [`held`]: a folder held open while something said about it holds, which hinders nobody in
+//!   it, and whether its drive's numbers tell folders apart for good.
 //! - [`pin`]: a folder held open for a write, and the renames, removals and exclusive
 //!   creations checked against it.
 //! - [`watch`]: a folder watched for changes, whoever makes them, reported as names to look at
@@ -60,6 +62,7 @@ pub mod digest;
 pub mod engine;
 pub mod environment;
 pub mod files;
+pub mod held;
 pub mod identity;
 pub mod listing;
 pub mod memory;
@@ -80,6 +83,7 @@ mod wide;
 
 pub use dialogs::{Window, active_window, choose, confirm};
 pub use files::{GrantedOpen, open_read, open_read_granted};
+pub use held::{HeldFolder, hold_folder};
 pub use identity::{
     DIRECTORY, Identity, NOT_LOCAL, QueryFailed, REPARSE_POINT, Stamp, Status, file_identity,
     file_stamp, file_status, handle_identity, handle_stamp, handle_status, name_surrogate,

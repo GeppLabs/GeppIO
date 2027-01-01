@@ -113,6 +113,22 @@ impl Scratch {
         made
     }
 
+    /// Gives the empty folder `folder`, relative to the scratch folder, a reparse point that names
+    /// no other object, of no program's.
+    pub(crate) fn mark_in_place(&self, folder: &str) {
+        use crate::identity::windows::{SHARE_ALL, open_as_itself};
+        const GENERIC_WRITE: u32 = 0x4000_0000;
+        let path = crate::wide::WideString::path(&self.path(folder)).expect("a path");
+        let made = open_as_itself(&path, GENERIC_WRITE, SHARE_ALL).expect("the folder");
+        // `REPARSE_GUID_DATA_BUFFER`: a tag that is not the system's, the length of what follows
+        // the owner's id, the id and that.
+        let mut data = 0x0000_4747_u32.to_le_bytes().to_vec();
+        data.extend([4, 0, 0, 0]);
+        data.extend([0x47; 16]);
+        data.extend([1; 4]);
+        assert!(set_link(&made, &data), "a mark on {folder}");
+    }
+
     /// Makes the file `file`, relative to the scratch folder, a link in its place: it stays the
     /// same object of the volume. It is a link of the system's Linux programs, which needs no
     /// right that a symbolic one does and which Windows itself does not know how to follow.

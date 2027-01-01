@@ -6,6 +6,7 @@ mod app_state;
 mod areas;
 mod automation;
 mod bars;
+mod bell_time;
 mod catalog;
 mod catalog_category;
 #[cfg(any(test, feature = "automation"))]
@@ -75,6 +76,7 @@ mod prefs;
 mod presentations_view;
 mod project_told;
 mod projects_fs;
+mod projects_view;
 mod quick_open_view;
 mod rail_frame;
 mod recovery_io;

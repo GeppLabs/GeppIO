@@ -314,7 +314,7 @@ fn while_a_drive_gives_no_answer_no_other_old_path_is_looked_at() {
     let web = r"C:\work\web";
     run.drives.rename(THIRD, web);
     let saved = run.bytes();
-    run.open(web);
+    assert!(!run.register(&run.opens(web, true)), "not to the end");
     assert_eq!(run.bytes(), saved);
     assert_eq!(run.listed().unwrap(), [SITE, THIRD]);
     assert!(trusts(&run.saved(), 1));
@@ -365,7 +365,8 @@ fn a_look_counts_for_the_path_it_was_at() {
             }
         };
         let registering = run.opens(SITE, true);
-        registering.run(&mut run.drives.clone(), status, BOUND);
+        let read = registering.run(&mut run.drives.clone(), status, BOUND);
+        assert_eq!(read, !more);
         assert_eq!(asks.try_iter().collect::<Vec<_>>(), [APP, kept], "{more}");
         if more {
             // Yet another path: no more is asked, and nothing is registered.
@@ -404,7 +405,8 @@ fn a_copy_that_was_found_ends_the_trust_whatever_is_read_next() {
             Ok(of_index(if path == APP { 11 } else { 1 }).filter(|_| path != kept))
         };
         let registering = run.opens(SITE, true);
-        registering.run(&mut run.drives.clone(), status, BOUND);
+        let read = registering.run(&mut run.drives.clone(), status, BOUND);
+        assert!(read, "a file that nobody can read was read too");
         if damaged {
             assert_eq!(run.listed(), None);
             // The file is back, and the drive with the original is away.

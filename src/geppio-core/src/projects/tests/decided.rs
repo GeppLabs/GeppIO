@@ -202,6 +202,43 @@ fn narrowing_never_lets_anybody_see_more() {
     assert_eq!((refused, index), (Err(Undecided::NotListed), two()));
 }
 
+/// Whoever may see it now, and whoever is chosen: what is left is never more than either.
+#[test]
+fn what_is_left_of_a_choice_is_seen_by_those_in_both() {
+    let each = [
+        Visibility::Core,
+        Visibility::Creator,
+        Visibility::All,
+        chosen(&[1]),
+        chosen(&[2]),
+        chosen(&[1, 3]),
+        chosen(&[1, 2, 3]),
+    ];
+    let sees = |who: &Visibility| {
+        let mut index = two();
+        assert_eq!(index.allow(&agents(), who.clone()), Ok(()));
+        who_sees(&index, 1)
+    };
+    for now in &each {
+        for who in &each {
+            let mut index = two();
+            assert_eq!(index.allow(&agents(), now.clone()), Ok(()));
+            let project = &index.projects()[1];
+            let (id, left) = (project.id().clone(), project.left_of(who));
+            assert_eq!(index.narrow(&id, left), Ok(()), "{now:?} {who:?}");
+            let (before, chosen) = (sees(now), sees(who));
+            let both: Vec<u64> = before.into_iter().filter(|n| chosen.contains(n)).collect();
+            assert_eq!(who_sees(&index, 1), both, "{now:?} {who:?}");
+            reads_back(&index);
+        }
+    }
+    // A project of the person's own has no creator to be left.
+    assert_eq!(
+        two().projects()[0].left_of(&Visibility::Creator),
+        Visibility::Core
+    );
+}
+
 /// Its folder, opened again, is a new project with nothing decided.
 #[test]
 fn a_removed_project_is_gone_with_all_that_was_decided() {

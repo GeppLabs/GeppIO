@@ -7,7 +7,7 @@
 pub(crate) struct WideString(Vec<u16>);
 
 /// The verbatim prefix, which makes the wide file functions take a path as written.
-const VERBATIM: &str = r"\\?\";
+pub(crate) const VERBATIM: &str = r"\\?\";
 
 #[cfg_attr(not(windows), allow(dead_code))]
 impl WideString {

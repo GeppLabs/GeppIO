@@ -19,6 +19,8 @@ pub mod place;
 pub mod plugins;
 /// The window's project, and the one grant on its open folder.
 pub mod project;
+/// The questions by which a person allows something, and that only GeppIO asks.
+pub mod protected;
 /// Questions in the system's own windows: a message box, and the dialog that picks a folder.
 pub mod questions;
 /// A wake-up for a task, from any thread.

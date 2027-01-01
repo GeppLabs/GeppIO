@@ -483,11 +483,14 @@ impl Session {
             let state = s.request(json!({"cmd": "state"}), Duration::ZERO)?;
             let fields = s.fields.clone();
             let mut actual = snapshot::build(&tree, &state, &fields);
-            // The project folder's name changes every run; snapshots name it `<project>`.
-            if let Some(name) = s.project_folder().and_then(Path::file_name) {
-                let name = name.to_string_lossy().into_owned();
-                snapshot::replace_text(&mut actual, &name, "<project>");
-            }
+            // The project folder's name changes every run, and its path is this machine's.
+            let machine = machine_folders();
+            snapshot::hide_machine(&mut actual, s.project_folder(), &machine).map_err(|left| {
+                Failure::new(format!(
+                    "a path of this machine is in the result, which goes to the repository: {}",
+                    left.join("; ")
+                ))
+            })?;
             // An English launch shows no text left in Portuguese.
             if s.launch.language == Language::En {
                 let left = snapshot::untranslated_names(&actual);
@@ -574,6 +577,18 @@ impl Session {
     pub fn close(mut self) -> Result<(), Failure> {
         self.quit()
     }
+}
+
+/// The folders of this machine that no result may have: the person's and the temporary one, as the
+/// system names them and as they are without links and short names.
+fn machine_folders() -> Vec<PathBuf> {
+    let named = [std::env::home_dir(), Some(std::env::temp_dir())];
+    let mut folders: Vec<PathBuf> = named.into_iter().flatten().collect();
+    let resolved = folders
+        .iter()
+        .filter_map(|folder| folder.canonicalize().ok());
+    folders.extend(resolved.collect::<Vec<_>>());
+    folders
 }
 
 impl Drop for Session {

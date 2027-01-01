@@ -95,6 +95,8 @@ mod tests_status;
 #[cfg(test)]
 mod tests_surfaces;
 #[cfg(test)]
+mod tests_through;
+#[cfg(test)]
 mod tests_toast;
 #[cfg(test)]
 mod tests_whole_lines;

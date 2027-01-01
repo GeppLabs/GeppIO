@@ -7,10 +7,12 @@
 //! their own folders, Rust files that these checks read as the compiler does, messages of the
 //! interface said through the library's one way, paint priorities set only by the library's layer
 //! stack, focus rings drawn by the library's ring alone, the file of the project list named by its
-//! one module, the grant on the open folder taken and brought back by the Explorer alone, the title
-//! of a widget without whose it is read by one module, and the absence of cargo configuration
-//! directories. The libraries' files are GeppUI's, beside the repository ([`crate::sibling`]).
+//! one module, the questions by which a person allows something asked by one module, the grant on the
+//! open folder taken and brought back by the Explorer alone, the title of a widget without whose it
+//! is read by one module, and the absence of cargo configuration directories. The libraries' files
+//! are GeppUI's, beside the repository ([`crate::sibling`]).
 
+mod asks;
 mod containment;
 mod directions;
 mod engine;
@@ -147,6 +149,7 @@ pub fn check(inputs: &Inputs<'_>) -> Vec<Violation> {
         violations.extend(layers::check_paint_priorities(path, text));
         violations.extend(rings::check_focus_rings(path, text));
         violations.extend(projects::check_project_list(path, text));
+        violations.extend(asks::check_questions(path, text));
         violations.extend(grant::check_grant(path, text));
         violations.extend(containment::check_source(path, text));
         violations.extend(purity::check_pure(path, text));
