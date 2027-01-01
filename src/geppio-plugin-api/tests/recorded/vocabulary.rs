@@ -35,6 +35,7 @@ fn scope_name(kind: ScopeKind) -> &'static str {
         ScopeKind::Origins => "origins",
         ScopeKind::Prefixes => "prefixes",
         ScopeKind::Access => "access",
+        ScopeKind::Programs => "programs",
     }
 }
 

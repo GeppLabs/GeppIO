@@ -68,7 +68,7 @@ pub(super) fn installed() -> Vec<crate::identity::Installation> {
 
 pub(super) fn edges_on_disk(disk: &MemoryDisk, tag: &str) -> usize {
     let bytes = disk.file(&path(tag)).unwrap();
-    let store = decode(&bytes, now().wall).unwrap();
+    let store = decode(&bytes, TABLE, now().wall).unwrap();
     store.grants().count()
 }
 

@@ -12,14 +12,19 @@ use serde::{Serialize, Serializer};
 use crate::error::GrammarProblem;
 use crate::limits;
 
-/// The first segments of plugin ids that no plugin may take: `geppio` (the host's own
-/// endpoints, later) and `gepplabs` (official plugins only, none yet). The name of a
-/// contribution and the path of a data file do not even start with one.
-pub const RESERVED_ID_PREFIXES: &[&str] = &["geppio", "gepplabs"];
+/// The first segment of the ids of official plugins ([`Pinned`](crate::Pinned)).
+pub(crate) const OFFICIAL_ID_PREFIX: &str = "gepplabs";
+/// The first segments of plugin ids that a plugin may not take: `geppio` (the host's own
+/// endpoints, later) and `gepplabs`, but for the plugins of GeppIO's own table
+/// ([`Pinned`](crate::Pinned)), which has none yet. The name of a contribution and the path of a
+/// data file do not even start with one, whoever's they are.
+pub const RESERVED_ID_PREFIXES: &[&str] = &["geppio", OFFICIAL_ID_PREFIX];
 /// The first segment of endpoint names that no plugin may take: the host's own, later.
 pub const RESERVED_NAME_PREFIX: &str = "geppio";
-/// The publisher value of official plugins, which the host alone establishes (later, from its
-/// own table of pinned plugins); refused until then.
+/// The publisher value of official plugins, which the host alone establishes, from its own table
+/// ([`Pinned`](crate::Pinned)). [`Publisher::parse`] never gives it, so no manifest and no message
+/// names one. Two files of GeppIO's own do: the grants file takes only an id of the table, the
+/// list of projects one that starts with `gepplabs.`.
 pub const RESERVED_PUBLISHER: &str = "official";
 
 /// `[a-z][a-z0-9-]*`, not ending in `-`, no `--`, 1 to [`limits::SEGMENT_BYTES`] bytes.
@@ -50,7 +55,8 @@ fn reserved_start(text: &str) -> bool {
 }
 
 /// A plugin's id: 2 to 4 segments joined by `.`, 3 to 64 bytes. Its first segment is not
-/// one of [`RESERVED_ID_PREFIXES`]. Never used as a file or folder name.
+/// one of [`RESERVED_ID_PREFIXES`], but for a plugin of GeppIO's own table
+/// ([`Pinned`](crate::Pinned)). Never used as a file or folder name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PluginId(String);
 
@@ -58,16 +64,27 @@ impl PluginId {
     /// Reads an id: [`GrammarProblem::Form`] outside the grammar,
     /// [`GrammarProblem::Reserved`] for a reserved first segment.
     pub fn parse(text: &str) -> Result<PluginId, GrammarProblem> {
-        if !limits::PLUGIN_ID_BYTES.contains(&text.len())
-            || !dotted(text, &limits::PLUGIN_ID_SEGMENTS)
-        {
-            return Err(GrammarProblem::Form);
-        }
+        PluginId::form(text)?;
         let first = text.split('.').next().unwrap_or_default();
         if RESERVED_ID_PREFIXES.contains(&first) {
             return Err(GrammarProblem::Reserved);
         }
         Ok(PluginId(text.to_owned()))
+    }
+
+    /// The grammar alone, a reserved first segment left to the caller.
+    pub(crate) fn form(text: &str) -> Result<(), GrammarProblem> {
+        if !limits::PLUGIN_ID_BYTES.contains(&text.len())
+            || !dotted(text, &limits::PLUGIN_ID_SEGMENTS)
+        {
+            return Err(GrammarProblem::Form);
+        }
+        Ok(())
+    }
+
+    /// The id of an official plugin, which [`Pinned`](crate::Pinned) found in its table.
+    pub(crate) fn pinned(text: String) -> PluginId {
+        PluginId(text)
     }
 
     /// The id's text.
@@ -88,7 +105,7 @@ impl Serialize for PluginId {
     }
 }
 
-/// The SHA-256 of a publisher key's canonical encoding.
+/// A SHA-256: of a publisher key's canonical encoding, of a file, of a signer's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Fingerprint([u8; 32]);
 
@@ -141,14 +158,23 @@ impl fmt::Display for Fingerprint {
     }
 }
 
-/// Who published a plugin, as the host established it: from a folder on this computer, or by
-/// the key that signed its package. Never written in a plugin's own manifest.
+/// Who published a plugin, as the host established it: from a folder on this computer, by the
+/// key that signed its package, or from GeppIO's own table. Never written in a plugin's own
+/// manifest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Publisher {
     /// `local`: loaded from a folder.
     Local,
     /// `key:` and the key's [`Fingerprint`] in hexadecimal.
     Key(Fingerprint),
+    /// `official`: a plugin of GeppIO's own table, which alone makes one
+    /// ([`Pinned::plugin`](crate::Pinned::plugin)). No other crate can:
+    ///
+    /// ```compile_fail
+    /// let forged = geppio_plugin_api::Publisher::Official;
+    /// ```
+    #[non_exhaustive]
+    Official,
 }
 
 impl Publisher {
@@ -164,6 +190,11 @@ impl Publisher {
         let key = text.strip_prefix("key:").ok_or(GrammarProblem::Form)?;
         Fingerprint::parse(key).map(Publisher::Key)
     }
+
+    /// Whether it is GeppIO's own table.
+    pub fn is_official(self) -> bool {
+        matches!(self, Publisher::Official)
+    }
 }
 
 impl fmt::Display for Publisher {
@@ -171,6 +202,7 @@ impl fmt::Display for Publisher {
         match self {
             Publisher::Local => f.write_str("local"),
             Publisher::Key(fingerprint) => write!(f, "key:{fingerprint}"),
+            Publisher::Official => f.write_str(RESERVED_PUBLISHER),
         }
     }
 }
@@ -437,7 +469,8 @@ impl Serialize for DataPath {
     }
 }
 
-fn path_segment(segment: &str) -> bool {
+/// Whether `segment` may be one of a file's path. Also the grammar of a program's name.
+pub(crate) fn path_segment(segment: &str) -> bool {
     let bytes = segment.as_bytes();
     let stem = segment.split('.').next().unwrap_or_default();
     !bytes.is_empty()

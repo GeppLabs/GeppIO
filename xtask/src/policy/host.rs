@@ -18,7 +18,8 @@
 //! - a path through `std` to `fs`, and a call of a method of `Path` that touches the disk;
 //! - the real disk named (`RealDisk`);
 //! - a path into the path authority (`geppio_fs`) other than to its `Disk` bound, its errors
-//!   (`FsError`) and its `limits`, the crate renamed or named whole; in a test file (one under
+//!   (`FsError`), its `limits` and its two modules that only judge a text (`name` and
+//!   `path::native`), the crate renamed or named whole; in a test file (one under
 //!   a `tests/` folder or named `tests.rs` or `*_tests.rs`), also its in-memory disk
 //!   (`disk::memory`), its data folder (`Profile`, `profile`) and its writer (`Writer`), which
 //!   the tests run on that disk.
@@ -64,11 +65,11 @@ const FILES: [&str; 1] = ["fs"];
 /// The modules of `std` the plugin host may reach only in part.
 const PARTLY_STD: [&str; 1] = ["time"];
 /// What the plugin host names in the path authority outside the grants file's module.
-const MAY_NAME: [&str; 3] = ["Disk", "FsError", "limits"];
+const MAY_NAME: [&str; 5] = ["Disk", "FsError", "limits", "name", "path::native"];
 /// What its test files also name there.
 const TESTS_MAY_NAME: [&str; 4] = ["disk::memory", "Profile", "profile", "Writer"];
 /// The modules of the path authority reached only in part.
-const PARTLY_FS: [&str; 1] = ["disk"];
+const PARTLY_FS: [&str; 2] = ["disk", "path"];
 /// Macros that print or read at build time.
 const MACROS: [&str; 10] = [
     "print",
@@ -84,7 +85,8 @@ const MACROS: [&str; 10] = [
 ];
 const RULE: &str = "it reads no clock and reaches no environment, process, network, thread or \
                     standard stream, and only `grants_file/` and `data_file/` reach the file \
-                    system (docs/architecture/crates.md)";
+                    system; of `geppio_fs` the rest names only `Disk`, `FsError`, `limits`, \
+                    `name` and `path::native` (docs/architecture/crates.md)";
 
 /// Whether the file at `path` holds tests only, by its name or its folder's.
 pub(super) fn is_test_file(path: &str) -> bool {

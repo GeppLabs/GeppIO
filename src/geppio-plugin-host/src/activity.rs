@@ -9,17 +9,17 @@
 //!   and the last.
 //!
 //! Each entry holds times, what it was about (a capability, an edge to another plugin's
-//! endpoint, its own event, its advanced mode, or a request refused before its need was
-//! known) and what happened. Never contents: no value, no key of its data, no text a plugin
-//! wrote; the names it holds (capabilities, plugin ids, endpoint names) follow the contract's
-//! ASCII grammars.
+//! endpoint, its own event, a program or a folder, its advanced mode, or a request refused before
+//! its need was known) and what happened. Never contents: no value, no key of its data, no text a
+//! plugin wrote; the names it holds (capabilities, plugin ids, endpoints, programs) follow the
+//! contract's ASCII grammars.
 //!
 //! The log lives in memory for the host's run; it is not stored.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use geppio_plugin_api::protocol::DenyReason;
-use geppio_plugin_api::{Budget, Capability, EndpointKey, PluginRef};
+use geppio_plugin_api::{Budget, Capability, EndpointKey, Name, PluginRef, ProgramName};
 
 use crate::grant::{EndReason, Lifetime};
 use crate::identity::InstallationId;
@@ -44,6 +44,10 @@ pub enum About {
     },
     /// One of its own events, emitted.
     Emit(EndpointKey),
+    /// A program it asks for.
+    Program(ProgramName),
+    /// A folder it asks for.
+    Folder(Name),
     /// Its advanced mode.
     AdvancedMode,
     /// A request refused before what it needs was known: its method or params invalid, or more

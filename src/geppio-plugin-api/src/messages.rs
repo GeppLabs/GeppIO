@@ -50,6 +50,10 @@ pub const STATUS_ITEM_GRANT: &str = "plugins.capability_status_item_grant";
 pub const PROJECTS: &str = "plugins.capability_projects";
 /// `projects.read`: what the grant allows.
 pub const PROJECTS_GRANT: &str = "plugins.capability_projects_grant";
+/// `programs.run`: its display name.
+pub const PROGRAMS: &str = "plugins.capability_programs";
+/// `programs.run`: what the grant allows.
+pub const PROGRAMS_GRANT: &str = "plugins.capability_programs_grant";
 /// Consuming another plugin's exposure: its display name.
 pub const SHARED: &str = "plugins.capability_shared";
 /// Consuming another plugin's exposure: what the grant allows (`{1}`: the provider's name),
@@ -89,6 +93,8 @@ pub const ALL: &[&str] = &[
     STATUS_ITEM_GRANT,
     PROJECTS,
     PROJECTS_GRANT,
+    PROGRAMS,
+    PROGRAMS_GRANT,
     SHARED,
     SHARED_GRANT,
     PROTECTED_NOTICE,

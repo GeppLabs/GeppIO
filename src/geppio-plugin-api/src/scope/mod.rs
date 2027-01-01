@@ -8,6 +8,7 @@
 
 mod origin;
 mod prefix;
+mod program;
 
 use alloc::borrow::ToOwned;
 use alloc::vec::Vec;
@@ -19,6 +20,7 @@ use serde_json::{Map, Value};
 
 pub use origin::Origin;
 pub use prefix::Prefix;
+pub use program::{Program, ProgramName, REFUSED_VARIABLES, refused_variable};
 
 use crate::error::{ApiError, ManifestProblem, Pointer};
 use crate::limits;
@@ -40,6 +42,8 @@ pub enum ScopeKind {
     Prefixes,
     /// `{"access": "read" | "write"}` (`files.pick`, reserved).
     Access,
+    /// `{"programs": [Program]}`, 1 to 8, each name once (`programs.run`).
+    Programs,
 }
 
 /// Read or write, for a picked file or folder: read is within write.
@@ -77,6 +81,7 @@ enum Inner {
     Origins(Vec<Origin>),
     Prefixes(Vec<Prefix>),
     Access(Access),
+    Programs(Vec<Program>),
 }
 
 /// What a scope holds.
@@ -94,6 +99,8 @@ pub enum ScopeView<'a> {
     Prefixes(&'a [Prefix]),
     /// Read or write.
     Access(Access),
+    /// The programs, in the order written.
+    Programs(&'a [Program]),
 }
 
 impl Scope {
@@ -111,6 +118,7 @@ impl Scope {
             Inner::Origins(_) => ScopeKind::Origins,
             Inner::Prefixes(_) => ScopeKind::Prefixes,
             Inner::Access(_) => ScopeKind::Access,
+            Inner::Programs(_) => ScopeKind::Programs,
         }
     }
 
@@ -123,12 +131,14 @@ impl Scope {
             Inner::Origins(origins) => ScopeView::Origins(origins),
             Inner::Prefixes(prefixes) => ScopeView::Prefixes(prefixes),
             Inner::Access(access) => ScopeView::Access(*access),
+            Inner::Programs(programs) => ScopeView::Programs(programs),
         }
     }
 
     /// Whether everything `self` allows, `wider` allows. Scopes of different kinds: never.
     /// A budget is within a larger or equal one; origins are within when each is byte-equal to
-    /// one of `wider`'s; prefixes when each is under one of `wider`'s; read is within write.
+    /// one of `wider`'s; prefixes when each is under one of `wider`'s; read is within write;
+    /// programs when each is one of `wider`'s, its purpose and its variables too.
     pub fn within(&self, wider: &Scope) -> bool {
         match (&self.0, &wider.0) {
             (Inner::Memory(a), Inner::Memory(b))
@@ -139,6 +149,7 @@ impl Scope {
                 a.iter().all(|p| b.iter().any(|q| p.under(q)))
             }
             (Inner::Access(a), Inner::Access(b)) => a <= b,
+            (Inner::Programs(a), Inner::Programs(b)) => a.iter().all(|p| b.contains(p)),
             _ => false,
         }
     }
@@ -158,6 +169,10 @@ impl Scope {
                 Value::Array(prefixes.iter().map(|p| Value::from(p.text())).collect()),
             ),
             Inner::Access(access) => ("access", Value::from(access.name())),
+            Inner::Programs(programs) => (
+                "programs",
+                Value::Array(programs.iter().map(Program::to_json).collect()),
+            ),
         };
         let mut object = Map::new();
         object.insert(member.to_owned(), value);
@@ -195,6 +210,7 @@ pub(crate) fn parse_at(kind: ScopeKind, value: &Value, at: &Pointer) -> Result<S
         ScopeKind::Origins => "origins",
         ScopeKind::Prefixes => "paths",
         ScopeKind::Access => "access",
+        ScopeKind::Programs => "programs",
     };
     let only = value
         .as_object()
@@ -214,6 +230,7 @@ pub(crate) fn parse_at(kind: ScopeKind, value: &Value, at: &Pointer) -> Result<S
             Some(_) => return Err(problem(&path, ManifestProblem::Unknown)),
             None => return Err(problem(&path, ManifestProblem::Malformed)),
         }),
+        ScopeKind::Programs => Inner::Programs(program::list(only, &path)?),
         ScopeKind::None => return Err(problem(at, ManifestProblem::ScopeNotAllowed)),
     };
     Ok(Scope(inner))

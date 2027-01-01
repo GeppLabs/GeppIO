@@ -16,6 +16,7 @@ use crate::fixtures::*;
 use crate::grant::{Lifetime, Subject};
 use crate::time::Time;
 
+mod programs;
 mod standing;
 
 const APP_DATA: &str = r"C:\Users\x\AppData\Roaming";

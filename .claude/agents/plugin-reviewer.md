@@ -17,7 +17,7 @@ Check each invariant against the diff:
 5. **Every dispatch checks** declaration, grant, mode, that the project is in the caller's view and trusted where that is needed, budget and call chain, before any effect.
 6. **Chain** - a call to a protected exposure requires a grant from every plugin in the chain; handles mean nothing outside their instance.
 7. **Revocation** - immediate; calls in flight end with `Revoked`; late replies are dropped; subscriptions end.
-8. **No self-escalation** - no message can change a grant or a mode, synthesize input or draw over host chrome.
+8. **No self-escalation** - no message can change a grant or a mode, synthesize input or draw over host chrome; nor can it trust or share a project, or open the question about one: only the person's answer to `geppio_app_core::protected` gives.
 9. **Host services are not a path** between plugins: per-plugin storage, logs and temporary space; no listing of other plugins; no global events without a capability.
 10. **Never tier** - no generic process or shell, raw file or socket access, clipboard read, native code or another plugin's data, under any mode.
 11. **Budgets** - memory, computation per turn, the pace of requests, sizes and quotas are enforced and a failure touches only that plugin.

@@ -2,7 +2,7 @@
 //! capability it allows.
 
 use geppio_plugin_api::scope::ScopeKind;
-use geppio_plugin_api::{Capability, EndpointKey, Scope};
+use geppio_plugin_api::{Capability, EndpointKey, ProgramName, Scope};
 
 use super::{Conditions, Provider, Question};
 use crate::grant::{Grant, GrantId, GrantStore, Subject};
@@ -28,13 +28,16 @@ pub fn narrower<'a>(a: &'a Scope, b: &'a Scope) -> Option<&'a Scope> {
 
 /// The caller's grant for `capability`, if it counts (live, for the purpose the manifest
 /// declares now), with the scope it allows: the narrower of the granted and the declared
-/// scope, for a capability with a scope.
+/// scope, for a capability with a scope. None is for the whole of one that is allowed one by one.
 pub(super) fn capability(
     store: &GrantStore,
     question: &Question<'_>,
     capability: Capability,
     conditions: &Conditions<'_>,
 ) -> Option<(GrantId, Option<Scope>)> {
+    if capability.one_by_one() {
+        return None;
+    }
     let declaration = question.manifest.declaration(capability)?;
     let grant = store.find(question.caller, &Subject::Capability(capability))?;
     if !live(grant, conditions.now) || grant.purpose != *declaration.purpose() {
@@ -50,6 +53,20 @@ pub(super) fn capability(
         _ => Some(narrower(grant.scope.as_ref()?, declaration.scope()?)?.clone()),
     };
     Some((grant.id, effective))
+}
+
+/// The caller's grant for the program `name`, if it counts: live, and for the program as the
+/// manifest asks for it now, its purpose and its variables.
+pub(super) fn program(
+    store: &GrantStore,
+    question: &Question<'_>,
+    name: &ProgramName,
+    conditions: &Conditions<'_>,
+) -> Option<GrantId> {
+    let asked = question.manifest.program(name)?;
+    let grant = store.find(question.caller, &Subject::Program(name.clone()))?;
+    let allowed = grant.program().is_some_and(|(program, _)| program == asked);
+    (live(grant, conditions.now) && allowed).then_some(grant.id)
 }
 
 /// The caller's grant for the edge to `key` of `provider`'s installation, if it counts: live,

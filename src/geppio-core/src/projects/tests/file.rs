@@ -28,7 +28,7 @@ fn an_index_reads_back_to_the_same_bytes() {
     let one = format!(r#"{notes}"00000000000000000000000000000001"}}"#);
     let two = format!(r#"{notes}"00000000000000000000000000000002"}}"#);
     let expected = [
-        r#"{"kind":"geppio-projects","version":1,"projects":["#,
+        r#"{"kind":"geppio-projects","version":2,"projects":["#,
         r#"{"id":"00000000-0000-4000-8000-000000000001","#,
         r#""folders":[{"path":"C:\\work\\app","chain":"7:11:11000/7:6:1000/7:5:1000"}],"#,
         r#""creator":{"app":"geppio-code"},"visibility":"core","trust":"restricted","#,
@@ -52,7 +52,7 @@ fn an_index_reads_back_to_the_same_bytes() {
     let read = Index::read(expected.as_bytes()).unwrap();
     assert!(read == index, "every field reads back as it was");
     assert_eq!(read.serialize().unwrap(), expected);
-    let empty = r#"{"kind":"geppio-projects","version":1,"projects":[]}"#;
+    let empty = r#"{"kind":"geppio-projects","version":2,"projects":[]}"#;
     assert_eq!(Index::default().serialize().unwrap(), empty);
     assert_eq!(Index::read(empty.as_bytes()), Ok(Index::default()));
     let app = format!(r#"{{"app":"{}"}}"#, crate::apps::GEPPIO_CODE.id);
@@ -67,7 +67,7 @@ fn a_file_of_another_form_is_refused() {
     let format = |error| Err(IndexError::Format(error));
     let kind = json!("geppio-workspace-session");
     assert_eq!(read_with("/kind", kind), format(FormatError::WrongKind));
-    for version in [json!(2), json!(0), json!("1"), json!(null)] {
+    for version in [json!(3), json!(0), json!("2"), json!("1"), json!(null)] {
         let read = read_with("/version", version);
         assert_eq!(read, format(FormatError::UnsupportedVersion));
     }
@@ -77,7 +77,7 @@ fn a_file_of_another_form_is_refused() {
     assert!(Index::read(&padded).is_ok());
     padded.push(b' ');
     assert_eq!(Index::read(&padded), format(FormatError::TooLarge));
-    let twice = text.replacen(r#""version":1"#, r#""version":1,"version":1"#, 1);
+    let twice = text.replacen(r#""version":2"#, r#""version":2,"version":2"#, 1);
     let read = Index::read(twice.as_bytes());
     assert_eq!(read, format(FormatError::DuplicateKey));
     let deep = "[".repeat(200) + &"]".repeat(200);
@@ -258,9 +258,54 @@ fn the_last_value_of_each_rule_is_read() {
         ("local", "acme.my-notes-2"),
         ("local", "a".repeat(64).as_str()),
         (key.as_str(), "a-b"),
+        ("official", "gepplabs.agents"),
     ] {
         let read = PluginInstallation::new(publisher, id, &"0".repeat(32));
         assert!(read.is_ok(), "{publisher} {id}");
+    }
+}
+
+/// Who has a list of the first version keeps it, the trust in it too, and what is written next is
+/// of the second.
+#[test]
+fn a_list_of_the_first_version_is_read_whole_and_written_as_the_second() {
+    let second = sample().serialize().unwrap();
+    let first = second.replacen(r#""version":2"#, r#""version":1"#, 1);
+    assert_ne!(first, second);
+    let read = Index::read(first.as_bytes()).unwrap();
+    assert!(read == sample());
+    assert_eq!(read.projects()[2].recorded_trust(), Trust::Trusted);
+    assert_eq!(read.serialize().unwrap(), second);
+    // Its rules are the same: a wrong field gives nothing of it.
+    let wrong = first.replacen(r#""trust":"trusted""#, r#""trust":"Trusted""#, 1);
+    assert_eq!(Index::read(wrong.as_bytes()), Err(malformed()));
+}
+
+/// GeppIO's own plugins came with the second version, as who created a project and as whom one is
+/// shared with, and only under their own ids.
+#[test]
+fn an_official_plugin_is_named_from_the_second_version_on() {
+    let own = json!({
+        "publisher": "official", "id": "gepplabs.agents",
+        "installation": format!("{:032x}", 9),
+    });
+    let mut other = own.clone();
+    other["id"] = json!("acme.notes");
+    let refused = Err(IndexError::Invalid(Invalid::Installation));
+    for (pointer, holding) in [
+        ("/projects/1/creator", "plugin"),
+        ("/projects/0/visibility", "plugins"),
+    ] {
+        let value = |one: &Value| match holding {
+            "plugin" => json!({ "plugin": one }),
+            _ => json!({ "plugins": [one] }),
+        };
+        let read = read_with(pointer, value(&own)).unwrap();
+        let second = read.serialize().unwrap();
+        assert!(second.contains(r#""publisher":"official""#), "{pointer}");
+        let first = second.replacen(r#""version":2"#, r#""version":1"#, 1);
+        assert_eq!(Index::read(first.as_bytes()), refused, "{pointer}");
+        assert_eq!(read_with(pointer, value(&other)), refused, "{pointer}");
     }
 }
 
@@ -299,7 +344,7 @@ fn no_error_and_no_debug_form_holds_a_path() {
         version: u32,
         projects: Vec<u32>,
     }
-    let text = format!(r#"{{"kind":"geppio-projects","version":1,"projects":["{PLACE}"]}}"#);
+    let text = format!(r#"{{"kind":"geppio-projects","version":2,"projects":["{PLACE}"]}}"#);
     // The common reader's description does quote the file.
     match stored::read::<Counts>(&text, &FORMAT) {
         Err(FormatError::Malformed(description)) => assert!(description.contains(PLACE)),

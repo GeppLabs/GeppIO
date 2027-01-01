@@ -63,6 +63,10 @@ pub enum Capability {
     /// `projects.read`: the names of the projects the person shares with it, and whether they
     /// trust each. Never where one is, and nothing of a project that is not shared.
     ProjectsRead,
+    /// `programs.run`: starting the programs its scope names, each one allowed by itself, in a
+    /// project the person trusts. Only for a plugin of GeppIO's own table
+    /// ([`Capability::pinned_only`]).
+    ProgramsRun,
 }
 
 impl Capability {
@@ -79,6 +83,7 @@ impl Capability {
         Capability::Panel,
         Capability::StatusItem,
         Capability::ProjectsRead,
+        Capability::ProgramsRun,
     ];
 
     /// Its name in a manifest.
@@ -95,6 +100,7 @@ impl Capability {
             Capability::Panel => "ui.panel",
             Capability::StatusItem => "status.item",
             Capability::ProjectsRead => "projects.read",
+            Capability::ProgramsRun => "programs.run",
         }
     }
 
@@ -110,7 +116,8 @@ impl Capability {
             | Capability::ProjectsRead => Tier::Standard,
             Capability::BackgroundPersistent
             | Capability::BudgetMemory
-            | Capability::BudgetTime => Tier::Advanced,
+            | Capability::BudgetTime
+            | Capability::ProgramsRun => Tier::Advanced,
         }
     }
 
@@ -127,7 +134,8 @@ impl Capability {
             | Capability::Widget
             | Capability::Panel
             | Capability::StatusItem
-            | Capability::ProjectsRead => 1,
+            | Capability::ProjectsRead
+            | Capability::ProgramsRun => 1,
         }
     }
 
@@ -146,7 +154,8 @@ impl Capability {
             | Capability::BackgroundPersistent
             | Capability::BudgetMemory
             | Capability::BudgetTime
-            | Capability::ProjectsRead => false,
+            | Capability::ProjectsRead
+            | Capability::ProgramsRun => false,
         }
     }
 
@@ -155,9 +164,22 @@ impl Capability {
         self.tier() == Tier::Builtin
     }
 
+    /// Whether only a plugin of GeppIO's own table ([`Pinned`](crate::Pinned)) may declare it.
+    /// The manifest of any other one that does is refused as `Reserved`, whatever its level.
+    pub fn pinned_only(self) -> bool {
+        self == Capability::ProgramsRun
+    }
+
+    /// Whether the person allows what its scope names one by one, each with its own question. No
+    /// grant is for the whole of it.
+    pub fn one_by_one(self) -> bool {
+        self.scope_kind() == ScopeKind::Programs
+    }
+
     /// The grammar of its scope.
     pub fn scope_kind(self) -> ScopeKind {
         match self {
+            Capability::ProgramsRun => ScopeKind::Programs,
             Capability::BudgetMemory => ScopeKind::Memory,
             Capability::BudgetTime => ScopeKind::Time,
             Capability::Storage
@@ -186,6 +208,7 @@ impl Capability {
             Capability::Panel => messages::PANEL,
             Capability::StatusItem => messages::STATUS_ITEM,
             Capability::ProjectsRead => messages::PROJECTS,
+            Capability::ProgramsRun => messages::PROGRAMS,
         }
     }
 
@@ -203,6 +226,7 @@ impl Capability {
             Capability::Panel => messages::PANEL_GRANT,
             Capability::StatusItem => messages::STATUS_ITEM_GRANT,
             Capability::ProjectsRead => messages::PROJECTS_GRANT,
+            Capability::ProgramsRun => messages::PROGRAMS_GRANT,
         }
     }
 }
@@ -239,10 +263,10 @@ pub const RESERVED: &[&str] = &[
     "ui.app",          // an App of its own
     // Files, project, network, secrets.
     "files.pick",         // (2) a file or folder the person picks, `{"access": ...}`
-    "project.read",       // (2) read project files below prefixes, `{"paths": [...]}`
+    "project.files.read", // (2) read project files below prefixes, `{"paths": [...]}`
     "project.write",      // (2) change them; never `.git`, never a link
     "project.open",       // (2) the host's folder picker: the pick is the grant
-    "project.list",       // (2) the Explorer tree: expand, refresh, reveal
+    "project.files.list", // (2) the Explorer tree: expand, refresh, reveal
     "net.fetch",          // (2) HTTPS to listed origins, `{"origins": [...]}`
     "net.fetch.unlisted", // (3) HTTPS to origins the person adds
     "secrets.own",        // (2) its own secrets, used without being revealed

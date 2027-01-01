@@ -28,11 +28,13 @@
 //! system, a file never read) is not tried again until the next change. How the file stands after
 //! each read and write is marked in the host's [`OwnFiles`].
 
+use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use geppio_fs::{Disk, Expect, FsError, Profile, ProfileFile, RealDisk, Witness, Writer};
+use geppio_plugin_api::Pinned;
 
 use super::problems::{FileProblem, Problems};
 use super::{FORMAT, decode, encode, read};
@@ -60,10 +62,12 @@ pub struct GrantsFile<D: Disk = RealDisk> {
     own: OwnFiles,
     /// Called on the writer's thread once a queued save failed, or ended a failure.
     wake: Wake,
+    /// Which plugins are official.
+    table: Pinned,
 }
 
 /// What the writes expect of the file, shared with the jobs on the writer's thread.
-#[derive(Debug, Default)]
+#[derive(Default)]
 struct Seen {
     /// What a write expects to replace; `None` until a read found the file absent or read it.
     expect: Option<Expect>,
@@ -73,6 +77,17 @@ struct Seen {
     asked: u64,
     /// The number of the save that confirmed them; none when a read did.
     landed: u64,
+}
+
+/// Without the bytes: the file has paths in it.
+impl fmt::Debug for Seen {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Seen")
+            .field("expect", &self.expect)
+            .field("asked", &self.asked)
+            .field("landed", &self.landed)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A save that was asked: its number and what it writes.
@@ -97,7 +112,14 @@ impl<D: Disk> GrantsFile<D> {
             retry: Arc::default(),
             own: OwnFiles::default(),
             wake: Wake::default(),
+            table: Pinned::GEPPIO,
         }
+    }
+
+    /// The same file, with a table of official plugins of a test.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn pinning(self, table: Pinned) -> GrantsFile<D> {
+        GrantsFile { table, ..self }
     }
 
     /// The same file, calling `wake` when a queued save failed.
@@ -153,14 +175,16 @@ impl<D: Disk> GrantsFile<D> {
     /// asked since is out, or failed: that one may have written, or yet write, something else.
     pub(crate) fn holds(&self, store: &GrantStore) -> bool {
         let bytes = |store: &GrantStore| encode(store).ok().map(String::into_bytes);
+        // Before the lock, which the writer's thread also takes.
+        let (now, none) = (bytes(store), bytes(&GrantStore::new()));
         let seen = lock(&self.seen);
         if seen.landed != seen.asked {
             return false;
         }
         match seen.expect {
             None => false,
-            Some(Expect::Absent) => bytes(store) == bytes(&GrantStore::new()),
-            Some(_) => bytes(store) == seen.confirmed,
+            Some(Expect::Absent) => now == none,
+            Some(_) => now == seen.confirmed,
         }
     }
 
@@ -181,7 +205,7 @@ impl<D: Disk> GrantsFile<D> {
                 Ok(GrantStore::new())
             }
             Ok(Some(contents)) => {
-                let mut store = decode(&contents.bytes, now)?;
+                let mut store = decode(&contents.bytes, self.table, now)?;
                 store.retain_installed(installed, now);
                 store.retain_allowed(policy, now);
                 seen.expect = Some(Expect::Unchanged(contents.witness));
@@ -275,7 +299,7 @@ impl<D: Disk> GrantsFile<D> {
     /// The next save, of `store`, once its own reader reads its bytes and the file was read.
     fn checked(&self, store: &GrantStore) -> Result<Save, HostError> {
         let bytes = encode(store)?.into_bytes();
-        read(&bytes)?;
+        read(&bytes, self.table)?;
         let mut seen = lock(&self.seen);
         if seen.expect.is_none() {
             return Err(HostError::NotLoaded);

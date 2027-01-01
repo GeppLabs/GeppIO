@@ -161,7 +161,8 @@ pub struct Setup<D: Disk> {
     pub projects: ProjectViews,
     /// The interface's language, told to each instance.
     pub locale: Locale,
-    /// How long a save the person asked for waits for the disk; zero: it is queued.
+    /// How long a save the person asked for waits for the disk; zero, as the host leaves: it is
+    /// queued, and no program is allowed.
     pub save_bound: Duration,
     /// Where plugins' own data is kept ([`MemoryStore`](crate::MemoryStore) for the run only).
     pub data: Box<dyn DataStore>,

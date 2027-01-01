@@ -77,6 +77,9 @@ impl Policy {
         match subject {
             Subject::Capability(capability) => self.allows(*capability),
             Subject::Edge(_) => self.edges,
+            Subject::Program(_) => self.allows(Capability::ProgramsRun),
+            // No capability is for one yet, so none is ever used.
+            Subject::Folder(_) => false,
         }
     }
 
@@ -91,10 +94,10 @@ impl Policy {
     }
 }
 
-/// What `capability` requires of trust. No capability of API 1.1 needs it: `projects.read` says a
-/// project's name and whether it is trusted, which a plugin may know of one that is not, and never
-/// where it is or what is in it. Each one is listed, so a new capability does not compile until it
-/// says.
+/// What `capability` requires of trust. `programs.run` needs it: a program started in a project
+/// reads what is in it, and may do what it says. `projects.read` does not: it says a project's name
+/// and whether it is trusted, which a plugin may know of one that is not, and never where it is or
+/// what is in it. Each one is listed, so a new capability does not compile until it says.
 pub fn trust_need(capability: Capability) -> TrustNeed {
     match capability {
         Capability::Storage
@@ -108,5 +111,6 @@ pub fn trust_need(capability: Capability) -> TrustNeed {
         | Capability::Panel
         | Capability::StatusItem
         | Capability::ProjectsRead => TrustNeed::None,
+        Capability::ProgramsRun => TrustNeed::Project,
     }
 }

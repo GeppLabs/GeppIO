@@ -113,7 +113,7 @@ impl GrantStore {
             .flat_map(|grant| {
                 let provider = match &grant.subject {
                     Subject::Edge(edge) => Some(&edge.provider),
-                    Subject::Capability(_) => None,
+                    Subject::Capability(_) | Subject::Program(_) | Subject::Folder(_) => None,
                 };
                 core::iter::once(&grant.holder).chain(provider)
             })

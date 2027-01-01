@@ -4,11 +4,12 @@
 use geppio_format::Plain;
 use geppio_plugin_api::scope::ScopeKind;
 use geppio_plugin_api::{
-    ApiLevel, EndpointKey, EndpointKind, EndpointVersion, Manifest, Name, PluginId, PluginRef,
-    Publisher, Scope, Texts, Tree, manifest,
+    ApiLevel, EndpointKey, EndpointKind, EndpointVersion, Fingerprint, Manifest, Name, Pinned,
+    PluginId, PluginRef, ProgramName, Publisher, Scope, Texts, Tree, manifest,
 };
 use serde_json::{Value, json};
 
+use crate::grant::{Found, FoundFile, Part, Shape, Signer};
 use crate::identity::{Installation, InstallationId};
 
 /// The consumer of the usual scenario.
@@ -17,6 +18,10 @@ pub const READER: &str = "acme.reader";
 pub const STORE: &str = "acme.store";
 /// A third plugin.
 pub const OTHER: &str = "acme.other";
+/// The plugin that GeppIO publishes, to these tests.
+pub const OWN: &str = "gepplabs.agents";
+/// The table that has it.
+pub const TABLE: Pinned = Pinned::testing(&[OWN]);
 
 /// A local plugin.
 pub fn plugin(id: &str) -> PluginRef {
@@ -29,6 +34,62 @@ pub fn plugin(id: &str) -> PluginRef {
 /// An installation of the local plugin `id`, its id made of the byte `n`.
 pub fn installation(id: &str, n: u8) -> Installation {
     Installation::new(plugin(id), InstallationId::from_bytes([n; 16]))
+}
+
+/// An installation of [`OWN`], its id made of the byte `n`.
+pub fn official(n: u8) -> Installation {
+    let plugin = TABLE.plugin(OWN).unwrap();
+    Installation::new(plugin, InstallationId::from_bytes([n; 16]))
+}
+
+/// The manifest of [`OWN`], which asks for these programs, or for none.
+pub fn asking(programs: &[Value]) -> Manifest {
+    let capabilities = if programs.is_empty() {
+        json!([])
+    } else {
+        json!([{"name": "programs.run", "scope": {"programs": programs},
+                "purpose": {"en": "Talks to agents."}}])
+    };
+    let text = json!({
+        "kind": "geppio-plugin", "version": 1, "api": "1.1", "id": OWN,
+        "name": {"en": "Agents"}, "pluginVersion": "1.0.0", "entry": "main.js",
+        "activation": "onDemand", "capabilities": capabilities, "exposes": [], "consumes": [],
+    });
+    manifest::parse_pinned(text.to_string().as_bytes(), TABLE).unwrap()
+}
+
+/// The program `name` as a manifest asks for it, with a variable of its own.
+pub fn program(name: &str) -> Value {
+    json!({"name": name, "purpose": {"en": "Answers you."}, "set": [["TOOL_MODE", "quiet"]]})
+}
+
+/// The name of a program.
+pub fn program_name(name: &str) -> ProgramName {
+    ProgramName::parse(name).unwrap()
+}
+
+/// A file that takes part in a start, signed.
+pub fn found_file(part: Part, path: &str) -> FoundFile {
+    let hash = |byte: &str| Fingerprint::parse(&byte.repeat(32)).unwrap();
+    FoundFile {
+        part,
+        path: path.to_owned(),
+        identity: "7:11:133000000000000000".to_owned(),
+        size: 2_048,
+        changed: 133_000_000_000_000_001,
+        sha256: hash("ab"),
+        signer: Some(Signer {
+            name: "Acme, Inc.".to_owned(),
+            subject: hash("cd"),
+        }),
+    }
+}
+
+/// What was found for the program `name`: its own file.
+pub fn found(name: &str) -> Found {
+    let path = format!(r"C:\Tools\{name}.exe");
+    let files = vec![found_file(Part::Program, &path)];
+    Found::new(path, Shape::File, files).unwrap()
 }
 
 /// The manifest of `id` with these capability declarations, exposures and consumptions.

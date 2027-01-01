@@ -26,11 +26,12 @@ serde_json.workspace = true
 [features]
 # The in-memory runtime of scripted plugins (`testing`), for the tests of this crate and of
 # the crates that build on it; never for a shipped build.
-test-support = []
+test-support = ["geppio-plugin-api/test-support"]
 
-# The in-memory disk with fault injection, and the JSON of test manifests. Tests only.
+# The in-memory disk with fault injection, and a test's own table of official plugins. Tests only.
 [dev-dependencies]
 geppio-fs = { workspace = true, features = ["test-support"] }
+geppio-plugin-api = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

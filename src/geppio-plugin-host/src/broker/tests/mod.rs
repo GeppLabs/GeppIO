@@ -28,6 +28,7 @@ mod only;
 mod order;
 mod owed;
 mod pace;
+mod programs;
 mod projects;
 mod pump;
 mod restarts;

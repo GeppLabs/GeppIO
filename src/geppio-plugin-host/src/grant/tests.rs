@@ -224,7 +224,7 @@ fn a_narrower_grant_replaces_the_wider_and_ends_it() {
         )
         .unwrap();
     assert_eq!(ended.len(), 1);
-    assert_eq!(ended[0].why, EndReason::Narrowed);
+    assert_eq!(ended[0].why, EndReason::Replaced);
     assert_eq!(store.grants_of(&reader).count(), 1);
     let (_, ended) = store
         .give(

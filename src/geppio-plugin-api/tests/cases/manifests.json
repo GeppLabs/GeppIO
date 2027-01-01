@@ -404,7 +404,7 @@
     {
       "name": "14-explorer-tree-reserved",
       "base": "declarer",
-      "replace": [["\"background.persistent\"", "\"project.list\""]]
+      "replace": [["\"background.persistent\"", "\"project.files.list\""]]
     },
     {
       "name": "14-git-reserved",

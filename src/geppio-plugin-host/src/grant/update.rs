@@ -12,6 +12,8 @@
 //!   every other grant of the plugin goes on. For an exposure, the grants that wait are those
 //!   of its consumers for that endpoint of this installation, since each consumer's grant
 //!   remembers the provider's purpose the person saw;
+//! - a program is an item of its own. One whose purpose or variables changed waits as above; one
+//!   more in the list takes nothing from the others, since it is to be asked for by itself;
 //! - an item whose key changed (a version bump) is another item: removed and added;
 //! - advanced mode is turned off when the update adds or widens a capability or a
 //!   consumption, which ends every advanced grant;
@@ -56,6 +58,9 @@ fn concerns(grant: &Grant, installation: &Installation, item: &Item) -> bool {
         (Item::Capability(c), Subject::Capability(g)) => grant.holder == *installation && c == g,
         (Item::Consumption(provider, key), Subject::Edge(edge)) => {
             grant.holder == *installation && edge.provider.plugin() == provider && edge.key == *key
+        }
+        (Item::Program(name), Subject::Program(held)) => {
+            grant.holder == *installation && name == held
         }
         (Item::Exposure(key), Subject::Edge(edge)) => {
             edge.provider == *installation && edge.key == *key
@@ -186,6 +191,11 @@ fn outdated(grant: &Grant, installation: &Installation, manifest: &Manifest) -> 
         Subject::Capability(capability) if grant.holder == *installation => manifest
             .declaration(*capability)
             .is_none_or(|declaration| *declaration.purpose() != grant.purpose),
+        Subject::Program(name) if grant.holder == *installation => {
+            manifest.program(name) != grant.program().map(|(asked, _)| asked)
+        }
+        // No manifest can ask for one yet.
+        Subject::Folder(_) => grant.holder == *installation,
         Subject::Edge(edge) if grant.holder == *installation => manifest
             .consumption(edge.provider.plugin(), &edge.key)
             .is_none_or(|consumption| *consumption.purpose() != grant.purpose),
@@ -207,6 +217,8 @@ fn declared(grant: &Grant, installation: &Installation, new: &Manifest) -> bool 
         Subject::Capability(capability) if grant.holder == *installation => {
             new.declaration(*capability).is_some()
         }
+        Subject::Program(name) if grant.holder == *installation => new.program(name).is_some(),
+        Subject::Folder(_) => grant.holder != *installation,
         Subject::Edge(edge) if grant.holder == *installation => {
             new.consumption(edge.provider.plugin(), &edge.key).is_some()
         }

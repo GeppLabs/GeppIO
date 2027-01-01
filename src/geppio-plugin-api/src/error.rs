@@ -143,7 +143,7 @@ impl core::error::Error for ApiError {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ManifestProblem {
-    /// Larger than the file's limit.
+    /// Larger than its limit: a file, or the variables of a program.
     TooLarge,
     /// An object repeats a key (after its escapes are decoded).
     DuplicateKey,

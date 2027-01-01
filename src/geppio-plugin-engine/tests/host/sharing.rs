@@ -111,7 +111,7 @@ fn forged(provider: &Installation, stranger: &Installation) -> String {
         )
     };
     format!(
-        r#"{{"kind":"geppio-plugin-grants","version":1,"advanced":[],"capabilities":[],"edges":[{},{}]}}"#,
+        r#"{{"kind":"geppio-plugin-grants","version":2,"advanced":[],"capabilities":[],"edges":[{},{}],"programs":[],"folders":[]}}"#,
         edge("whoami", "Asks who it is.", "Tells a caller who it is."),
         edge("secret", "Reads a secret.", "Reads a secret.")
     )

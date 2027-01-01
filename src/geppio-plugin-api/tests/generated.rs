@@ -121,6 +121,8 @@ fn scope(rng: &mut Lcg, kind: ScopeKind) -> Scope {
                 }
                 json!({ "paths": list })
             }
+            // Compared whole, with none within another by less: `scope/program/tests.rs`.
+            ScopeKind::Programs => unreachable!("no part of a program is a program"),
             ScopeKind::None => unreachable!("a capability without a scope has no scope"),
         };
         // A list with one prefix under another, or repeated, is no scope: draw again.

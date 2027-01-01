@@ -1,10 +1,11 @@
 {
   "shared": {
-    "file": "{\"kind\":\"geppio-projects\",\"version\":1,\"projects\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"My app\",\"folders\":[{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}],\"creator\":{\"app\":\"geppio-code\"},\"visibility\":\"core\",\"trust\":\"restricted\",\"created\":1766275200000,\"opened\":1766275200009},{\"id\":\"00000000-0000-4000-8000-000000000002\",\"folders\":[{\"path\":\"D:\\\\site\",\"chain\":\"9:12:12000/9:5:1000\"}],\"creator\":{\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"}},\"visibility\":\"creator\",\"trust\":\"restricted\",\"created\":1766275200001}]}"
+    "file": "{\"kind\":\"geppio-projects\",\"version\":2,\"projects\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"My app\",\"folders\":[{\"path\":\"C:\\\\work\\\\app\",\"chain\":\"7:11:11000/7:6:1000/7:5:1000\"}],\"creator\":{\"app\":\"geppio-code\"},\"visibility\":\"core\",\"trust\":\"restricted\",\"created\":1766275200000,\"opened\":1766275200009},{\"id\":\"00000000-0000-4000-8000-000000000002\",\"folders\":[{\"path\":\"D:\\\\site\",\"chain\":\"9:12:12000/9:5:1000\"}],\"creator\":{\"plugin\":{\"publisher\":\"local\",\"id\":\"acme.notes\",\"installation\":\"00000000000000000000000000000001\"}},\"visibility\":\"creator\",\"trust\":\"restricted\",\"created\":1766275200001}]}"
   },
   "limits": [{"name": "limits"}],
   "files": [
-    {"name": "empty", "text": "{\"kind\":\"geppio-projects\",\"version\":1,\"projects\":[]}"},
+    {"name": "empty", "text": "{\"kind\":\"geppio-projects\",\"version\":2,\"projects\":[]}"},
+    {"name": "of-the-first-version", "replace": [["\"version\":2", "\"version\":1"]]},
     {"name": "two-projects", "replace": []},
     {
       "name": "trusted-and-shared-by-choice",
@@ -61,7 +62,7 @@
     {"name": "spaces", "replace": [["\"projects\":[", "\"projects\" : [\n  "]]},
     {"name": "not-json", "text": "{\"kind\":\"geppio-projects\""},
     {"name": "a-list", "text": "[]"},
-    {"name": "a-repeated-key", "replace": [["\"version\":1", "\"version\":1,\"version\":1"]]},
+    {"name": "a-repeated-key", "replace": [["\"version\":2", "\"version\":2,\"version\":2"]]},
     {
       "name": "nested-too-deeply",
       "replace": [
@@ -72,8 +73,8 @@
       ]
     },
     {"name": "another-kind", "replace": [["geppio-projects", "geppio-workspace-session"]]},
-    {"name": "a-newer-version", "replace": [["\"version\":1", "\"version\":2"]]},
-    {"name": "an-unknown-member", "replace": [["\"version\":1", "\"version\":1,\"later\":true"]]},
+    {"name": "a-newer-version", "replace": [["\"version\":2", "\"version\":3"]]},
+    {"name": "an-unknown-member", "replace": [["\"version\":2", "\"version\":2,\"later\":true"]]},
     {"name": "a-missing-member", "replace": [[",\"created\":1766275200001", ""]]},
     {"name": "a-null", "replace": [["\"name\":\"My app\"", "\"name\":null"]]},
     {"name": "an-unknown-app", "replace": [["geppio-code", "workbench"]]},
@@ -135,8 +136,12 @@
     {"name": "a-chain-of-two-volumes", "replace": [["9:12:12000", "8:12:12000"]]},
     {"name": "one-folder-at-two-paths", "replace": [["9:12:12000/9:5:1000", "7:11:11000/7:5:1000"]]},
     {
-      "name": "a-publisher-of-no-form",
+      "name": "an-official-plugin-of-another-id",
       "replace": [["\"publisher\":\"local\"", "\"publisher\":\"official\""]]
+    },
+    {
+      "name": "a-publisher-of-no-form",
+      "replace": [["\"publisher\":\"local\"", "\"publisher\":\"Local\""]]
     },
     {
       "name": "one-installation-id-with-two-plugins",

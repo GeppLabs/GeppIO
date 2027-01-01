@@ -18,6 +18,7 @@ fn kind(case: &Json) -> ScopeKind {
         Some("origins") => ScopeKind::Origins,
         Some("prefixes") => ScopeKind::Prefixes,
         Some("access") => ScopeKind::Access,
+        Some("programs") => ScopeKind::Programs,
         _ => panic!("no kind: {case}"),
     }
 }

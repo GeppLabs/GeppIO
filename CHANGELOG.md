@@ -2,6 +2,14 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.132
+
+- There is still no way to install a plugin and no plugin can start a program, so nothing visible changes.
+- Inside GeppIO, the permission to start a program is there now, each program by itself. A plugin says in its manifest the name of each program it asks for, what for and which variables it changes for it. Allowing one allows no other, and one that is asked for in another way later waits for a new question. Only a plugin that GeppIO itself publishes can ask, and there is none yet.
+- A plugin cannot ask for a change of the known variables that decide which program runs, whose folders are used or whom to trust on the network.
+- **The list of the projects that GeppIO knows is written in a new version of its file** (`projects.json`), the next time it changes. The list that you have is read whole, with the trust and the sharing in it. An earlier version of GeppIO does not read the new file: it leaves it as it is, says so in the bell, and trusts and shares nothing meanwhile. 0.2.0-beta.131 also offers, in its window "Projects", to start a new list, which keeps that file beside it.
+- The file with the permissions of the plugins has a new version too. No version of GeppIO ever wrote a permission in it, and an older one is not read.
+
 ## 0.2.0-beta.131
 
 - **"Manage projects…", in the project's menu, opens a window with the projects that GeppIO knows:** each with its path, whether you trust it and who can see it. The menu of a row trusts a project, says who can see it, stops trusting it, stops sharing it and removes it from the list; its folder stays on disk. It also opens while no folder is open.

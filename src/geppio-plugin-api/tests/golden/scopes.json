@@ -85,7 +85,37 @@
     {"case": "prefix-backslash", "result": {"path": "/paths/0", "problem": "Grammar"}},
     {"case": "prefix-drive", "result": {"path": "/paths/0", "problem": "Grammar"}},
     {"case": "prefix-absolute", "result": {"path": "/paths/0", "problem": "Grammar"}},
-    {"case": "prefixes-none", "result": {"path": "/paths", "problem": "Range"}}
+    {"case": "prefixes-none", "result": {"path": "/paths", "problem": "Range"}},
+    {
+      "case": "program",
+      "result": {
+        "scope": {
+          "programs": [
+            {
+              "name": "tool",
+              "purpose": {"en": "Answers you."},
+              "set": [["NO_COLOR", "1"]],
+              "unset": ["TOOL_KEY"]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "case": "program-empty-lists-are-left-out",
+      "result": {"scope": {"programs": [{"name": "tool", "purpose": {"en": "Answers you."}}]}}
+    },
+    {"case": "programs-none", "result": {"path": "/programs", "problem": "Range"}},
+    {
+      "case": "program-with-an-extension",
+      "result": {"path": "/programs/0/name", "problem": "Grammar"}
+    },
+    {"case": "program-twice", "result": {"path": "/programs/1/name", "problem": "Duplicate"}},
+    {
+      "case": "program-sets-where-programs-are-found",
+      "result": {"path": "/programs/0/set/0/0", "problem": "Reserved"}
+    },
+    {"case": "program-with-a-path", "result": {"path": "/programs/0", "problem": "Malformed"}}
   ],
   "within": [
     {"case": "memory-equal", "result": true},
@@ -108,6 +138,9 @@
     {"case": "prefix-whole-project-not-within-a-folder", "result": false},
     {"case": "prefixes-each-under-one", "result": true},
     {"case": "access-read-within-write", "result": true},
-    {"case": "access-write-not-within-read", "result": false}
+    {"case": "access-write-not-within-read", "result": false},
+    {"case": "program-in-the-list", "result": true},
+    {"case": "program-with-another-purpose-is-not-within", "result": false},
+    {"case": "program-with-one-more-variable-is-not-within", "result": false}
   ]
 }

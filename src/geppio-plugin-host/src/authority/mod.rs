@@ -26,6 +26,12 @@
 //! 6. for what needs it, the person trusts that project → `trust`;
 //! 7. the hosting app's policy, which only narrows → `policy`.
 //!
+//! Starting a program ([`Need::Program`]) goes through all of them but step 4, for a plugin of
+//! GeppIO's own table alone, and [its documentation](Need::Program) says what a start needs besides.
+//! To ask for a program, or how one stands ([`Need::Programs`]), needs
+//! neither the grant, which is what is asked for, nor a project: steps 1, 2 and 7. So where the
+//! policy refuses programs no question is ever shown.
+//!
 //! An allowed decision ([`Allowed`]) says which grant it rests on and the scope to apply: the
 //! one the request named, or else the effective one. Only this module makes one.
 //!
@@ -47,19 +53,22 @@ mod counts;
 mod oracle_tests;
 mod policy;
 #[cfg(test)]
+mod program_tests;
+#[cfg(test)]
 mod scope_tests;
 #[cfg(test)]
 pub(crate) mod tests;
 
 use geppio_plugin_api::protocol::DenyReason;
 use geppio_plugin_api::{
-    Capability, EndpointKey, EndpointKind, Manifest, PluginRef, ProjectKey, Scope, Tier,
+    Capability, EndpointKey, EndpointKind, Manifest, PluginRef, ProgramName, ProjectKey, Scope,
+    Tier,
 };
 
 pub use counts::narrower;
 pub use policy::{Policy, TrustNeed, trust_need};
 
-use crate::grant::{GrantId, GrantStore};
+use crate::grant::{GrantId, GrantStore, asks_for};
 use crate::identity::Installation;
 use crate::projects::SeenProject;
 use crate::time::Time;
@@ -95,6 +104,29 @@ pub enum Need {
         /// The project, by the key the caller knows it by.
         project: ProjectKey,
     },
+    /// To start a program in a project. The answer is about the permission and the project alone.
+    /// Whoever starts one still has to see to all of this, and refuses when any of it is missing:
+    ///
+    /// - the person did something in this plugin, or allowed this program, within the last 2 s,
+    ///   and that act served no other start;
+    /// - the plugin asks by itself: the request comes from no call of another plugin;
+    /// - GeppIO does not run with raised rights;
+    /// - the project's folder is inspected again and trusted as it is now, and is held;
+    /// - the program's place still leads to exactly its files, each of them is the one that was
+    ///   allowed ([`Grant::program`](crate::grant::Grant::program)), and they are held until the
+    ///   program runs;
+    /// - none of these files is inside a project or in GeppIO's own folders.
+    Program {
+        /// The program, as the caller's manifest names it.
+        name: ProgramName,
+        /// The project, by the key the caller knows it by.
+        project: ProjectKey,
+    },
+    /// To ask the person for a program, or to know how the programs it asks for stand.
+    Programs {
+        /// The program asked for; `None` for how all of them stand.
+        asked: Option<ProgramName>,
+    },
 }
 
 impl Need {
@@ -103,6 +135,7 @@ impl Need {
     pub(crate) fn of_projects(&self) -> Option<Capability> {
         match self {
             Need::Project { capability, .. } => Some(*capability),
+            Need::Program { .. } => Some(Capability::ProgramsRun),
             Need::Capability { capability, .. } if *capability == Capability::ProjectsRead => {
                 Some(*capability)
             }
@@ -131,7 +164,8 @@ pub struct Question<'a> {
     pub need: &'a Need,
     /// For an edge: the installed plugin with the provider's publisher and id, if any.
     pub provider: Option<Provider<'a>>,
-    /// For a project: what the caller's own view has under that key, if anything.
+    /// For a project, or a program in one: what the caller's own view has under that key, if
+    /// anything.
     pub project: Option<&'a SeenProject>,
 }
 
@@ -338,6 +372,17 @@ fn steps(
         Need::Project { capability, .. } => {
             capability_steps(store, question, *capability, None, conditions)
         }
+        Need::Program { name, .. } => {
+            may_ask(store, question, Some(name))?;
+            let grant =
+                counts::program(store, question, name, conditions).ok_or(DenyReason::NoGrant)?;
+            project_steps(question, trust_need(Capability::ProgramsRun))?;
+            programs(conditions, Some(grant))
+        }
+        Need::Programs { asked } => {
+            may_ask(store, question, asked.as_ref())?;
+            programs(conditions, None)
+        }
         Need::Edge { provider, key } => {
             if manifest.consumption(provider, key).is_none() {
                 return Err(DenyReason::NotDeclared);
@@ -372,6 +417,39 @@ fn steps(
             })
         }
     }
+}
+
+/// Steps 1 and 2 for a program: the caller's manifest asks for programs, and for the one `named`,
+/// as only a plugin of GeppIO's own table may; and its advanced mode is on.
+fn may_ask(
+    store: &GrantStore,
+    question: &Question<'_>,
+    named: Option<&ProgramName>,
+) -> Result<(), DenyReason> {
+    let asks = |name| asks_for(question.caller, question.manifest, name).is_some();
+    let declared = match named {
+        Some(name) => asks(name),
+        None => question.manifest.programs().iter().any(|p| asks(p.name())),
+    };
+    if !declared {
+        return Err(DenyReason::NotDeclared);
+    }
+    if !store.advanced(question.caller) {
+        return Err(DenyReason::Tier);
+    }
+    Ok(())
+}
+
+/// Step 7 for a program, and then what is allowed.
+fn programs(conditions: &Conditions<'_>, grant: Option<GrantId>) -> Result<Allowed, DenyReason> {
+    if !conditions.policy.allows(Capability::ProgramsRun) {
+        return Err(DenyReason::Policy);
+    }
+    Ok(Allowed {
+        grant,
+        protected: false,
+        scope: None,
+    })
 }
 
 fn capability_steps(
@@ -418,11 +496,13 @@ fn capability_steps(
 /// and never the second.
 fn project_steps(question: &Question<'_>, trust: TrustNeed) -> Result<(), DenyReason> {
     let seen = match question.need {
-        Need::Project { project, .. } => {
+        Need::Project { project, .. } | Need::Program { project, .. } => {
             let seen = question.project.filter(|seen| seen.key == *project);
             Some(seen.ok_or(DenyReason::Project)?)
         }
-        Need::Capability { .. } | Need::Edge { .. } | Need::Emit { .. } => None,
+        Need::Capability { .. } | Need::Edge { .. } | Need::Emit { .. } | Need::Programs { .. } => {
+            None
+        }
     };
     match trust {
         TrustNeed::Project if !seen.is_some_and(|seen| seen.trusted) => Err(DenyReason::Trust),

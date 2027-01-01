@@ -1,4 +1,7 @@
-//! `projects.json`: format `geppio-projects`, version 1 (`docs/architecture/data.md`).
+//! `projects.json`: format `geppio-projects`, version 2 (`docs/architecture/data.md`).
+//!
+//! Version 1 has the same fields and no plugin of the publisher `official`. It is read too, so
+//! that nobody loses a list and the trust in it, and the next change writes version 2.
 //!
 //! It is read by the strict rules of every stored file ([`stored::read_value_within`]: size,
 //! syntax, unique keys, depth, number of values, kind and version; then [`stored::read_record`]:
@@ -28,15 +31,20 @@ use crate::stored::{self, Format, FormatError};
 /// The format: its kind, version and size limit.
 pub const FORMAT: Format = Format {
     kind: "geppio-projects",
-    version: 1,
+    version: 2,
     max_bytes: geppio_fs::limits::PROJECTS,
+};
+/// The first version of the format.
+const FIRST: Format = Format {
+    version: 1,
+    ..FORMAT
 };
 
 /// The most values a file may hold ([`stored::ShapeLimits`] says what counts): above the 20,740
 /// of the largest list, and few enough that a file of nothing but values is refused early.
 pub const VALUES: usize = 24_000;
 
-/// Version 1 of the file.
+/// The file: versions 1 and 2 have the same fields.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileV1 {
@@ -122,9 +130,19 @@ impl Index {
     pub fn read(bytes: &[u8]) -> Result<Self, IndexError> {
         let text = std::str::from_utf8(bytes)
             .map_err(|_| IndexError::Format(FormatError::Malformed(String::new())))?;
-        let file = stored::read_value_within(text, &FORMAT, VALUES).map_err(unquoted)?;
+        let file = match stored::read_value_within(text, &FORMAT, VALUES) {
+            Err(FormatError::UnsupportedVersion) => stored::read_value_within(text, &FIRST, VALUES),
+            read => read,
+        }
+        .map_err(unquoted)?;
         let file: FileV1 = stored::read_record(&file).map_err(unquoted)?;
-        index_of(file).map_err(IndexError::Invalid)
+        let first = file.version == FIRST.version;
+        let index = index_of(file).map_err(IndexError::Invalid)?;
+        let named = || index.projects.iter().flat_map(Project::installations);
+        if first && named().any(PluginInstallation::official) {
+            return Err(IndexError::Invalid(Invalid::Installation));
+        }
+        Ok(index)
     }
 
     /// The file's text.

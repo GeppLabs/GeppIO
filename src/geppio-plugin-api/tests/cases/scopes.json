@@ -130,7 +130,60 @@
     {"name": "prefix-backslash", "kind": "prefixes", "value": {"paths": ["src\\a"]}},
     {"name": "prefix-drive", "kind": "prefixes", "value": {"paths": ["c:"]}},
     {"name": "prefix-absolute", "kind": "prefixes", "value": {"paths": ["/src"]}},
-    {"name": "prefixes-none", "kind": "prefixes", "value": {"paths": []}}
+    {"name": "prefixes-none", "kind": "prefixes", "value": {"paths": []}},
+    {
+      "name": "program",
+      "kind": "programs",
+      "value": {
+        "programs": [
+          {
+            "name": "tool",
+            "purpose": {"en": "Answers you."},
+            "set": [["NO_COLOR", "1"]],
+            "unset": ["TOOL_KEY"]
+          }
+        ]
+      }
+    },
+    {
+      "name": "program-empty-lists-are-left-out",
+      "kind": "programs",
+      "value": {
+        "programs": [{"name": "tool", "purpose": {"en": "Answers you."}, "set": [], "unset": []}]
+      }
+    },
+    {"name": "programs-none", "kind": "programs", "value": {"programs": []}},
+    {
+      "name": "program-with-an-extension",
+      "kind": "programs",
+      "value": {"programs": [{"name": "tool.exe", "purpose": {"en": "Answers you."}}]}
+    },
+    {
+      "name": "program-twice",
+      "kind": "programs",
+      "value": {
+        "programs": [
+          {"name": "tool", "purpose": {"en": "Answers you."}},
+          {"name": "tool", "purpose": {"en": "Counts lines."}}
+        ]
+      }
+    },
+    {
+      "name": "program-sets-where-programs-are-found",
+      "kind": "programs",
+      "value": {
+        "programs": [
+          {"name": "tool", "purpose": {"en": "Answers you."}, "set": [["Path", "C:/other"]]}
+        ]
+      }
+    },
+    {
+      "name": "program-with-a-path",
+      "kind": "programs",
+      "value": {
+        "programs": [{"name": "tool", "purpose": {"en": "Answers you."}, "path": "C:/tool.exe"}]
+      }
+    }
   ],
   "within": [
     {
@@ -255,6 +308,31 @@
       "kind": "access",
       "self": {"access": "write"},
       "wider": {"access": "read"}
+    },
+    {
+      "name": "program-in-the-list",
+      "kind": "programs",
+      "self": {"programs": [{"name": "tool", "purpose": {"en": "Answers you."}}]},
+      "wider": {
+        "programs": [
+          {"name": "other", "purpose": {"en": "Counts lines."}},
+          {"name": "tool", "purpose": {"en": "Answers you."}}
+        ]
+      }
+    },
+    {
+      "name": "program-with-another-purpose-is-not-within",
+      "kind": "programs",
+      "self": {"programs": [{"name": "tool", "purpose": {"en": "Answers everybody."}}]},
+      "wider": {"programs": [{"name": "tool", "purpose": {"en": "Answers you."}}]}
+    },
+    {
+      "name": "program-with-one-more-variable-is-not-within",
+      "kind": "programs",
+      "self": {
+        "programs": [{"name": "tool", "purpose": {"en": "Answers you."}, "unset": ["TOOL_KEY"]}]
+      },
+      "wider": {"programs": [{"name": "tool", "purpose": {"en": "Answers you."}}]}
     }
   ]
 }

@@ -48,6 +48,18 @@
         "tier": 1
       }
     },
+    {
+      "case": "programs.run",
+      "result": {
+        "display": "plugins.capability_programs",
+        "grant": "plugins.capability_programs_grant",
+        "implicit": false,
+        "lookup": "known",
+        "scope": "programs",
+        "since": 1,
+        "tier": 3
+      }
+    },
     {"case": "projects.write", "result": {"lookup": "unknown"}},
     {"case": "projects.path", "result": {"lookup": "unknown"}},
     {
@@ -142,10 +154,10 @@
     },
     {"case": "ui.app", "result": {"lookup": "reserved"}},
     {"case": "files.pick", "result": {"lookup": "reserved"}},
-    {"case": "project.read", "result": {"lookup": "reserved"}},
+    {"case": "project.files.read", "result": {"lookup": "reserved"}},
     {"case": "project.write", "result": {"lookup": "reserved"}},
     {"case": "project.open", "result": {"lookup": "reserved"}},
-    {"case": "project.list", "result": {"lookup": "reserved"}},
+    {"case": "project.files.list", "result": {"lookup": "reserved"}},
     {"case": "net.fetch", "result": {"lookup": "reserved"}},
     {"case": "net.fetch.unlisted", "result": {"lookup": "reserved"}},
     {"case": "secrets.own", "result": {"lookup": "reserved"}},
@@ -335,6 +347,7 @@
     {"case": "ui.panel", "result": {"1.0": "Reserved", "1.1": "read"}},
     {"case": "status.item", "result": {"1.0": "Reserved", "1.1": "read"}},
     {"case": "projects.read", "result": {"1.0": "NotInApi", "1.1": "read"}},
+    {"case": "programs.run", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "budget.storage", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "notifications", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "clipboard.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
@@ -343,10 +356,10 @@
     {"case": "ui.template", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "ui.app", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "files.pick", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
-    {"case": "project.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.files.read", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "project.write", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "project.open", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
-    {"case": "project.list", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
+    {"case": "project.files.list", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "net.fetch", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "net.fetch.unlisted", "result": {"1.0": "Reserved", "1.1": "Reserved"}},
     {"case": "secrets.own", "result": {"1.0": "Reserved", "1.1": "Reserved"}},

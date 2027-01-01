@@ -11,7 +11,7 @@ use core::ops::RangeInclusive;
 /// The largest manifest read, in bytes (a leading byte-order mark included). What a plugin adds
 /// to the interface is what makes one grow, and no minor can raise this: every list of 1.1 full,
 /// with each name, path and ASCII text at its longest, takes 51,055 bytes, and later minors add
-/// lists of their own.
+/// lists of their own. The programs that a plugin of GeppIO's own table declares share the room.
 pub const MANIFEST_BYTES: usize = 65_536;
 /// The deepest nesting of a manifest.
 pub const MANIFEST_DEPTH: usize = geppio_format::MAX_DEPTH;
@@ -141,6 +141,19 @@ pub const PREFIXES: RangeInclusive<usize> = 1..=16;
 pub const PREFIX_NAMES: usize = 32;
 /// A project prefix: at most this many bytes.
 pub const PREFIX_BYTES: usize = 1_024;
+/// Programs in one scope.
+pub const PROGRAMS: RangeInclusive<usize> = 1..=8;
+/// A program's name: at most this many bytes.
+pub const PROGRAM_NAME_BYTES: usize = 64;
+/// The variables one program gets, and those it does not: at most this many in each list.
+pub const PROGRAM_VARIABLES: usize = 16;
+/// A variable's name: at most this many bytes.
+pub const VARIABLE_NAME_BYTES: usize = 64;
+/// A variable's value: this many UTF-16 units.
+pub const VARIABLE_VALUE_UNITS: RangeInclusive<usize> = 1..=256;
+/// The variables of one program: at most this many bytes, both lists as written. With it every
+/// program the grants file may hold fits there.
+pub const PROGRAM_VARIABLES_BYTES: usize = 4_096;
 
 // ---- Frames ---------------------------------------------------------------------------------
 

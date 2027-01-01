@@ -16,6 +16,7 @@ use crate::error::{ApiError, GrammarProblem, ManifestProblem, Pointer};
 use crate::id::{DataPath, EntryPath, Name, PluginId, PluginRef, Publisher};
 use crate::level::{ApiLevel, EndpointVersion, PluginVersion, available};
 use crate::limits;
+use crate::pinned::Pinned;
 use crate::scope;
 use crate::table::TextFiles;
 use crate::text::{LocalText, reserved_name};
@@ -93,15 +94,17 @@ pub(super) fn fields_present(value: &Value, level: ApiLevel) -> Result<(), ApiEr
 }
 
 /// A display text at `path`, each language at most `units` long.
-fn text(record: TextV1, units: usize, path: &Pointer) -> Result<LocalText, ApiError> {
+pub(crate) fn text(record: TextV1, units: usize, path: &Pointer) -> Result<LocalText, ApiError> {
     LocalText::new(record.en, record.pt_br, units)
         .map_err(|(locale, problem)| at(path.key(locale.name()), ManifestProblem::Text(problem)))
 }
 
-/// A plugin's name at `path`: a display text that never names the host.
-fn name(record: TextV1, path: &Pointer) -> Result<LocalText, ApiError> {
+/// A plugin's name at `path`: a display text that never names the host, but for a plugin `own`
+/// to it.
+fn name(record: TextV1, own: bool, path: &Pointer) -> Result<LocalText, ApiError> {
     let name = text(record, limits::NAME_UNITS, path)?;
-    if let Some((locale, _)) = name.texts().find(|(_, text)| reserved_name(text)) {
+    let named = name.texts().find(|(_, text)| !own && reserved_name(text));
+    if let Some((locale, _)) = named {
         return Err(at(path.key(locale.name()), ManifestProblem::Reserved));
     }
     Ok(name)
@@ -149,10 +152,14 @@ fn key(
 fn declaration(
     record: DeclarationV1,
     level: ApiLevel,
+    own: bool,
     path: &Pointer,
 ) -> Result<Declaration, ApiError> {
     let name_path = path.key("name");
     let capability = match lookup(&record.name) {
+        Lookup::Known(capability) if capability.pinned_only() && !own => {
+            return Err(at(name_path, ManifestProblem::Reserved));
+        }
         Lookup::Known(capability) if !available(capability.since(), level) => {
             let since = capability.since();
             let problem = if capability.once_reserved() {
@@ -234,10 +241,20 @@ fn text_files(record: TextV1, path: &Pointer) -> Result<TextFiles, ApiError> {
     })
 }
 
-/// Step 7: every field in order, then the checks across items.
-pub(super) fn manifest(record: ManifestV1, level: ApiLevel) -> Result<Manifest, ApiError> {
-    let id = PluginId::parse(&record.id).map_err(grammar(root().key("id")))?;
-    let name = name(record.name, &root().key("name"))?;
+/// Step 7: every field in order, then the checks across items. With a `table`, the manifest is
+/// one of its plugins'.
+pub(super) fn manifest(
+    record: ManifestV1,
+    level: ApiLevel,
+    table: Option<Pinned>,
+) -> Result<Manifest, ApiError> {
+    let id = match table {
+        None => PluginId::parse(&record.id),
+        Some(table) => table.plugin(&record.id).map(|plugin| plugin.id),
+    }
+    .map_err(grammar(root().key("id")))?;
+    let own = table.is_some();
+    let name = name(record.name, own, &root().key("name"))?;
     let version = PluginVersion::parse(&record.plugin_version)
         .map_err(grammar(root().key("pluginVersion")))?;
     let entry = EntryPath::parse(&record.entry).map_err(grammar(root().key("entry")))?;
@@ -250,7 +267,7 @@ pub(super) fn manifest(record: ManifestV1, level: ApiLevel) -> Result<Manifest, 
     length(&record.capabilities, limits::DECLARATIONS, &list)?;
     let mut declarations = Vec::new();
     for (index, item) in record.capabilities.into_iter().enumerate() {
-        declarations.push(declaration(item, level, &list.index(index))?);
+        declarations.push(declaration(item, level, own, &list.index(index))?);
     }
     let list = root().key("exposes");
     length(&record.exposes, limits::EXPOSURES, &list)?;

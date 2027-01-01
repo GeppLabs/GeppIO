@@ -1,9 +1,9 @@
 //! Grants: what the person allowed a plugin installation beyond its built-in capabilities, and
 //! the advanced mode of each installation ([`GrantStore`]).
 //!
-//! A grant is per capability (tiers 1 to 3; the built-in tier 0 is never granted) or per
-//! directed pair (an edge from a consumer to one endpoint of a provider's installation). It
-//! remembers exactly what the person saw: the scope (as the contract writes it,
+//! A grant is per capability (tiers 1 to 3; the built-in tier 0 is never granted), per directed
+//! pair (an edge from a consumer to one endpoint of a provider's installation), per program or per
+//! folder. It remembers exactly what the person saw: the scope (as the contract writes it,
 //! [`Scope::to_json`](geppio_plugin_api::Scope::to_json)), the purposes (for an edge, the
 //! consumer's and the provider's) and, for an edge, whether the endpoint was protected. It
 //! lasts once (until its first use), for the session, or until revoked; only the last is
@@ -20,16 +20,29 @@
 //! manifests at every decision too, so a change made while the host was not running is never
 //! taken as what the person saw.
 //!
+//! A grant for a program or a folder is for that one alone: another program of the same plugin
+//! needs its own, and none covers the whole capability ([`Capability::one_by_one`]). It lasts until
+//! revoked. A change of the manifest makes it wait, and only a new question ends the wait: there is
+//! nothing to confirm without looking for the program again. No plugin can ask for a folder yet; the
+//! grants file has a place for one.
+//!
 //! Every grant records its source. Only the person gives grants in this version
-//! ([`Source::Person`]); an assembly as a source is reserved.
+//! ([`Source::Person`]); an assembly as a source is reserved. For a program and a folder it stays
+//! the person: neither what gives such a grant nor its entry in the file has a source to say.
 
+mod found;
 mod store;
 mod update;
 mod upkeep;
 
-use geppio_plugin_api::{Capability, EndpointKey, LocalText, Scope, Tier};
+use geppio_plugin_api::{
+    Capability, EndpointKey, LocalText, Name, Program, ProgramName, Scope, Tier,
+};
 
-pub use store::{Ask, GrantStore, MAX_ADVANCED, MAX_GRANTS};
+pub use found::{Folder, Found, FoundFile, Part, Shape, Signer};
+pub(crate) use found::{Thing, number};
+pub(crate) use store::asks_for;
+pub use store::{Ask, GrantStore, MAX_ADVANCED, MAX_FOLDERS, MAX_GRANTS, MAX_PROGRAMS};
 pub use update::Update;
 
 use crate::identity::Installation;
@@ -94,14 +107,30 @@ pub enum Subject {
     Capability(Capability),
     /// A directed pair: the holder consumes this endpoint.
     Edge(Edge),
+    /// One program of those the holder's manifest asks for.
+    Program(ProgramName),
+    /// One folder, by the name the holder gave it.
+    Folder(Name),
 }
 
 impl Subject {
-    /// The tier the person met: the capability's, or sensitive for an edge.
+    /// The tier the person met: the capability's, sensitive for an edge, advanced for a program or
+    /// a folder.
     pub fn tier(&self) -> Tier {
         match self {
             Subject::Capability(capability) => capability.tier(),
             Subject::Edge(_) => Tier::Sensitive,
+            Subject::Program(_) | Subject::Folder(_) => Tier::Advanced,
+        }
+    }
+
+    /// The place of the grants file its grant is kept in, and how many that holds: the capabilities
+    /// and the edges together, the programs, the folders.
+    fn place(&self) -> (u8, usize) {
+        match self {
+            Subject::Capability(_) | Subject::Edge(_) => (0, MAX_GRANTS),
+            Subject::Program(_) => (1, MAX_PROGRAMS),
+            Subject::Folder(_) => (2, MAX_FOLDERS),
         }
     }
 }
@@ -133,8 +162,11 @@ pub enum EndReason {
     Uninstalled,
     /// The host's run ended (session and once grants).
     SessionEnded,
-    /// The person gave a narrower grant in its place.
-    Narrowed,
+    /// The person gave it, and the grants file did not take it: only for a program.
+    NotSaved,
+    /// The person gave another in its place that does not allow all of it: a narrower scope, or
+    /// the program as it was asked for or found now.
+    Replaced,
     /// An update changed a purpose the person saw: it waits for a confirmation.
     Waiting,
     /// The hosting app's policy forbade it as the grants file was read.
@@ -159,6 +191,8 @@ pub struct Grant {
     pub(crate) holder: Installation,
     pub(crate) subject: Subject,
     pub(crate) scope: Option<Scope>,
+    /// For a program or a folder, which one the person allowed.
+    pub(crate) thing: Option<Box<Thing>>,
     pub(crate) purpose: LocalText,
     pub(crate) exposure: Option<LocalText>,
     /// For an edge: whether the endpoint was protected when the person approved it.
@@ -193,7 +227,24 @@ impl Grant {
         self.scope.as_ref()
     }
 
-    /// The purpose the person saw: the capability's, or the consumer's for an edge.
+    /// For a program: as the manifest asked for it, and what was found for it.
+    pub fn program(&self) -> Option<(&Program, &Found)> {
+        match self.thing.as_deref() {
+            Some(Thing::Program(program, found)) => Some((program, found)),
+            _ => None,
+        }
+    }
+
+    /// For a folder: which one, and what of it.
+    pub fn folder(&self) -> Option<&Folder> {
+        match self.thing.as_deref() {
+            Some(Thing::Folder(folder)) => Some(folder),
+            _ => None,
+        }
+    }
+
+    /// The purpose the person saw: the capability's, the program's, the folder's, or the
+    /// consumer's for an edge.
     pub fn purpose(&self) -> &LocalText {
         &self.purpose
     }
@@ -263,6 +314,8 @@ pub fn same_extent(a: Option<&Scope>, b: Option<&Scope>) -> bool {
     }
 }
 
+#[cfg(test)]
+mod program_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

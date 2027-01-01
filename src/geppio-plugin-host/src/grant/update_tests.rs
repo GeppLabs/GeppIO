@@ -460,7 +460,7 @@ fn a_provider_update_that_drops_or_unprotects_an_exposure_ends_its_consumers_gra
         .iter()
         .map(|e| match &e.subject {
             Subject::Edge(edge) => edge.key.name.as_str().to_owned(),
-            Subject::Capability(_) => String::new(),
+            _ => String::new(),
         })
         .collect();
     assert_eq!(names, vec!["store.changed", "store.put"]);
@@ -486,6 +486,7 @@ fn a_grant_for_an_item_the_plugin_never_declared_ends_at_its_next_update() {
         holder: s.reader.clone(),
         subject: Subject::Capability(Capability::BudgetTime),
         scope: None,
+        thing: None,
         purpose: s
             .reader_manifest
             .declaration(Capability::BudgetTime)

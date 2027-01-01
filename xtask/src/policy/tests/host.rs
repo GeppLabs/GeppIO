@@ -10,7 +10,8 @@ fn said(file: &str, line: usize, what: &str) -> String {
     format!(
         "{file}: line {line}: the plugin host {what}; it reads no clock and reaches no \
          environment, process, network, thread or standard stream, and only `grants_file/` and \
-         `data_file/` reach the file system (docs/architecture/crates.md)"
+         `data_file/` reach the file system; of `geppio_fs` the rest names only `Disk`, \
+         `FsError`, `limits`, `name` and `path::native` (docs/architecture/crates.md)"
     )
 }
 
@@ -22,6 +23,7 @@ fn the_plugin_host_reads_no_clock_and_reaches_no_environment_process_or_network(
         "use geppio_fs::Disk;",
         "use geppio_fs::{Disk, FsError};",
         "assert_eq!(geppio_fs::limits::PLUGIN_BUNDLE, 1);",
+        "use geppio_fs::name; use geppio_fs::path::native; use geppio_fs::path::native::lexical;",
         "fn around<D: geppio_fs::Disk>(d: D) {}",
         "// std::time::Instant::now(); println!(\"x\"); geppio_fs::RealDisk",
         r#"let s = "std::env::var and RealDisk and .exists()";"#,
@@ -88,6 +90,7 @@ fn only_the_grants_file_reaches_the_file_system_or_names_the_real_disk() {
         "if p.exists() || p.is_file() { p.metadata() }",
         "use geppio_fs::disk::memory::MemoryDisk; use geppio_fs::disk::real::Real;",
         "let l = geppio_fs::profile::locate::test(d);",
+        "use geppio_fs::path; use geppio_fs::path::*; use geppio_fs::path::{self, RelPath};",
     ]
     .join("\n");
     for files in [FILES, "src/geppio-plugin-host/src/data_file/store.rs"] {
@@ -114,6 +117,10 @@ fn only_the_grants_file_reaches_the_file_system_or_names_the_real_disk() {
         (7, "names `geppio_fs::disk::memory`"),
         (7, "names `geppio_fs::disk::real`"),
         (8, "names `geppio_fs::profile`"),
+        (9, "names `geppio_fs::path`"),
+        (9, "names `geppio_fs::path::*`"),
+        (9, "names `geppio_fs::path::self`"),
+        (9, "names `geppio_fs::path::RelPath`"),
     ];
     let expected: Vec<String> = outside
         .iter()

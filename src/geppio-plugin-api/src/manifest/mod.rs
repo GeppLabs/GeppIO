@@ -45,8 +45,9 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub(crate) use check::{at, grammar, length};
+pub(crate) use check::{at, grammar, length, text};
 pub use diff::{Diff, Item, diff};
+pub(crate) use record::TextV1;
 
 use crate::MANIFEST_FORMAT;
 use crate::capability::Capability;
@@ -56,7 +57,8 @@ use crate::error::{ApiError, ManifestProblem, Pointer};
 use crate::file;
 use crate::id::{DataPath, EntryPath, PluginId, PluginRef, SurfaceName};
 use crate::level::{ApiLevel, PluginVersion};
-use crate::scope::Scope;
+use crate::pinned::Pinned;
+use crate::scope::{Program, ProgramName, Scope, ScopeView};
 use crate::table::{TextFiles, Texts};
 use crate::text::LocalText;
 use record::{Canonical, CanonicalConsumption, CanonicalDeclaration, CanonicalExposure};
@@ -142,7 +144,7 @@ impl Declaration {
     }
 }
 
-/// A checked manifest. Only [`parse`] and [`parse_at`] build one.
+/// A checked manifest. Only [`parse`], [`parse_at`] and [`parse_pinned`] build one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Manifest {
     pub(crate) level: ApiLevel,
@@ -246,6 +248,20 @@ impl Manifest {
             .find(|declaration| declaration.capability == capability)
     }
 
+    /// The programs it asks for, in its order: the scope of `programs.run`.
+    pub fn programs(&self) -> &[Program] {
+        let declared = self.declaration(Capability::ProgramsRun);
+        match declared.and_then(Declaration::scope).map(Scope::view) {
+            Some(ScopeView::Programs(programs)) => programs,
+            _ => &[],
+        }
+    }
+
+    /// The program `name`, if it asks for it.
+    pub fn program(&self, name: &ProgramName) -> Option<&Program> {
+        self.programs().iter().find(|one| one.name() == name)
+    }
+
     /// The exposure of `key`, if it offers it.
     pub fn exposure(&self, key: &EndpointKey) -> Option<&Exposure> {
         self.exposures.iter().find(|exposure| exposure.key == *key)
@@ -306,8 +322,23 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ApiError> {
     parse_at(bytes, ApiLevel::CURRENT)
 }
 
+/// Reads the manifest of a plugin of `table`, GeppIO's own, at the level this build implements.
+/// It may have what stays `Reserved` in every other manifest: an id that starts with `gepplabs`, a
+/// name that names GeppIO and a capability only those plugins may ask for
+/// ([`Capability::pinned_only`]). An id that is not in the table is `Reserved`.
+///
+/// For a manifest that came with GeppIO. The one of a folder or a package is read with [`parse`],
+/// whatever it says of itself.
+pub fn parse_pinned(bytes: &[u8], table: Pinned) -> Result<Manifest, ApiError> {
+    read(bytes, ApiLevel::CURRENT, Some(table))
+}
+
 /// Reads a manifest for a host that implements `host` (a level of major 1).
 pub fn parse_at(bytes: &[u8], host: ApiLevel) -> Result<Manifest, ApiError> {
+    read(bytes, host, None)
+}
+
+fn read(bytes: &[u8], host: ApiLevel, table: Option<Pinned>) -> Result<Manifest, ApiError> {
     let document =
         file::value(bytes, &MANIFEST_FORMAT).map_err(|problem| at(Pointer::root(), problem))?;
     let value = document.value();
@@ -318,8 +349,10 @@ pub fn parse_at(bytes: &[u8], host: ApiLevel) -> Result<Manifest, ApiError> {
     }
     let record = geppio_format::read_record(&document)
         .map_err(|_| at(Pointer::root(), ManifestProblem::Malformed))?;
-    check::manifest(record, level)
+    check::manifest(record, level, table)
 }
 
+#[cfg(test)]
+mod pinned_tests;
 #[cfg(test)]
 mod tests;

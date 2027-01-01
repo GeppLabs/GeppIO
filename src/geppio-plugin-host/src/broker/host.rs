@@ -12,17 +12,19 @@
 //! uninstalling, an update that ended grants) wait for the disk, at most the setup's bound,
 //! so they are on disk before the call returns or the caller learns they are not
 //! ([`Saved::NotSaved`], also reported through the file's
-//! [`Problems`](crate::grants_file::Problems)); the others are queued on the writer.
+//! [`Problems`](crate::grants_file::Problems)). So does allowing a program, which counts only once
+//! the file has it: when it could not be written it is taken back, and the caller gets the error.
+//! The others are queued on the writer.
 
 use std::sync::Arc;
 
-use geppio_fs::Disk;
-use geppio_plugin_api::{Capability, EndpointKey, Manifest, Scope, limits};
+use geppio_fs::{Disk, FsError};
+use geppio_plugin_api::{Capability, EndpointKey, Manifest, ProgramName, Scope, limits};
 
 use super::{Broker, EndCause};
 use crate::authority::Policy;
 use crate::error::HostError;
-use crate::grant::{Ask, Lifetime, Subject, Update};
+use crate::grant::{Ask, Found, Lifetime, Subject, Update};
 use crate::identity::{Installation, InstallationId};
 use crate::time::Now;
 
@@ -73,6 +75,13 @@ pub enum Give {
         key: EndpointKey,
         /// How long.
         lifetime: Lifetime,
+    },
+    /// One program the plugin asks for, until revoked.
+    Program {
+        /// Its name.
+        name: ProgramName,
+        /// What was found for it, as the person saw it.
+        found: Found,
     },
 }
 
@@ -264,7 +273,11 @@ impl<D: Disk> Broker<D> {
 
     /// Gives `holder` the grant the person chose; refused, with nothing changed, for anything
     /// [`GrantStore::give`](crate::GrantStore::give) refuses, the hosting app's policy
-    /// included.
+    /// included. A program is given only when the grants file has it, within the setup's wait: it
+    /// is taken back and the error returned otherwise, and one it had for the same name is gone.
+    /// No frame is read before the answer, so nothing used it meanwhile. With a wait of zero, as
+    /// the host leaves, no program is allowed, and one it had stays; without a file, it counts at
+    /// once.
     pub fn give(
         &mut self,
         holder: InstallationId,
@@ -296,13 +309,30 @@ impl<D: Disk> Broker<D> {
                     lifetime,
                 }
             }
+            Give::Program { name, found } => Ask::Program { name, found },
         };
+        let program = match &ask {
+            Ask::Program { name, .. } => Some(Subject::Program(name.clone())),
+            _ => None,
+        };
+        // It would be queued, and nothing would take it back if it failed.
+        if program.is_some() && self.file.is_some() && self.save_bound.is_zero() {
+            return Err(HostError::Disk(FsError::Unconfirmed));
+        }
         let (_, ended) = self
             .grants
             .give(&plugin.installation, &plugin.manifest, ask, now.wall)?;
         self.recheck(now, &ended);
         self.now_read_projects(&readers, now);
-        Ok(self.save(false, now))
+        let saved = self.save(program.is_some(), now);
+        if let (Some(program), Saved::NotSaved(error)) = (program, &saved) {
+            // The next tick writes the file without it.
+            let installation = self.installation(holder)?;
+            let ended = self.grants.not_saved(&installation, &program, now.wall);
+            self.recheck(now, &ended);
+            return Err(error.clone());
+        }
+        Ok(saved)
     }
 
     /// Revokes `holder`'s grant for `subject`: what it allowed in flight ends with `revoked`.
@@ -335,7 +365,7 @@ impl<D: Disk> Broker<D> {
                     .ok_or(HostError::Unknown)?
                     .manifest,
             ),
-            Subject::Capability(_) => None,
+            Subject::Capability(_) | Subject::Program(_) | Subject::Folder(_) => None,
         };
         self.grants.confirm(
             &plugin.installation,

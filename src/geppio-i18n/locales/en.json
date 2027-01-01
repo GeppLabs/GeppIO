@@ -733,6 +733,8 @@
  "plugins.capability_memory_grant": "Uses up to {1} MiB of memory instead of 32 MiB.",
  "plugins.capability_panel": "Panels",
  "plugins.capability_panel_grant": "Adds its own panels to GeppIO Code.",
+ "plugins.capability_programs": "Programs",
+ "plugins.capability_programs_grant": "Starts the programs that you allow, one by one, in projects that you trust.",
  "plugins.capability_projects": "Shared projects",
  "plugins.capability_projects_grant": "Sees the names of the projects you share with it (for a whole drive, its letter) and whether you trust them. It does not see their paths or files.",
  "plugins.capability_shared": "Shared feature",

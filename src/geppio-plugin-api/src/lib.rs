@@ -2,7 +2,8 @@
 //! it (`docs/architecture/plugin-api.md`). Version 1 of the manifest, API level `1.1`.
 //!
 //! - [`id`], [`level`], [`text`]: identifiers and their grammars, compared byte for byte;
-//!   version numbers and API levels; localized display texts and their rules.
+//!   version numbers and API levels; localized display texts and their rules. [`Pinned`]:
+//!   GeppIO's own table of plugins, where an official one comes from.
 //! - [`manifest`]: the manifest file, `geppio-plugin.json`, read in a fixed order of checks,
 //!   each refusal a typed problem at a JSON pointer ([`ApiError::Manifest`]).
 //! - [`contribute`]: what a plugin adds to the interface (widgets, panels, a status item), with
@@ -47,6 +48,7 @@ pub mod level;
 pub mod limits;
 pub mod manifest;
 pub mod messages;
+mod pinned;
 pub mod protocol;
 pub mod scope;
 pub mod table;
@@ -70,8 +72,9 @@ pub use id::{
 };
 pub use level::{ApiLevel, EndpointVersion, PluginVersion};
 pub use manifest::{Activation, Declaration, Manifest};
+pub use pinned::Pinned;
 pub use protocol::{Channel, Json, Received, ReplyError, ToGuest, ToHost};
-pub use scope::{Scope, ScopeKind};
+pub use scope::{Program, ProgramName, Scope, ScopeKind};
 pub use table::{TextFiles, TextKey, Texts};
 pub use text::{LocalText, Locale, PluginText};
 pub use view::Tree;

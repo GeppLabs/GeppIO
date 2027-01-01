@@ -217,6 +217,7 @@ fn an_undeclared_capability_with_a_restored_grant_record_is_not_declared() {
         holder: s.reader.clone(),
         subject: Subject::Capability(Capability::BudgetTime),
         scope: None,
+        thing: None,
         purpose: s
             .reader_manifest
             .declaration(Capability::BudgetTime)
@@ -611,8 +612,7 @@ fn of_project(n: u8) -> Need {
 }
 
 /// Trust is what one project has: that another of the caller's projects is trusted says nothing,
-/// and neither does anything of GeppIO as a whole. Nothing in API 1.1 needs it, so the step is
-/// asked here by itself.
+/// and neither does anything of GeppIO as a whole. The step is asked here by itself.
 #[test]
 fn trust_is_per_project() {
     let s = Scene::new();
@@ -645,7 +645,9 @@ fn trust_is_per_project() {
         assert_eq!(steps(&own, project, TrustNeed::None), Ok(()));
     }
     for c in Capability::ALL {
-        assert_eq!(trust_need(*c), TrustNeed::None, "none of API 1.1 needs it");
+        let starts = *c == Capability::ProgramsRun;
+        let needs = trust_need(*c) == TrustNeed::Project;
+        assert_eq!(needs, starts, "only what starts a program needs it: {c:?}");
     }
 }
 
@@ -815,7 +817,7 @@ fn generated_questions_keep_the_intersection() {
                         s.reader_manifest.consumption(provider, key).is_some()
                     }
                     Need::Emit { key } => s.reader_manifest.exposure(key).is_some(),
-                    Need::Project { .. } => false,
+                    Need::Project { .. } | Need::Program { .. } | Need::Programs { .. } => false,
                 };
                 assert!(declared, "seed {seed}: allowed undeclared {need:?}");
             }

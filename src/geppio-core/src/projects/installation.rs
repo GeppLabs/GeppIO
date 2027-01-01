@@ -12,6 +12,8 @@ pub const CHOSEN: usize = 16;
 const LOCAL: &str = "local";
 /// What comes before the digits of a publisher's key.
 const KEY: &str = "key:";
+/// Who published GeppIO's own plugins, and how their ids start.
+const OFFICIAL: (&str, &str) = ("official", "gepplabs.");
 
 /// A plugin installation: its publisher, the plugin's id and the installation's id.
 ///
@@ -30,11 +32,12 @@ pub struct PluginInstallation {
 }
 
 impl PluginInstallation {
-    /// The installation, when `publisher` is `local` or `key:` and 64 hexadecimal digits,
-    /// `plugin` has 3 to 64 letters, digits, `.` and `-`, and `installation` 32 hexadecimal
-    /// digits, all in lowercase.
+    /// The installation, when `publisher` is `local`, `key:` and 64 hexadecimal digits, or
+    /// `official` with an id that starts with `gepplabs.`; `plugin` has 3 to 64 letters, digits,
+    /// `.` and `-`, and `installation` 32 hexadecimal digits, all in lowercase.
     pub fn new(publisher: &str, plugin: &str, installation: &str) -> Result<Self, Invalid> {
         let published = publisher == LOCAL
+            || (publisher == OFFICIAL.0 && plugin.starts_with(OFFICIAL.1))
             || publisher
                 .strip_prefix(KEY)
                 .is_some_and(|key| lower_hex(key, 64));
@@ -64,6 +67,11 @@ impl PluginInstallation {
     /// The installation's id.
     pub fn installation(&self) -> &str {
         &self.installation
+    }
+
+    /// Whether it is of a plugin that GeppIO published.
+    pub(super) fn official(&self) -> bool {
+        self.publisher == OFFICIAL.0
     }
 
     /// Whether the two give one installation id to two plugins, which no list may hold.

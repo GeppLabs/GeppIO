@@ -426,7 +426,9 @@ impl<D: Disk> Broker<D> {
             _ => None,
         };
         let project = match need {
-            Need::Project { project, .. } => self.seen.one(&caller, *project),
+            Need::Project { project, .. } | Need::Program { project, .. } => {
+                self.seen.one(&caller, *project)
+            }
             _ => None,
         };
         let question = Question {

@@ -11,9 +11,11 @@
 use std::collections::BTreeSet;
 
 use geppio_plugin_api::scope::ScopeKind;
-use geppio_plugin_api::{Capability, EndpointKey, LocalText, Manifest, Scope, Tier};
+use geppio_plugin_api::{
+    Capability, Declaration, EndpointKey, LocalText, Manifest, Program, ProgramName, Scope, Tier,
+};
 
-use super::{EndReason, Ended, Grant, GrantId, Lifetime, Source, Subject};
+use super::{EndReason, Ended, Found, Grant, GrantId, Lifetime, Source, Subject, Thing};
 use crate::activity::{About, Activity, ActivityLog, Change, ChangeEntry, Verdict};
 use crate::authority::Policy;
 use crate::error::HostError;
@@ -23,13 +25,17 @@ use crate::time::Time;
 /// The most stored grants (until revoked), every installation together: what the grants
 /// file holds within its limit.
 pub const MAX_GRANTS: usize = 1_024;
+/// The most programs allowed at once, every installation together.
+pub const MAX_PROGRAMS: usize = 64;
+/// The most folders allowed at once, every installation together.
+pub const MAX_FOLDERS: usize = 64;
 /// The most installations whose advanced mode is on at once.
 pub const MAX_ADVANCED: usize = 256;
 
 /// What the person grants, through a host-drawn screen.
 #[derive(Clone, Debug)]
 pub enum Ask<'a> {
-    /// A capability the plugin declares, of tier 1 to 3.
+    /// A capability the plugin declares, of tier 1 to 3; not one whose scope is allowed one by one.
     Capability {
         /// The capability.
         capability: Capability,
@@ -50,6 +56,13 @@ pub enum Ask<'a> {
         /// How long.
         lifetime: Lifetime,
     },
+    /// One program the plugin asks for, until revoked.
+    Program {
+        /// Its name.
+        name: ProgramName,
+        /// What was found for it, as the person saw it.
+        found: Found,
+    },
 }
 
 /// Every grant and advanced mode, and the activity logs (see the module documentation). It
@@ -69,6 +82,14 @@ pub struct GrantStore {
     revision: u64,
     /// Whether a grant for once was spent since [`GrantStore::take_spent`].
     spent: bool,
+}
+
+/// What the person chose, checked against the manifests.
+struct Chosen {
+    subject: Subject,
+    scope: Option<Scope>,
+    thing: Option<Box<Thing>>,
+    current: Current,
 }
 
 /// What the manifests hold now for a grant's subject: what the person sees of it.
@@ -127,7 +148,7 @@ impl GrantStore {
         self.revision
     }
 
-    pub(super) fn changed(&mut self) {
+    pub(crate) fn changed(&mut self) {
         self.revision = self.revision.wrapping_add(1);
     }
 
@@ -230,7 +251,9 @@ impl GrantStore {
     /// a grant `holder` had for the same subject. Refused before any change when the item is
     /// not declared (an edge: on both sides), is built in, has a scope outside the declared
     /// one, is advanced while the mode is off, is something the hosting app's policy forbids
-    /// ([`HostError::Policy`]), or would not fit the grants file.
+    /// ([`HostError::Policy`]), would not fit the grants file, or is the whole of a capability
+    /// whose scope is allowed one by one ([`HostError::OneByOne`]). What ended is a grant it
+    /// replaced that allowed something this one does not ([`EndReason::Replaced`]).
     pub fn give(
         &mut self,
         holder: &Installation,
@@ -243,8 +266,14 @@ impl GrantStore {
         }
         let lifetime = match &ask {
             Ask::Capability { lifetime, .. } | Ask::Edge { lifetime, .. } => *lifetime,
+            Ask::Program { .. } => Lifetime::UntilRevoked,
         };
-        let (subject, scope, current) = self.seen(holder, manifest, ask)?;
+        let Chosen {
+            subject,
+            scope,
+            thing,
+            current,
+        } = self.seen(holder, manifest, ask)?;
         if !self.policy.allows_subject(&subject) {
             return Err(HostError::Policy);
         }
@@ -252,8 +281,10 @@ impl GrantStore {
         let replaces_stored = replaced
             .and_then(|index| self.grants.get(index))
             .is_some_and(|grant| grant.lifetime.stored());
-        let stored = self.grants.iter().filter(|g| g.lifetime.stored()).count();
-        if lifetime.stored() && !replaces_stored && stored >= MAX_GRANTS {
+        let (place, room) = subject.place();
+        let beside = |g: &&Grant| g.lifetime.stored() && g.subject.place().0 == place;
+        let stored = self.grants.iter().filter(beside).count();
+        if lifetime.stored() && !replaces_stored && stored >= room {
             return Err(HostError::TooMany);
         }
         let mut ended = Vec::new();
@@ -263,11 +294,11 @@ impl GrantStore {
                 (Some(old), Some(new)) => !old.within(new),
                 _ => false,
             };
-            if narrowed {
+            if narrowed || old.thing != thing {
                 ended.push(Ended {
                     holder: old.holder,
                     subject: old.subject,
-                    why: EndReason::Narrowed,
+                    why: EndReason::Replaced,
                 });
             }
         }
@@ -278,6 +309,7 @@ impl GrantStore {
             holder: holder.clone(),
             subject,
             scope,
+            thing,
             purpose: current.purpose,
             exposure: current.exposure,
             protected: current.protected,
@@ -302,13 +334,16 @@ impl GrantStore {
         holder: &Installation,
         manifest: &Manifest,
         ask: Ask<'_>,
-    ) -> Result<(Subject, Option<Scope>, Current), HostError> {
+    ) -> Result<Chosen, HostError> {
         match ask {
             Ask::Capability {
                 capability, scope, ..
             } => {
                 if capability.implicit() {
                     return Err(HostError::Implicit);
+                }
+                if capability.one_by_one() {
+                    return Err(HostError::OneByOne);
                 }
                 let declaration = manifest
                     .declaration(capability)
@@ -325,8 +360,12 @@ impl GrantStore {
                     return Err(HostError::AdvancedOff);
                 }
                 let subject = Subject::Capability(capability);
-                let current = current(manifest, &subject, None)?;
-                Ok((subject, scope, current))
+                Ok(Chosen {
+                    current: current(manifest, &subject, None)?,
+                    subject,
+                    scope,
+                    thing: None,
+                })
             }
             Ask::Edge {
                 provider,
@@ -341,8 +380,25 @@ impl GrantStore {
                     provider: provider.clone(),
                     key,
                 });
-                let current = current(manifest, &subject, Some(provider_manifest))?;
-                Ok((subject, None, current))
+                Ok(Chosen {
+                    current: current(manifest, &subject, Some(provider_manifest))?,
+                    subject,
+                    scope: None,
+                    thing: None,
+                })
+            }
+            Ask::Program { name, found } => {
+                let asked = asks_for(holder, manifest, &name).ok_or(HostError::NotDeclared)?;
+                if !self.advanced(holder) {
+                    return Err(HostError::AdvancedOff);
+                }
+                let subject = Subject::Program(name);
+                Ok(Chosen {
+                    current: current(manifest, &subject, None)?,
+                    subject,
+                    scope: None,
+                    thing: Some(Box::new(Thing::Program(asked.clone(), found))),
+                })
             }
         }
     }
@@ -364,10 +420,25 @@ impl GrantStore {
         ))
     }
 
+    /// Ends `holder`'s grant for `subject`, which the grants file did not take.
+    pub(crate) fn not_saved(
+        &mut self,
+        holder: &Installation,
+        subject: &Subject,
+        now: Time,
+    ) -> Vec<Ended> {
+        self.remove_where(
+            |grant| grant.holder == *holder && grant.subject == *subject,
+            EndReason::NotSaved,
+            now,
+        )
+    }
+
     /// Restores a grant that waits for a confirmation, with what the manifests hold now (the
     /// purposes and, for an edge, whether the endpoint is protected): `manifest` is
     /// `holder`'s, `provider_manifest` the provider's for an edge. Refused while the item is
-    /// not declared (an edge: on both sides).
+    /// not declared (an edge: on both sides), and for a program or a folder, which only a new
+    /// question allows again ([`HostError::OneByOne`]).
     pub fn confirm(
         &mut self,
         holder: &Installation,
@@ -382,6 +453,9 @@ impl GrantStore {
         let index = self.position(holder, subject).ok_or(HostError::NoGrant)?;
         if !self.grants.get(index).is_some_and(|grant| grant.waiting) {
             return Err(HostError::NotWaiting);
+        }
+        if matches!(subject, Subject::Program(_) | Subject::Folder(_)) {
+            return Err(HostError::OneByOne);
         }
         let current = current(manifest, subject, provider_manifest)?;
         let Some(grant) = self.grants.get_mut(index) else {
@@ -500,26 +574,46 @@ pub(super) fn about(subject: &Subject) -> About {
             provider: edge.provider.plugin().clone(),
             key: edge.key.clone(),
         },
+        Subject::Program(name) => About::Program(name.clone()),
+        Subject::Folder(name) => About::Folder(name.clone()),
     }
 }
 
-/// What the manifests hold now for `subject`: the capability's purpose, or for an edge the
-/// consumer's and the provider's purposes and whether the endpoint is protected. Refused when
-/// the item is not declared (an edge: on both sides) or a manifest is another plugin's.
+/// The program `name` that `holder`, whose manifest is `manifest`, may ask for: only a plugin of
+/// GeppIO's own table asks for any, whatever a manifest says.
+pub(crate) fn asks_for<'a>(
+    holder: &Installation,
+    manifest: &'a Manifest,
+    name: &ProgramName,
+) -> Option<&'a Program> {
+    let official = holder.plugin().publisher.is_official();
+    manifest.program(name).filter(|_| official)
+}
+
+/// What the manifests hold now for `subject`: the capability's or the program's purpose, or for an
+/// edge the consumer's and the provider's purposes and whether the endpoint is protected. Refused
+/// when the item is not declared (an edge: on both sides) or a manifest is another plugin's.
 pub(super) fn current(
     manifest: &Manifest,
     subject: &Subject,
     provider_manifest: Option<&Manifest>,
 ) -> Result<Current, HostError> {
-    match subject {
-        Subject::Capability(capability) => manifest
-            .declaration(*capability)
-            .map(|declaration| Current {
-                purpose: declaration.purpose().clone(),
+    let own = |purpose: Option<&LocalText>| {
+        purpose
+            .map(|purpose| Current {
+                purpose: purpose.clone(),
                 exposure: None,
                 protected: false,
             })
-            .ok_or(HostError::NotDeclared),
+            .ok_or(HostError::NotDeclared)
+    };
+    match subject {
+        Subject::Capability(capability) => {
+            own(manifest.declaration(*capability).map(Declaration::purpose))
+        }
+        Subject::Program(name) => own(manifest.program(name).map(Program::purpose)),
+        // No manifest can ask for one yet.
+        Subject::Folder(_) => Err(HostError::NotDeclared),
         Subject::Edge(edge) => {
             let provider_manifest = provider_manifest.ok_or(HostError::NotDeclared)?;
             if provider_manifest.id() != &edge.provider.plugin().id {

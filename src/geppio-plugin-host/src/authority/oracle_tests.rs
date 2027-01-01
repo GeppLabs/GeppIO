@@ -304,6 +304,9 @@ fn predict(case: &Case) -> Result<Expect, DenyReason> {
                 protected: false,
             })
         }
+        // Only a plugin of GeppIO's own table can ask for it. No caller of this generator is one,
+        // and no manifest that it makes could be read with it.
+        Asked::Capability(Capability::ProgramsRun, _) => Err(NotDeclared),
         Asked::Capability(c, asked) => {
             let advanced = ADVANCED.contains(&c);
             let Some(index) = ADVANCED.iter().chain(&STANDARD).position(|a| *a == c) else {
@@ -533,6 +536,7 @@ fn build(case: &Case) -> Built {
             holder,
             subject,
             scope,
+            thing: None,
             purpose: text(if r.purpose_same { PURPOSE } else { CHANGED }),
             exposure: is_edge.then(|| text(if r.exposure_same { EXPOSED } else { CHANGED })),
             protected: is_edge && r.approved_protected,
@@ -684,5 +688,5 @@ fn decisions_match_an_independent_oracle_reason_included() {
         .iter()
         .map(|s| (*s).to_owned())
         .collect();
-    assert_eq!(reasons, every, "every reason of API 1.1 is reached");
+    assert_eq!(reasons, every, "every reason that this generator can reach");
 }

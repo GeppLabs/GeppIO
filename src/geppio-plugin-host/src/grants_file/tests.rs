@@ -13,6 +13,8 @@ use crate::time::Time;
 const T0: u64 = 1_765_000_000_000;
 const READER_ID: &str = "01010101010101010101010101010101";
 const STORE_ID: &str = "02020202020202020202020202020202";
+/// The longest id a plugin has.
+const LONGEST: &str = "gepplabs.agents-agents-agents-agents.agents-agents-agents-agents";
 
 /// The reader's advanced mode on; budget.memory up to 48 MiB until revoked; background
 /// persistence for the session (not stored); store.get until revoked; store.put until
@@ -62,7 +64,7 @@ pub(super) fn sample() -> GrantStore {
 
 /// Reads `bytes` at the sample's moment.
 fn at_load(bytes: &[u8]) -> Result<GrantStore, HostError> {
-    decode(bytes, Time::from_millis(T0))
+    decode(bytes, TABLE, Time::from_millis(T0))
 }
 
 fn holder(id: &str, installation: &str) -> String {
@@ -75,14 +77,15 @@ fn the_file_holds_what_is_kept_until_revoked_in_a_fixed_order() {
     let provider = holder(STORE, STORE_ID);
     let tail = format!(r#""source":"person","given":{T0},"used":{T0},"waiting""#);
     let expected = [
-        r#"{"kind":"geppio-plugin-grants","version":1,"#.to_owned(),
+        r#"{"kind":"geppio-plugin-grants","version":2,"#.to_owned(),
         format!(r#""advanced":[{reader}],"#),
         format!(r#""capabilities":[{{"holder":{reader},"name":"budget.memory","#),
         format!(r#""scope":{{"memoryMiB":48}},"purpose":{{"en":"Keeps a day of samples in memory."}},{tail}:false}}],"#),
         format!(r#""edges":[{{"holder":{reader},"provider":{provider},"kind":"service","name":"store.get","version":1,"protected":false,"#),
         format!(r#""purpose":{{"en":"Reads notes to show them."}},"exposurePurpose":{{"en":"Reads a stored note."}},{tail}:false}},"#),
         format!(r#"{{"holder":{reader},"provider":{provider},"kind":"command","name":"store.put","version":1,"protected":true,"#),
-        format!(r#""purpose":{{"en":"Saves notes."}},"exposurePurpose":{{"en":"Stores a note."}},{tail}:true}}]}}"#),
+        format!(r#""purpose":{{"en":"Saves notes."}},"exposurePurpose":{{"en":"Stores a note."}},{tail}:true}}],"#),
+        r#""programs":[],"folders":[]}"#.to_owned(),
     ]
     .concat();
     assert_eq!(encode(&sample()).unwrap(), expected);
@@ -103,7 +106,7 @@ fn reading_then_writing_gives_the_same_bytes() {
     let empty = encode(&GrantStore::new()).unwrap();
     assert_eq!(
         empty,
-        r#"{"kind":"geppio-plugin-grants","version":1,"advanced":[],"capabilities":[],"edges":[]}"#
+        r#"{"kind":"geppio-plugin-grants","version":2,"advanced":[],"capabilities":[],"edges":[],"programs":[],"folders":[]}"#
     );
     assert_eq!(at_load(empty.as_bytes()).unwrap().grants().count(), 0);
 }
@@ -140,10 +143,12 @@ fn the_envelope_and_the_record_are_read_strictly() {
         refused(|v| v["kind"] = json!("geppio-plugin")),
         HostError::Format(FormatError::WrongKind)
     );
-    assert_eq!(
-        refused(|v| v["version"] = json!(2)),
-        HostError::Format(FormatError::UnsupportedVersion)
-    );
+    for version in [1, 3] {
+        assert_eq!(
+            refused(|v| v["version"] = json!(version)),
+            HostError::Format(FormatError::UnsupportedVersion)
+        );
+    }
     assert!(malformed(|v| v["notes"] = json!([])));
     assert!(malformed(|v| v["capabilities"][0]["expires"] = json!(0)));
     assert!(malformed(|v| {
@@ -195,6 +200,7 @@ fn a_grant_names_only_a_capability_a_person_can_grant() {
         "terminal.session",
         "net.fetch",
         "process.run",
+        "programs.run",
         "grants.change",
         "Budget.memory",
         "budget",
@@ -437,7 +443,8 @@ fn nothing_is_held_twice_and_no_advanced_grant_without_the_mode() {
 }
 
 /// The largest file the store can write: every list full, every id, name and purpose at its
-/// longest (purposes of characters three bytes long in UTF-8), every time at its largest.
+/// longest (purposes and paths of characters three bytes long in UTF-8), every number at its
+/// largest.
 #[test]
 fn the_largest_file_fits_its_limit() {
     let fingerprint = "0f".repeat(32);
@@ -451,6 +458,7 @@ fn the_largest_file_fits_its_limit() {
         json!({"publisher": format!("key:{fingerprint}"), "id": plugin,
                "installation": format!("{n:032x}")})
     };
+    let own = |n: usize| json!({"publisher": "official", "id": LONGEST, "installation": format!("{:032x}", n + 5_000)});
     let advanced: Vec<Value> = (0..MAX_ADVANCED).map(|n| installation(&first, n)).collect();
     let edges: Vec<Value> = (0..MAX_GRANTS)
         .map(|n| {
@@ -460,9 +468,52 @@ fn the_largest_file_fits_its_limit() {
                    "waiting": false})
         })
         .collect();
-    let file = json!({"kind": "geppio-plugin-grants", "version": 1, "advanced": advanced,
-                      "capabilities": [], "edges": edges});
-    let store = read(file.to_string().as_bytes()).unwrap();
+    // GeppIO's own plugins fill the two other lists, each entry with all it may hold.
+    let advanced: Vec<Value> = (0..MAX_ADVANCED)
+        .map(|n| {
+            if n < MAX_PROGRAMS {
+                own(n)
+            } else {
+                advanced[n].clone()
+            }
+        })
+        .collect();
+    let path = format!(r"C:\{}\{}", "\u{20ac}".repeat(128), "\u{20ac}".repeat(127));
+    let identity = [u64::MAX.to_string().as_str(); 3].join(":");
+    let variables: Vec<(String, String)> = ('A'..='P')
+        .map(|name| {
+            (
+                name.to_string(),
+                "x".repeat(if name == 'P' { 106 } else { 256 }),
+            )
+        })
+        .collect();
+    let part = |part: &str| {
+        json!({"part": part, "path": path, "identity": identity, "size": 1u64 << 30,
+               "changed": u64::MAX.to_string(), "sha256": fingerprint,
+               "signer": {"name": "\u{20ac}".repeat(128), "subject": fingerprint}})
+    };
+    let programs: Vec<Value> = (0..MAX_PROGRAMS)
+        .map(|n| {
+            json!({"holder": own(n), "program": {"name": "a".repeat(64), "purpose": purpose,
+                                                 "set": variables},
+                   "path": path, "shape": "script",
+                   "files": [part("program"), part("script"), part("batch")],
+                   "given": max, "used": max, "waiting": false})
+        })
+        .collect();
+    let folders: Vec<Value> = (0..MAX_FOLDERS)
+        .map(|n| {
+            json!({"holder": own(n), "name": first, "purpose": purpose, "path": path,
+                   "identity": identity, "files": vec!["a".repeat(64); 8], "depth": 8,
+                   "given": max, "used": max, "waiting": false})
+        })
+        .collect();
+    let file = json!({"kind": "geppio-plugin-grants", "version": 2, "advanced": advanced,
+                      "capabilities": [], "edges": edges, "programs": programs,
+                      "folders": folders});
+    let table = Pinned::testing(&[LONGEST]);
+    let store = read(file.to_string().as_bytes(), table).unwrap();
     let written = encode(&store).unwrap();
     assert!(
         written.len() <= FORMAT.max_bytes,
@@ -471,8 +522,8 @@ fn the_largest_file_fits_its_limit() {
         FORMAT.max_bytes
     );
     assert_eq!(
-        read(written.as_bytes()).map(|s| s.grants().count()),
-        Ok(MAX_GRANTS)
+        read(written.as_bytes(), table).map(|s| s.grants().count()),
+        Ok(MAX_GRANTS + MAX_PROGRAMS + MAX_FOLDERS)
     );
 }
 

@@ -62,7 +62,7 @@ fn chosen(installations: &[&Installation]) -> String {
 /// The list that the file with `projects` holds.
 fn index(projects: &[String]) -> Index {
     let projects = projects.join(",");
-    let file = format!(r#"{{"kind":"geppio-projects","version":1,"projects":[{projects}]}}"#);
+    let file = format!(r#"{{"kind":"geppio-projects","version":2,"projects":[{projects}]}}"#);
     Index::read(file.as_bytes()).unwrap()
 }
 

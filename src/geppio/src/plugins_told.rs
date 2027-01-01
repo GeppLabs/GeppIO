@@ -305,7 +305,7 @@ mod tests {
         assert!(!told.add(&unread));
     }
 
-    /// What a grants file says is quoted in one of the host's errors, never in a note.
+    /// Even an error that quoted a file would put nothing of it in a note.
     #[test]
     fn a_note_quotes_nothing_of_a_file() {
         let quoted = geppio_core::stored::FormatError::Malformed("unknown field `typed`".into());

@@ -315,7 +315,7 @@ fn an_end_that_did_not_wait_for_all_is_noted_when_there_is_time() {
 }
 
 /// A list with one project, which the plugin of [`ticker`] sees.
-const SHARED: &str = r#"{"kind":"geppio-projects","version":1,"projects":[{
+const SHARED: &str = r#"{"kind":"geppio-projects","version":2,"projects":[{
     "id":"00000000-0000-4000-8000-000000000001",
     "folders":[{"path":"C:\\work\\site","chain":"7:11:1000/7:6:1000/7:5:1000"}],
     "creator":{"app":"geppio-code"},

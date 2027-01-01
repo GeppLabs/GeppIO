@@ -9,9 +9,9 @@ This page is the reference of every file the application stores or exchanges. Ea
 | `workbench.json` | `geppio-workbench` | 1 | the data folder | 64 KiB |
 | `preferences.json` | `geppio-preferences` | 1 | the data folder | 64 KiB |
 | `workspace-session.json` | `geppio-workspace-session` | 1 | the data folder | 512 KiB |
-| `projects.json` | `geppio-projects` | 1 | the data folder | 4 MiB |
+| `projects.json` | `geppio-projects` | 2 | the data folder | 4 MiB |
 | `draft-recovery` | `geppio-draft-recovery` (its header) | 1 | the data folder | 16 KiB of header, 8 MiB of drafts |
-| `plugin-grants.json` | `geppio-plugin-grants` | 1 | the data folder (written only while plugins run, and nothing installs one yet) | 3 MiB |
+| `plugin-grants.json` | `geppio-plugin-grants` | 2 | the data folder (written only while plugins run, and nothing installs one yet) | 3 MiB |
 | `plugin-data/<64 hex>.json` | `geppio-plugin-data` | 1 | the data folder's `plugin-data` folder, one per plugin installation (written only while plugins run, and nothing installs one yet) | 1,064,960 bytes (1 MiB + 16 KiB) |
 | `*.geppio-layout.json` | `geppio-layout` | 1 | wherever a person keeps it | 64 KiB |
 | `.geppio/tools.json` | `geppio-project-reports` | 1 | a project's folder | 64 KiB |
@@ -153,7 +153,7 @@ Without the preference or a project nothing else is remembered; no two files hav
 `projects.json` holds the projects GeppIO knows, in the order they were added (`src/geppio-core/src/projects/`): which folder each one is, who created it, who may see it and whether the person trusts it. The application registers in it each folder that the person opens (`src/geppio/src/projects_fs.rs`). The window "Projects" shows it, and there the person decides about each project (`src/geppio/src/projects_view.rs`). Each plugin that is to run is given its own part of it ([Projects](plugins.md#projects)); the keys it knows them by are in no file of GeppIO's.
 
 ```json
-{"kind":"geppio-projects","version":1,"projects":[
+{"kind":"geppio-projects","version":2,"projects":[
  {"id":"3f0c2b9e-7a41-4d8b-9c55-0e6a1f2d8b77","name":"Shop",
   "folders":[{"path":"C:\\Projetos\\app","chain":"7:3:3000/7:2:2000/7:1:1000"}],
   "creator":{"app":"geppio-code"},"visibility":"core","trust":"restricted",
@@ -166,11 +166,13 @@ Without the preference or a project nothing else is remembered; no two files hav
 | `id` | a random UUID (version 4, lowercase), given when the project enters the list, never changed and never made from the folder; a project that leaves the list takes it along |
 | `name` | the name the person gave it, as written: 1 to 255 UTF-16 units, without the characters U+0000 to U+001F and U+007F. The controls from U+0080 to U+009F and the marks of a text's direction are accepted, so a view makes the name safe to display. Left out until they give one, and the project is then called by its folder's name (a drive's is `C:`) |
 | `folders[]` | exactly one in this version: `path` (an absolute, normalized drive path of at most 1,024 UTF-16 units, each folder of it with a name the Explorer shows as it exists (`geppio_fs::name::shown`)) and `chain` (one identity for each folder of the path, the project's own first and the drive's last, at most 64, joined by `/`; each is `volume:index:creation`, three numbers of 64 bits in decimal, without leading zeros; all of one volume, which has a serial number; the project's own folder, also when it is a drive, and each folder between it and its drive with an index, which 0 and 18446744073709551615 are not) |
-| `creator` | `{"app":"geppio-code"}`, or `{"plugin":…}` with an installation: `publisher` (`local`, or `key:` and 64 hexadecimal digits), `id` (3 to 64 lowercase letters, digits, `.` and `-`) and `installation` (32 hexadecimal digits), the digits in lowercase. The form of `id` is looser than the [plugin contract](plugin-api.md)'s, which the model does not know: every id of the contract has it. One `installation` with two plugins is refused, in the whole file |
+| `creator` | `{"app":"geppio-code"}`, or `{"plugin":…}` with an installation: `publisher` (`local`, `key:` and 64 hexadecimal digits, or `official` for a plugin that GeppIO publishes, whose `id` starts with `gepplabs.`), `id` (3 to 64 lowercase letters, digits, `.` and `-`) and `installation` (32 hexadecimal digits), the digits in lowercase. The form of `id` is looser than the [plugin contract](plugin-api.md)'s, which the model does not know: every id of the contract has it. One `installation` with two plugins is refused, in the whole file |
 | `visibility` | who sees it besides the core: `core` (nobody), `creator` (the plugin installation that created it; refused when an app did), `all` (every plugin), or `{"plugins":[…]}` (1 to 16 installations, each once, and no other) |
 | `trust` | `restricted` or `trusted` |
 | `created` | when it entered the list, in milliseconds since 1970-01-01 UTC, at most 2^53 − 1 |
 | `opened` | when the person last opened its folder, as `created`; left out while they never did. A plugin that registers the folder does not move it, and a clock set back does not either |
+
+Version 1 had the same fields and no `official` publisher. It is read too, with the trust it holds, and the next change writes version 2.
 
 The file holds at most 24,000 values, counted as the common rules count them. The largest list, every project at every bound, has 20,740 and is 2.8 MiB (a test builds it).
 
@@ -225,7 +227,7 @@ A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header 
 `plugin-grants.json` holds the grants the person gave plugins until revoked and the plugin installations whose advanced mode is on (`src/geppio-plugin-host/src/grants_file/`; what grants mean is in [plugins](plugins.md#grants)). Grants given once or for the session are never stored. No plugin can read it. The application reads it as it starts the plugins, and takes out of it for good what its policy of the moment lets nobody give ([plugins](plugins.md#time-and-the-plugins-thread)); without a plugin that is enabled it neither reads nor writes it, and nothing installs one yet.
 
 ```json
-{"kind":"geppio-plugin-grants","version":1,
+{"kind":"geppio-plugin-grants","version":2,
  "advanced":[{"publisher":"local","id":"acme.reader","installation":"0101…01"}],
  "capabilities":[{"holder":{"publisher":"local","id":"acme.reader","installation":"0101…01"},
    "name":"budget.memory","scope":{"memoryMiB":48},"purpose":{"en":"Keeps a day of samples in memory."},
@@ -234,20 +236,32 @@ A copy is at most 1 MiB with its mark and the copies 8 MiB together; the header 
    "provider":{"publisher":"local","id":"acme.store","installation":"0202…02"},
    "kind":"service","name":"store.get","version":1,"protected":false,
    "purpose":{"en":"Reads notes to show them."},"exposurePurpose":{"en":"Reads a stored note."},
-   "source":"person","given":1765000000000,"used":1765000000000,"waiting":false}]}
+   "source":"person","given":1765000000000,"used":1765000000000,"waiting":false}],
+ "programs":[{"holder":{"publisher":"official","id":"gepplabs.agents","installation":"0303…03"},
+   "program":{"name":"tool","purpose":{"en":"Answers you."},"set":[["NO_COLOR","1"]]},
+   "path":"C:\\Tools\\tool.exe","shape":"file",
+   "files":[{"part":"program","path":"C:\\Tools\\tool.exe","identity":"7:11:1330000000",
+     "size":2048,"changed":"1330000001","sha256":"abab…ab","signer":{"name":"Acme","subject":"cdcd…cd"}}],
+   "given":1765000000000,"used":1765000000000,"waiting":false}],
+ "folders":[]}
 ```
 
 | Field | Holds |
 | --- | --- |
-| an installation (`holder`, `provider`, each of `advanced[]`) | `publisher` (`local`, or `key:` and 64 lowercase hexadecimal digits; the reserved `official` is refused), `id` (a plugin id, [plugin API](plugin-api.md#identifiers)) and `installation` (the id the host gave that installation: 32 lowercase hexadecimal digits); one installation id names one plugin in the whole file |
+| an installation (`holder`, `provider`, each of `advanced[]`) | `publisher` (`local`, or `key:` and 64 lowercase hexadecimal digits; or `official`, only with an id of GeppIO's own table, which has none yet), `id` (a plugin id, [plugin API](plugin-api.md#identifiers)) and `installation` (the id the host gave that installation: 32 lowercase hexadecimal digits); one installation id names one plugin in the whole file |
 | `advanced[]` | at most 256 installations whose advanced mode is on, each once |
-| `capabilities[]` | `holder`, `name` (a capability of tier 1 to 3: a built-in, reserved, never or unknown name is refused), `scope` (present exactly when the capability has one, by its grammar, as the person saw it), `purpose` (the purpose the person saw, `{"en", "pt-BR"?}` under the display rules), `source`, `given`, `used` and `waiting`; one per holder and capability; an advanced (tier 3) grant only for a holder in `advanced` |
+| `capabilities[]` | `holder`, `name` (a capability of tier 1 to 3 that is allowed as a whole: `programs.run`, a built-in, reserved, never or unknown name is refused), `scope` (present exactly when the capability has one, by its grammar, as the person saw it), `purpose` (the purpose the person saw, `{"en", "pt-BR"?}` under the display rules), `source`, `given`, `used` and `waiting`; one per holder and capability; an advanced (tier 3) grant only for a holder in `advanced` |
 | `edges[]` | `holder` (the consumer) and `provider` (another plugin's installation), the endpoint (`kind`: `command`, `service` or `event`; `name`; `version`, 1 to 255), `protected` (whether the endpoint was protected when the person approved the grant), `purpose` (the consumer's) and `exposurePurpose` (the provider's) as the person saw them, `source`, `given`, `used` and `waiting`; one per holder, provider and endpoint |
-| `source` | who gave the grant: `person`; `assembly` is reserved and refused, like any other value |
+| `programs[]` | at most 64, each of an official `holder` in `advanced`: `program` as its manifest asks for it (the name, the purpose and the variables, [plugin API](plugin-api.md#capabilities)); its place (`path`: the final path of the last of `files`; for a `link`, another path) and how it is installed (`shape`: `file`, `link`, `script`, `starter`); the `files` that take part, by the shape and in their order (`part`: `program`, `script`, `batch`), each with its final path, its identity, its size (at most 1 GiB), when it changed (a decimal text, in the system's 100 ns), its SHA-256 and who signed it, if anybody; `given`, `used` and `waiting`; one per holder and name |
+| `folders[]` | at most 64, each of an official `holder` in `advanced`: `name`, `purpose`, `path`, `identity`, `files` (1 to 8 names, each with one `*` at most), `depth` (0 to 8), `given`, `used` and `waiting`; one per holder and name. Nothing gives one yet, and a load drops them |
+| a `path` and an `identity` of those two | an absolute, normalized path below a drive, at most 259 UTF-16 units; `volume:index:creation`, three numbers of 64 bits in decimal, not all zero |
+| `source` | who gave a capability or an edge: `person`; `assembly` is reserved and refused, like any other value |
 | `given`, `used` | milliseconds since 1970-01-01 UTC, at most 2^53 − 1: when the grant was given and last used; a use is written once it moved a day from the last one written; a time later than the moment of a load is read as that moment ([plugins](plugins.md#grants)) |
-| `waiting` | the grant counts as not given until the person confirms it: an update changed a purpose the person saw, or a load found its item no longer declared, a purpose changed or the endpoint no longer protected |
+| `waiting` | the grant counts as not given until the person confirms it (a program or a folder: until a new question allows it): an update changed a purpose the person saw, or a load found its item no longer declared, a purpose changed or the endpoint no longer protected |
 
-At most 1,024 grants in all; the largest file that many grants make, every id, name and purpose at its longest, fits the 3 MiB limit (a test builds it). A file that breaks any rule is unreadable as a whole: no grant in it counts, it is kept untouched and it is never written over; a write reads its own bytes back by these rules first and is refused if they break one. A load keeps only the grants and advanced modes of the plugins that were installed before the start, one whose files cannot be read now included; what it leaves out is taken out of the file as the host starts ([plugins](plugins.md#grants)).
+Version 1 had no programs and no folders, and is not read: no plugin was ever installed with it. At most 1,024 capabilities and edges together; the largest file, every list full and every id, name, path and purpose at its longest, fits the 3 MiB limit (a test builds it). A program with a variable that is refused now, since that list grows, is left out by itself, and the person is asked about it again. A file that breaks any other rule is unreadable as a whole: no grant in it counts, it is kept untouched and it is never written over; a write reads its own bytes back by these rules first and is refused if they break one. A load keeps only the grants and advanced modes of the plugins that were installed before the start, one whose files cannot be read now included; what it leaves out is taken out of the file as the host starts ([plugins](plugins.md#grants)).
+
+Two things follow from this. A permission that was taken back, or that was answered as not saved, does not count, but it can count at the next start if the file has it then: the disk refused the write until GeppIO closed, a write that had begun ended after the wait and GeppIO crashed before the next one, or another GeppIO that runs changed the file meanwhile, which this one then never writes over. The write that failed is told. And an id that leaves GeppIO's own table makes a file that names it unreadable, with the permissions of every plugin in it: whoever takes one out of the table first finds a way for those entries.
 
 ## A plugin's own data
 

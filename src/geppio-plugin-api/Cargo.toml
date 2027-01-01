@@ -17,6 +17,11 @@ serde.workspace = true
 # The JSON values of frames, scopes and plugin data.
 serde_json.workspace = true
 
+[features]
+# A table of official plugins that a test makes (`Pinned::testing`), for the tests of the crates
+# that build on this one; never for a shipped build.
+test-support = []
+
 # The tests turn on the JSON library's raw-value marker and insertion order, so the hostile
 # cases prove in every test build that the contract depends on neither. Tests only.
 [dev-dependencies]

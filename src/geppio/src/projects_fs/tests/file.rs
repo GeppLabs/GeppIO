@@ -30,10 +30,11 @@ fn nothing_is_read_before_a_folder_is_opened_or_a_plugin_is_to_run() {
 fn an_unreadable_index_is_kept_and_nothing_is_shared() {
     let list = by_another("projects-read", &[(APP, 11)]);
     let text = String::from_utf8(list.clone()).unwrap();
-    let version_2 = text.replace(r#""version":1"#, r#""version":2"#);
+    let newer = text.replace(r#""version":2"#, r#""version":3"#);
+    assert_ne!(newer, text);
     let mut large = list.clone();
     large.resize(limits::PROJECTS + 1, b' ');
-    for kept in [b"damaged".to_vec(), version_2.into_bytes(), large, vec![]] {
+    for kept in [b"damaged".to_vec(), newer.into_bytes(), large, vec![]] {
         let run = Run::new("projects-kept");
         run.drives.put(APP, 11);
         run.drives.put(SITE, 12);
