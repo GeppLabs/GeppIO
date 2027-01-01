@@ -40,7 +40,7 @@ fn rows(count: usize, more: &str) -> String {
     list("rows", &rows, more)
 }
 
-fn in_row(row: &str, own: &str) -> Target {
+pub(super) fn in_row(row: &str, own: &str) -> Target {
     Target::in_row(key("rows"), key(row), key(own))
 }
 

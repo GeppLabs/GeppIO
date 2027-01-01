@@ -209,7 +209,7 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
         "Put a text that grows or is long in a value and not in the tree, with growing while more \
          of it is to come",
         "at most 16,384 blocks",
-        "Set the whole of it each time: one that does not begin with what it was is another text",
+        "or set the whole of it again: one that does not begin with what it was is another text",
         "a word of 1 to 32 of a to z, 0 to 9, +, #, . and -;",
     ] {
         assert!(written.contains(said), "{said}");
@@ -253,6 +253,34 @@ fn the_declaration_file_says_how_rows_fields_and_bindings_are_named() {
         assert!(before(refused).contains(when), "{refused}");
     }
     assert!(before("type Event = ").contains("because more than 16 waited"));
+}
+
+/// What an author has to know of a text that comes in pieces, and of the button that copies one.
+#[test]
+fn the_declaration_file_says_how_a_text_grows_and_is_copied() {
+    let text = render();
+    let append = above(&text, "append(source: string,");
+    for said in [
+        "how many UTF-16 units the text of that field has before it, 0 for none",
+        "It is a length and does not say which text that is",
+        "wait for the answers to the pieces",
+        "a piece does not end inside a character",
+        "what those of one delivery make has at most 16,777,216 bytes (uiValues)",
+        "await an answer and send the piece again; refused once more",
+    ] {
+        assert!(append.contains(said), "{said}");
+    }
+    let button = above(&text, "interface CopyButtonNode ");
+    for said in [
+        "in the same row of a list, or outside all rows, as the button is",
+        "off while the richText is hidden, still grows, or is not shown to its end",
+        "one that does not say growing takes the keyboard from the button",
+        "geppio.ui.focus puts no focus on it",
+    ] {
+        assert!(button.contains(said), "{said}");
+    }
+    let budget = above(&text, "type Budget = ");
+    assert!(budget.contains("the whole texts that the pieces of one delivery make"));
 }
 
 /// The lines of the API's `ui`, without the braces that hold them.

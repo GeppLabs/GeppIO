@@ -725,6 +725,10 @@ export function setup(send, write) {
     "values", (source, values) =>
       request("ui.values",
         () => params("source", text(source), "values", encode(values, false)), true),
+    "append", (source, field, at, piece) =>
+      request("ui.append",
+        () => params("source", text(source), "field", text(field), "at", number(at),
+          "text", text(piece)), true),
     // An event may be given as the target: only what names a node is sent.
     "focus", (surface, target) =>
       request("ui.focus", () => {

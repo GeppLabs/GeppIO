@@ -4,6 +4,7 @@
 //! same ([`Same`]), wherever it is now, hidden or not.
 
 mod bar;
+mod copies;
 mod focus;
 mod heights;
 mod held;
@@ -30,6 +31,7 @@ use crate::values::Values;
 use crate::words::size_of;
 use crate::written::Read;
 pub(crate) use bar::{Bar, Stay};
+use copies::Copied;
 use focus::Focuses;
 pub(crate) use focus::Place;
 use heights::Heights;
@@ -52,6 +54,7 @@ pub(crate) struct Kept {
     lists: HashMap<Same, Lines>,
     strips: HashMap<Same, Strip>,
     texts: RefCell<Texts>,
+    copied: Copied,
     heights: Heights,
     present: Present,
 }
@@ -98,6 +101,7 @@ impl Kept {
         self.lists.retain(|same, _| prepared.holds(same));
         self.strips.retain(|same, _| prepared.holds(same));
         self.texts.get_mut().follow(prepared);
+        self.copied.follow(prepared);
     }
 
     /// Nothing is kept any more, as before the first tree.
@@ -285,6 +289,18 @@ impl Kept {
         self.texts.get_mut().given()
     }
 
+    /// The view `ends` in the text `same`, or before it, or it shows to its end: this is told of
+    /// each draw that a person sees, and nobody copies all of a text that ended in the last one
+    /// ([`Kept::to_copy`]).
+    pub(crate) fn text_ends(&mut self, same: &Same, ends: bool) {
+        self.texts.get_mut().ends(same, ends);
+    }
+
+    /// Whether the view ends in other texts than when this was asked last.
+    pub(crate) fn has_another_end(&mut self) -> bool {
+        self.texts.get_mut().has_another_end()
+    }
+
     /// What was read of such texts and is not kept any more. It may be much, so somebody else than the
     /// interface's thread is to let go of it.
     pub(crate) fn gone(&mut self) -> Vec<Arc<Read>> {
@@ -297,12 +313,18 @@ impl Kept {
         self.texts.borrow().with(id)
     }
 
-    /// What `look` finds in a tree as it is now, with these `values`.
-    pub(crate) fn now<R>(&self, values: &Values, look: impl FnOnce(Now<'_>) -> R) -> R {
+    /// What `look` finds in `tree` as it is now, with these `values`.
+    pub(crate) fn now<R>(
+        &self,
+        tree: Option<&Prepared>,
+        values: &Values,
+        look: impl FnOnce(Now<'_>) -> R,
+    ) -> R {
         look(Now {
             values,
             chosen: &|same| self.chosen(same).cloned(),
             text: &|piece| self.text_of(piece, values),
+            copies: &|of| tree.is_some_and(|tree| self.to_copy(tree, of, values).is_some()),
         })
     }
 
@@ -315,6 +337,7 @@ impl Kept {
     pub(crate) fn begin(&mut self, contents: u64, window: &Window) {
         self.focuses.begin(window);
         self.heights.begin();
+        self.copied.begin();
         self.texts.get_mut().begin(contents);
     }
 
@@ -327,6 +350,12 @@ impl Kept {
     pub(crate) fn focus(&mut self, same: &Same, part: Option<&NodeKey>, cx: &App) -> FocusHandle {
         let place = (same.clone(), part.cloned());
         self.focuses.drawn(place, || cx.focus_handle())
+    }
+
+    /// The same, for a control that is there for the text of number `nth` ([`Kept::copies_now`]).
+    pub(crate) fn focus_for(&mut self, nth: u32, same: &Same, cx: &App) -> FocusHandle {
+        let place = (same.clone(), None);
+        self.focuses.drawn_for(nth, place, || cx.focus_handle())
     }
 
     /// The same, for a node that has the focus `own`.
@@ -381,6 +410,12 @@ impl Kept {
     /// Whether the draw under way showed `place`, as something that can have the focus.
     pub(crate) fn is_drawn(&self, place: &Place) -> bool {
         self.focuses.of(place).is_some()
+    }
+
+    /// Whether `place`, which had the focus as this draw began, does not have it to keep
+    /// ([`Focuses::has_left`]).
+    pub(crate) fn has_left(&self, place: &Place, window: &Window) -> bool {
+        self.focuses.has_left(place, window)
     }
 
     /// The plugin puts the person on the row `row` of `list`: it is the one that is chosen, and in

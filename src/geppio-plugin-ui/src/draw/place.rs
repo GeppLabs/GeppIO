@@ -60,7 +60,8 @@ pub(super) struct Room {
 
 impl Room {
     pub(super) fn of(own: &Piece, pen: &Pen<'_>) -> Room {
-        let (height, width) = pen.kept.now(pen.values, |now| room_of(own, now));
+        let tree = pen.tree.map(|tree| &**tree);
+        let (height, width) = pen.kept.now(tree, pen.values, |now| room_of(own, now));
         let css = pen.look.metrics.px(1.0);
         let height = css * height.at(pen.width());
         let yields = scrolls(own, pen);

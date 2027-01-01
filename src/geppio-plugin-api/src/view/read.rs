@@ -17,8 +17,8 @@ use super::kind::{
     Align, ButtonVariant, Justify, KeyRule, Kind, KindSpec, OPTION, RESERVED_FIELDS, TextVariant,
 };
 use super::node::{
-    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, EmptyNode, IconNode,
-    ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
+    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, CopyButtonNode, EmptyNode,
+    IconNode, ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
     TextFieldNode, TextNode,
 };
 use super::value::{Data, Flag, Length, NodeKey};
@@ -31,11 +31,33 @@ pub(super) fn tree(value: &Value, level: ApiLevel, start: &Pointer) -> Result<No
     let mut reader = Reader {
         level,
         nodes: 0,
-        tree: BTreeSet::new(),
+        tree: Names::default(),
         row: None,
     };
     let root = At::Start(start);
-    reader.node(value, &root, 1, None, &mut BTreeSet::new())
+    let root = reader.node(value, &root, 1, None, &mut BTreeSet::new())?;
+    reader.tree.end()?;
+    Ok(root)
+}
+
+/// What the nodes outside rows, or those of one row, are called.
+#[derive(Default)]
+struct Names<'v> {
+    /// The keys that events may name.
+    all: BTreeSet<&'v str>,
+    /// Those of the texts that are copied whole.
+    texts: BTreeSet<&'v str>,
+    /// The text that each `copyButton` names, and what is wrong when there is none.
+    copied: Vec<(&'v str, ApiError)>,
+}
+
+impl Names<'_> {
+    /// There are no more of them: a `copyButton` may name a text that comes after it.
+    fn end(self) -> Result<(), ApiError> {
+        let mut copied = self.copied.into_iter();
+        let astray = copied.find(|(of, _)| !self.texts.contains(of));
+        astray.map_or(Ok(()), |(_, wrong)| Err(wrong))
+    }
 }
 
 /// What a tree's reading carries from node to node.
@@ -43,10 +65,10 @@ struct Reader<'v> {
     level: ApiLevel,
     /// The nodes and options met.
     nodes: usize,
-    /// The keys events may name, outside rows.
-    tree: BTreeSet<&'v str>,
+    /// Those outside rows.
+    tree: Names<'v>,
     /// Those of the row being read. A list is never in a row, so there is one at a time.
-    row: Option<BTreeSet<&'v str>>,
+    row: Option<Names<'v>>,
 }
 
 impl<'v> Reader<'v> {
@@ -137,6 +159,11 @@ impl<'v> Reader<'v> {
             && !(self.row.is_some() && matches!(kind, Kind::List | Kind::Tabs))
     }
 
+    /// The names where the node being read is.
+    fn names(&mut self) -> &mut Names<'v> {
+        self.row.as_mut().unwrap_or(&mut self.tree)
+    }
+
     /// The node's key, unique among its siblings and, when events may name it, in the tree or
     /// in its row.
     fn key(
@@ -149,11 +176,10 @@ impl<'v> Reader<'v> {
             KeyRule::Optional => fields.optional("key", node_key)?,
             KeyRule::Named | KeyRule::Child => Some(fields.required("key", node_key)?),
         };
-        let Some(text) = fields.members.get("key").and_then(Value::as_str) else {
+        let Some(text) = own_key(fields) else {
             return Ok(None);
         };
-        let names = self.row.as_mut().unwrap_or(&mut self.tree);
-        if !siblings.insert(text) || (rule == KeyRule::Named && !names.insert(text)) {
+        if !siblings.insert(text) || (rule == KeyRule::Named && !self.names().all.insert(text)) {
             return Err(fields.at.member("key").refuse(ViewProblem::Duplicate));
         }
         Ok(key)
@@ -176,7 +202,7 @@ impl<'v> Reader<'v> {
             _ => return Err(at.refuse(ViewProblem::Malformed)),
         };
         if kind == Kind::ListItem {
-            self.row = Some(BTreeSet::new());
+            self.row = Some(Names::default());
         }
         let mut siblings = BTreeSet::new();
         let mut children = Vec::new();
@@ -186,7 +212,7 @@ impl<'v> Reader<'v> {
             children.push(self.node(item, &at, depth + 1, Some(kind), &mut siblings)?);
         }
         if kind == Kind::ListItem {
-            self.row = None;
+            self.row.take().map_or(Ok(()), Names::end)?;
         }
         // A tree is kept as long as its surface, so it holds no room for nodes it has not, nor
         // for options.
@@ -212,15 +238,25 @@ impl<'v> Reader<'v> {
                 color: f.optional("color", color(level))?,
                 wrap: f.or("wrap", boolean, false)?,
             }),
-            Kind::RichText => Content::RichText(RichTextNode {
-                text: f.required("text", written)?,
-                growing: f.or("growing", flag, Flag::Fixed(false))?,
-            }),
+            Kind::RichText => {
+                self.names().texts.extend(own_key(f));
+                Content::RichText(RichTextNode {
+                    text: f.required("text", written)?,
+                    growing: f.or("growing", flag, Flag::Fixed(false))?,
+                })
+            }
             Kind::CodeBlock => Content::CodeBlock(CodeBlockNode {
                 text: f.required("text", written)?,
                 language: f.optional("language", language)?,
                 growing: f.or("growing", flag, Flag::Fixed(false))?,
             }),
+            Kind::CopyButton => {
+                let of = f.required("of", node_key)?;
+                let wrong = f.at.member("of").refuse(ViewProblem::Unknown);
+                let named = f.members.get("of").and_then(Value::as_str);
+                self.names().copied.extend(named.zip(Some(wrong)));
+                Content::CopyButton(CopyButtonNode { of })
+            }
             Kind::Icon => Content::Icon(IconNode {
                 icon: f.required("icon", icon(level))?,
                 color: f.optional("color", color(level))?,
@@ -318,6 +354,11 @@ impl<'v> Reader<'v> {
         options.shrink_to_fit();
         Ok(options)
     }
+}
+
+/// The key of a node as it is written.
+fn own_key<'v>(f: &Fields<'v, '_>) -> Option<&'v str> {
+    f.members.get("key").and_then(Value::as_str)
 }
 
 fn stack(f: &Fields<'_, '_>, level: ApiLevel, align: Align) -> Result<Stack, ApiError> {

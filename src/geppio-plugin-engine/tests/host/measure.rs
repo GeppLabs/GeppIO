@@ -6,8 +6,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use geppio_plugin_api::protocol::{MethodCall, Received, ToHost};
-use geppio_plugin_api::{ApiError, ApiLevel, Channel, Tree, limits};
+use geppio_plugin_api::protocol::{MethodCall, Received, SourceValue, ToHost, UiValues};
+use geppio_plugin_api::view::LongText;
+use geppio_plugin_api::{ApiError, ApiLevel, Channel, FieldName, Tree, limits};
 use geppio_plugin_host::activity::Verdict;
 use geppio_plugin_host::broker::Placement;
 use geppio_plugin_host::runtime::{MAX_TURN_FRAMES, TURN_BYTES};
@@ -211,6 +212,44 @@ fn set(key: usize, letters: usize) -> MethodCall {
     call
 }
 
+/// The units of the text that grows in the measurement, each of three bytes, and of its parts.
+const LONG: usize = 240_000;
+const PART: usize = 80_000;
+
+/// The source and the field of that text.
+fn long_text() -> (Name, FieldName) {
+    let field = FieldName::parse("text").expect("a field");
+    (Name::parse("answer").expect("a source"), field)
+}
+
+/// The request that puts `text` at the end of it.
+fn append(at: usize, text: &str) -> MethodCall {
+    let (source, field) = long_text();
+    let text = LongText::new(text).expect("it is short");
+    MethodCall::UiAppend {
+        source,
+        field,
+        at,
+        text,
+    }
+}
+
+/// The text has [`LONG`] units again, before the turn that is measured. The plugin makes up for the
+/// last one first: until then it is handed nothing, and would send these with the next.
+fn fill(drawing: &mut Drawing) {
+    drawing.skip(60_000);
+    drawing.changes();
+    let (source, field) = long_text();
+    let values = UiValues::from([(field, SourceValue::text(""))]);
+    drawing.asks(0, MethodCall::UiValues { source, values });
+    for at in (0..LONG).step_by(PART) {
+        drawing.asks(0, append(at, &"\u{4e00}".repeat(PART)));
+    }
+    drawing.does(0, PANEL, click());
+    drawing.changes();
+    drawing.skip(60_000);
+}
+
 /// What one turn costs the host that holds as many requests as a turn may: only code that writes the
 /// prelude's frames itself sends so many. The time of the pump that runs it: the host reads each
 /// request, does it and queues its answer. The plugin is scripted, so no code of its own is in it.
@@ -229,7 +268,7 @@ fn measure_a_plugins_largest_turns() {
         let allowed = decisions.filter(|entry| entry.verdict == Verdict::Allowed);
         allowed.map(|entry| entry.count).sum()
     };
-    let kinds: [(&str, Asks<'_>); 3] = [
+    let kinds: [(&str, Asks<'_>); 4] = [
         ("storage.set of 900 letters", &|drawing, _, n| {
             drawing.asks(0, set(n, 900));
         }),
@@ -240,6 +279,12 @@ fn measure_a_plugins_largest_turns() {
             let nodes = vec![label.clone(); 12];
             let taken = drawing.renders(0, PANEL, &view(round * MAX_TURN_FRAMES + n, nodes));
             assert!((900..=bytes).contains(&taken), "{taken} of {bytes}");
+        }),
+        ("ui.append of a letter to 720 KB", &|drawing, _, n| {
+            if n == 0 {
+                fill(drawing);
+            }
+            drawing.asks(0, append(LONG + n, "x"));
         }),
     ];
     for (what, ask) in kinds {
@@ -264,6 +309,7 @@ fn measure_a_plugins_largest_turns() {
             drawing.host.pump(1);
             times.push(begun.elapsed());
             done = allowed(&drawing) - before;
+            assert!(done > 0, "{what}: the turn came");
         }
         println!("a turn of {MAX_TURN_FRAMES} {what}: {done} done");
         print(&format!("a turn of {MAX_TURN_FRAMES} {what}"), times);

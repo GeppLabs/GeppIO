@@ -151,8 +151,9 @@ impl Area {
         }
     }
 
-    /// The focus that a person finds in the node `target`: none when nobody can act on it now. For
-    /// what is in a list it is that of the list, until the row is drawn.
+    /// The focus that a person finds in the node `target`: none when nobody can act on it now, nor on
+    /// a control that copies, for the next Enter of a person who writes would put the plugin's text on
+    /// the clipboard. For what is in a list it is that of the list, until the row is drawn.
     fn way_to(
         &mut self,
         target: &Target,
@@ -162,7 +163,7 @@ impl Area {
     ) -> Option<FocusHandle> {
         let piece = shown.find(target)?;
         let same = piece.same()?;
-        if !shown.answers(same, &self.values) {
+        if !shown.answers(same, &self.values) || piece.kind() == Kind::CopyButton {
             return None;
         }
         self.bring(shown, same, window, cx);
@@ -239,7 +240,7 @@ impl Area {
 
     /// What `look` finds in the tree as it is now.
     fn by_the_tree<R>(&self, look: impl FnOnce(Now<'_>) -> R) -> R {
-        self.kept.now(&self.values, look)
+        self.kept.now(self.shown.as_deref(), &self.values, look)
     }
 
     /// Builds, of a part that is drawn later, the `way` to the node in it that the focus goes to: for
@@ -294,7 +295,7 @@ impl Area {
         });
         let leaves = self.going.from.take_if(|place| of_list(&place.0));
         let next = arrives.or_else(|| {
-            leaves.filter(|place| !self.kept.is_drawn(place))?;
+            leaves.filter(|place| self.kept.has_left(place, window))?;
             self.kept.way_into_list(list)
         });
         if let Some((same, left)) = &mut self.going.to
@@ -331,7 +332,12 @@ impl Area {
         }
         // Whether it is higher says whether Tab comes to the area, with the bar or without.
         let now = self.bar.laid_out((self.contents, size));
-        let changes = now != shows || self.bar.is_higher() != higher;
+        let mut changes = now != shows || self.bar.is_higher() != higher;
+        // The control that copies a text was drawn before it was known where the view ends.
+        if self.kept.has_another_end() {
+            self.ends += 1;
+            changes = true;
+        }
         // The row that the focus was to go into was not drawn: its list keeps it, and shows it.
         if changes || self.going.to.is_some() || self.fill.asks() || self.next.is_there() {
             window.request_animation_frame();
@@ -339,7 +345,7 @@ impl Area {
         // In a place without room nothing is drawn, and nobody is anywhere.
         let has_room = size.width > px(0.0) && size.height > px(0.0);
         let left = self.going.from.take().filter(|_| has_room);
-        if let Some(place) = left.filter(|place| !self.kept.is_drawn(place)) {
+        if let Some(place) = left.filter(|place| self.kept.has_left(place, window)) {
             let list = place.0.1.list();
             let list = list.and_then(|list| self.kept.way_into_list(list));
             self.hand_over(list.unwrap_or_else(|| self.focus.clone()), window, cx);

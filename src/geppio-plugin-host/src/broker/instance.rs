@@ -197,8 +197,10 @@ pub(crate) struct Instance {
     /// Whether its last turn left something of the delivery to go on with, before any other frame
     /// (`turns.rs`).
     pub(crate) unfinished: bool,
-    /// The bytes of the trees read since it last took a frame.
+    /// The bytes of the trees read since it last took a frame, and of the whole texts that its
+    /// pieces made.
     pub(crate) trees: usize,
+    pub(crate) texts: usize,
     /// Its effective budgets, as its `init` told it.
     pub(crate) budgets: Budgets,
     /// Whether it may stay alive while idle (`background.persistent`), as at its start.
@@ -233,6 +235,7 @@ impl Instance {
             made_in: MadeIn::default(),
             unfinished: false,
             trees: 0,
+            texts: 0,
             budgets,
             persistent,
             since: now,

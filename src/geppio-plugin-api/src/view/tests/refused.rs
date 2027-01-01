@@ -1,5 +1,7 @@
 //! What a tree may not hold, each with its problem and its place.
 
+use alloc::vec;
+
 use super::*;
 use crate::Icon;
 use crate::view::at::At;
@@ -293,6 +295,63 @@ fn an_interactive_key_repeats_only_across_rows() {
 }
 
 #[test]
+fn a_copy_button_names_a_text_of_its_own_row_or_of_none() {
+    let unknown = |view: &Value, place: &str| {
+        assert_eq!(problem(view), at(place, ViewProblem::Unknown), "{view}");
+    };
+    let rows = |first: Vec<Value>, second: Vec<Value>| list(vec![("r1", first), ("r2", second)]);
+    let copy = || copy_button("copy", "said");
+    let hidden = with(said(), "visible", json!(false));
+    let tab = json!({ "kind": "tab", "key": "a", "label": { "text": "a" }, "children": [said()] });
+    let tabs = with(full(Kind::Tabs), "children", json!([tab]));
+    for good in [
+        column(vec![copy(), said()]),
+        column(vec![said(), copy(), copy_button("again", "said")]),
+        // Wherever it is, shown or not: whether there is something to copy is not of the tree.
+        column(vec![copy(), column(vec![hidden])]),
+        column(vec![copy(), with(tabs, "value", json!("a"))]),
+        rows(vec![copy(), said()], vec![column(vec![said()]), copy()]),
+    ] {
+        assert!(read(&good).is_ok(), "{good}");
+    }
+    let code = with(full(Kind::CodeBlock), "key", json!("said"));
+    let keyed = with(divider(), "key", json!("said"));
+    for (view, place) in [
+        (copy(), "/of"),
+        (
+            column(vec![said(), copy_button("said it", "Said")]),
+            "/children/1/of",
+        ),
+        (column(vec![code, copy()]), "/children/1/of"),
+        (column(vec![keyed, copy()]), "/children/1/of"),
+        // A row holds its own, and a text outside rows is of none.
+        (
+            column(vec![said(), rows(vec![copy()], Vec::new())]),
+            "/children/1/children/0/children/0/of",
+        ),
+        (
+            rows(vec![said()], vec![copy()]),
+            "/children/1/children/0/of",
+        ),
+        (
+            column(vec![copy(), rows(vec![said()], Vec::new())]),
+            "/children/0/of",
+        ),
+        // The first of two.
+        (
+            column(vec![copy_button("a", "x"), copy_button("b", "y")]),
+            "/children/0/of",
+        ),
+    ] {
+        unknown(&view, place);
+    }
+    // What is wrong in the rest of its row comes first, and then what it names.
+    let row = rows(vec![copy(), button("go"), button("go")], Vec::new());
+    let twice = at("/children/0/children/2/key", ViewProblem::Duplicate);
+    assert_eq!(problem(&row), twice);
+}
+
+#[test]
 fn a_node_is_found_wherever_it_may_be() {
     // At the root; and in a tab, hidden, below a node of the same key that no event names.
     let hidden = with(button("inside"), "visible", json!(false));
@@ -361,7 +420,11 @@ fn every_interactive_kind_requires_its_name() {
     for kind in Kind::ALL {
         let spec = kind.spec();
         // These are named by their key alone: what they hold is announced by itself.
-        let named_by_key = matches!(kind, Kind::Scroll | Kind::RichText | Kind::CodeBlock);
+        // What a button that copies is called is the host's.
+        let named_by_key = matches!(
+            kind,
+            Kind::Scroll | Kind::RichText | Kind::CodeBlock | Kind::CopyButton
+        );
         if spec.key == KeyRule::Optional || named_by_key {
             continue;
         }

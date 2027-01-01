@@ -246,12 +246,14 @@ fn what_is_held_has_an_end() {
         })
     };
     let [first, second, third, last] = all(&values);
+    // The first ones have all the room there is, to the last block.
     assert_eq!(first, AREA_BLOCKS);
     assert!(
-        first > second && second > third && third > last,
+        first > second && second > third && third >= last,
         "{second}, {third}, {last}"
     );
-    assert!(held(&readers) > MOST / 4 * 3, "{}", held(&readers));
+    let is_full = |readers: &Readers| MOST - held(readers) < 3 * BLOCK;
+    assert!(is_full(&readers), "{}", held(&readers));
     // With no room for both, another text does not wait until there is as much of it.
     let mut values = set(&values, &[("a", a_text(&own.replace('a', "b")))]);
     let mut least = AREA_BLOCKS;
@@ -260,21 +262,48 @@ fn what_is_held_has_an_end() {
         assert!(held(&readers) <= MOST, "{}", held(&readers));
         least = least.min(of(&values, "status.a").count());
     }
-    let again = all(&values)[0];
-    assert!(least < first && again > first / 4 * 3, "{least}, {again}");
-    assert!(held(&readers) > MOST / 4 * 3, "{}", held(&readers));
+    assert!(least < first && all(&values)[0] == first, "{least}");
+    assert!(is_full(&readers), "{}", held(&readers));
     // The field that has the most of it goes, and the others have its room.
     let values = set(&values, &[("a", None)]);
     let shown = shows(&["status.b", "status.c", "status.d"]);
     let (values, _) = read_all(&mut readers, values, &shown);
     assert_eq!(of(&values, "status.b").count(), AREA_BLOCKS);
     assert!(of(&values, "status.c").count() > third);
-    assert!(held(&readers) <= MOST);
+    assert!(is_full(&readers) && held(&readers) <= MOST);
     // A tree has as much for the texts that are written in it.
     let mut room = 1_000;
     let read = Read::fixed(&own, As::Formatted, &mut room);
     assert!(read.is_cut() && !read.goes_on() && read.count() == 2);
     assert_eq!(room, 1_000 - read.weight());
+}
+
+/// A line may be a block of its own, and is none in most texts: what there is room for is read in
+/// one turn all the same, for a text of many lines too.
+#[test]
+fn a_text_is_cut_only_where_there_is_no_room() {
+    let room = 400 * 1024;
+    let lines = "a line of a code\n".repeat(6_000);
+    let words = paragraphs(1_200);
+    for (own, how) in [(&words, As::Formatted), (&lines, As::Code)] {
+        let whole = Read::whole(own, how);
+        assert!(own.len() + own.matches('\n').count() * BLOCK > room);
+        for (most, is_cut) in [
+            (room, false),
+            (whole.weight() + 3 * BLOCK, false),
+            (whole.weight() / 2, true),
+        ] {
+            let mut left = most;
+            let read = Read::fixed(own, how, &mut left);
+            assert_eq!((read.is_cut(), read.goes_on()), (is_cut, false));
+            assert_eq!(left, most - read.weight());
+            if is_cut {
+                assert!(left < 3 * BLOCK, "{left}");
+            } else {
+                assert_eq!(blocks(&read), blocks(&whole));
+            }
+        }
+    }
 }
 
 /// A text that changes at its end, as by a sign that stands for more to come, is read from its beginning
@@ -351,17 +380,16 @@ fn a_long_text_does_not_shrink_while_it_is_read_again() {
 #[test]
 fn a_text_has_the_room_that_came() {
     let shown = shows(&["status.a", "status.b", "status.c"]);
-    let says = |sign: &str, count: usize| a_text(&format!("{sign}\n\n").repeat(count));
+    // Each of these lines is a block, so a turn reads many of them.
+    let says = |sign: &str, count: usize| a_text(&format!("# {sign}\n").repeat(count));
     let mut readers = Readers::default();
-    let fields = [("b", says("x", 12_000)), ("c", says("w", 4_000))];
+    let fields = [("b", says("x", 9_500)), ("c", says("w", 14_000))];
     let values = set(&Values::default(), &fields);
     let (values, _) = read_all(&mut readers, values, &shown);
-    let mut values = set(&values, &[("b", says("y", 12_000))]);
-    for _ in 0..3 {
-        values = readers.read(&values, &shown).unwrap_or(values);
-    }
+    let values = set(&values, &[("b", says("y", 9_500))]);
+    let values = readers.read(&values, &shown).expect("there is another");
     let own = of(&values, "status.b");
-    assert_eq!((own.count(), own.goes_on()), (12_000, true));
+    assert_eq!((own.count(), own.goes_on()), (9_500, true));
     assert_eq!(&*own.passage(0).unwrap().block.text, "x");
     let values = set(&values, &[("a", says("z", 3_000))]);
     let values = readers.read(&values, &shown).expect("both go on");
@@ -370,6 +398,46 @@ fn a_text_has_the_room_that_came() {
     let (values, turns) = read_all(&mut readers, values, &shown);
     let own = of(&values, "status.a");
     assert_eq!((own.count(), own.is_cut(), turns), (3_000, false, 1));
+}
+
+/// So it has one when another text got shorter or went. That is a turn more for each of those and no other:
+/// texts that stay cut do not keep each other awake.
+#[test]
+fn a_text_has_the_room_of_one_that_got_shorter() {
+    let shown = shows(&["status.a", "status.b", "status.c", "status.d"]);
+    let says = |sign: &str, count: usize| a_text(&format!("{sign}\n\n").repeat(count));
+    let begins = || {
+        let fields = [("b", says("x", 16_000)), ("d", says("w", 14_000))];
+        let mut readers = Readers::default();
+        let values = set(&Values::default(), &fields);
+        let (values, _) = read_all(&mut readers, values, &shown);
+        (readers, values)
+    };
+    for shorter in [says("y", 1), None] {
+        let (mut readers, values) = begins();
+        let values = set(&values, &[("a", says("z", 3_000)), ("b", shorter)]);
+        let values = readers.read(&values, &shown).expect("it has a beginning");
+        assert!(of(&values, "status.a").is_cut() && readers.is_behind());
+        let (values, turns) = read_all(&mut readers, values, &shown);
+        let own = of(&values, "status.a");
+        assert_eq!((own.count(), own.is_cut(), turns), (3_000, false, 1));
+    }
+    // The last one gives its room back when the first was cut for want of it, long before.
+    let (mut readers, values) = begins();
+    let (long, short) = (|sign| says(sign, 20_000), |sign| says(sign, 1));
+    let fields = [
+        ("a", long("z")),
+        ("b", short("y")),
+        ("c", long("v")),
+        ("d", short("u")),
+    ];
+    let (values, turns) = read_all(&mut readers, set(&values, &fields), &shown);
+    let both = ["status.a", "status.c"].map(|own| of(&values, own));
+    assert!(both.iter().all(|own| own.is_cut() && own.count() > 12_000));
+    // A paragraph is a sign and two lines. One turn more than that takes ended where there was no
+    // room.
+    let cost = both.iter().map(|own| own.size() / 3 * (3 + 2 * LINE));
+    assert_eq!(turns, cost.sum::<usize>().div_ceil(TURN) + 1);
 }
 
 /// What no tree shows is not read, and what was read of it is let go of.

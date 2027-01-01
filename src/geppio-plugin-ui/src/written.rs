@@ -149,6 +149,11 @@ impl Read {
         }
     }
 
+    /// What was written, for a text that is in a tree.
+    pub(crate) fn raw(&self) -> Option<&Arc<str>> {
+        self.raw.as_ref()
+    }
+
     /// All of `raw`.
     #[cfg(test)]
     pub(crate) fn whole(raw: &str, how: As) -> Read {
@@ -162,7 +167,6 @@ impl Read {
     }
 
     /// The bytes of the text that they are of.
-    #[cfg(test)]
     pub(crate) fn size(&self) -> usize {
         self.size
     }
@@ -317,23 +321,20 @@ impl Reading {
         // No block comes to one that is cut.
         let ends = self.reader.is_cut();
         let by_turn = if ends { 0 } else { start_of(rest, *turn, LINE) };
-        let held = self.taken + self.reader.blocks().len() * BLOCK;
-        let fits = |most: usize| start_of(&rest[..by_turn], most.saturating_sub(held), BLOCK);
+        let by_turn = &rest[..by_turn];
         // With no room for both the one before goes.
-        stays = stays && fits(most.saturating_sub(self.read.weight())) == by_turn;
-        let by_room = fits(most);
-        let piece = &rest[..by_room];
-        let is_full = ends || by_room < by_turn;
-        let goes_on = !is_full && piece.len() < rest.len();
+        stays =
+            stays && self.fits(by_turn, most.saturating_sub(self.read.weight())) == by_turn.len();
+        let (taken, first) = self.reads(by_turn, most);
+        let piece = &rest[..taken];
+        let is_full = ends || taken < by_turn.len();
+        let goes_on = !is_full && taken < rest.len();
         let so_far = self.next.as_ref().unwrap_or(&self.read);
         let is_as_it_was = (goes_on, is_full) == (so_far.goes_on, so_far.is_cut);
         if piece.is_empty() && is_as_it_was && !is_another {
             return;
         }
-        self.reader.push(piece);
-        self.taken += piece.len();
-        *turn -= piece.len() + LINE * piece.matches('\n').count();
-        let first = self.reader.read();
+        *turn -= taken + LINE * piece.matches('\n').count();
         let read = self.read.then(so_far, first, &self.reader);
         let read = Read {
             size: self.taken,
@@ -347,6 +348,33 @@ impl Reading {
         } else {
             (self.read, self.next) = (Arc::new(read), None);
         }
+    }
+
+    /// Reads of `piece` what there is room for when all of it is held in no more than `most`: how
+    /// many bytes that is, and the first block that is not as it was.
+    fn reads(&mut self, piece: &str, most: usize) -> (usize, usize) {
+        let (mut taken, mut first) = (0, self.reader.blocks().len());
+        loop {
+            // Once these are read it is known how many blocks they are, which leaves room for more.
+            let more = self.fits(&piece[taken..], most);
+            if more == 0 {
+                return (taken, first);
+            }
+            self.reader.push(&piece[taken..][..more]);
+            taken += more;
+            self.taken += more;
+            first = first.min(self.reader.read());
+        }
+    }
+
+    /// How many bytes of `piece` there is room for: each line may be a block of its own, and so may
+    /// what stands after the last one.
+    fn fits(&self, piece: &str, most: usize) -> usize {
+        if self.reader.is_cut() {
+            return 0;
+        }
+        let held = self.taken + (self.reader.blocks().len() + 1) * BLOCK;
+        start_of(piece, most.saturating_sub(held), BLOCK)
     }
 
     /// Its turn comes later. What was read of it before is there until then.
@@ -387,21 +415,23 @@ impl Readers {
         let mut held: usize = self.of.values().map(Reading::weight).sum();
         let mut has_room = false;
         for place in shown {
+            let before = held;
             let Some(raw) = values.raw(&place.0) else {
                 let gone = self.of.remove(place);
                 held -= gone.map_or(0, |own| own.weight());
+                has_room |= held < before;
                 continue;
             };
             let own = self.of.entry(place.clone());
             let own = own.or_insert_with(|| Reading::new(place.1));
-            let had_both = own.next.is_some();
             held -= own.weight();
             own.takes(raw, place.1, &mut turn, MOST.saturating_sub(held));
             held += own.weight();
-            has_room |= had_both && own.next.is_none();
+            has_room |= held < before;
             read.insert(place.clone(), own.read.clone());
         }
-        // A text that was cut for one that went now has a turn to go on in.
+        // A text that was cut for want of room has a turn to go on in when another one gave some back. Each
+        // does that once: what is held of it only grows until its plugin sets it again.
         let is_behind = |own: &Reading| own.read.goes_on || has_room && own.read.is_cut;
         self.is_behind = self.of.values().any(is_behind);
         values.with_read(read)

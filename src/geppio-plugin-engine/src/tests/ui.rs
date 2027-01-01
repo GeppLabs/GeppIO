@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use geppio_plugin_api::protocol::{Event, MethodCall, RequestId, ToHost, UiEvent, UiHappened};
 use geppio_plugin_api::protocol::{METHODS, SourceValue, UI_EVENTS, UiValue, UiValues};
-use geppio_plugin_api::view::{Data, NodeKey, Target};
+use geppio_plugin_api::view::{Data, LongText, NodeKey, Target};
 use geppio_plugin_api::{ApiLevel, FieldName, Name, Received, SurfaceName, Tree, limits};
 use geppio_plugin_host::broker::HELD_BUSY;
 
@@ -70,7 +70,7 @@ fn a_plugin_of_the_first_level_has_no_ui_and_no_projects() {
         global("1.1"),
         [
             "cancel endpoints instance log projects storage timer ui",
-            "focus on render show values",
+            "append focus on render show values",
             "true",
         ]
     );
@@ -100,6 +100,7 @@ fn what_a_plugin_asks_for_in_its_surfaces_is_as_the_contract_reads_it() {
     let source = r#"
         geppio.ui.render("panel", { kind: "text", text: { data: "Hello" } });
         geppio.ui.values("status", { count: "3", busy: true, gone: null, left: undefined });
+        geppio.ui.append("status", "count", 1, " \u{1f600}\n");
         geppio.ui.show("panel");
         geppio.ui.focus("panel", { key: "draft" });
         geppio.ui.focus("panel", { event: "select", surface: "x", list: "rows", row: "r1",
@@ -136,6 +137,12 @@ fn what_a_plugin_asks_for_in_its_surfaces_is_as_the_contract_reads_it() {
                 (field("gone"), None),
             ]),
         },
+        MethodCall::UiAppend {
+            source: Name::parse("status").expect("a source"),
+            field: field("count"),
+            at: 1,
+            text: LongText::new(" \u{1f600}\n").expect("it is short"),
+        },
         MethodCall::UiShow {
             surface: surface("panel"),
         },
@@ -158,6 +165,12 @@ fn what_names_nothing_is_refused_in_the_plugin() {
           }
           geppio.ui.render("\ud83d", { kind: "divider" }).catch(why);
           geppio.ui.values(undefined, {}).catch(why);
+          for (const [at, piece] of [["1", "a"], [0.5, "a"], [undefined, "a"], [0, 1], [0],
+            [0, "\ud83d"]]) {
+            geppio.ui.append("status", "count", at, piece).catch(why);
+          }
+          geppio.ui.append("status", null, 0, "a").catch(why);
+          geppio.ui.append(1, "count", 0, "a").catch(why);
           geppio.ui.show().catch(why);
           for (const [surface, handler] of [[1, () => {}], ["panel", null], [undefined, undefined]]) {
             try { geppio.ui.on(surface, handler); } catch (error) { why(error); }
@@ -166,7 +179,7 @@ fn what_names_nothing_is_refused_in_the_plugin() {
     );
     let said = desk.deliver(&timer("ask"));
     let invalid = said.iter().filter(|line| *line == "log invalid params");
-    assert_eq!((invalid.count(), said.len()), (10, 11), "{said:?}");
+    assert_eq!((invalid.count(), said.len()), (18, 19), "{said:?}");
     assert!(
         said.contains(&"log undefined undefined".to_owned()),
         "its own error"

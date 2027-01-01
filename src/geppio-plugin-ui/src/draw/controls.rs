@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use geppio_plugin_api::icon::Icon;
 use geppio_plugin_api::view::kind::{ButtonVariant, Kind};
-use geppui::AutomationId;
 use geppui::focus::ControlFocus;
+use geppui::{Announce, AutomationId};
 use gpui::{
     App, Axis, ClickEvent, InteractiveElement, IntoElement, MouseButton, ParentElement,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
@@ -13,7 +14,7 @@ use gpui::{
 use super::{Drawn, Pen, RADIUS, id, width};
 use crate::act::Did;
 use crate::look::{CONTROL, ICON, SWITCH, WIDEST, glyph};
-use crate::prepared::{Piece, Switch, What};
+use crate::prepared::{Piece, Same, Switch, What};
 
 /// The side of a checkbox, and the width of a switch in the library.
 pub(super) const BOX: f32 = 14.0;
@@ -73,6 +74,50 @@ pub(super) fn button(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option
         ButtonVariant::Danger => button.foreground(danger),
     };
     Some(Drawn::whole(place.child(button), height).beside(breadth))
+}
+
+/// `copyButton`: the application's own control, which looks and speaks as the one on a code. A
+/// press copies the text that stood there with it, never one that is looked for again, and the
+/// plugin is told of nothing. For another text, a longer one too, it is another control, with an id
+/// that no node has: one that has the focus or is held down gives both up, and copies nothing that
+/// nobody saw.
+pub(super) fn copy(own: &Arc<Piece>, of: &Same, along: Axis, pen: &mut Pen<'_>) -> Option<Drawn> {
+    let same = own.same()?;
+    let whole = pen
+        .tree
+        .and_then(|tree| pen.kept.to_copy(tree, of, pen.values));
+    pen.fill.takes(pen.kept.blocks_given());
+    let nth = whole.as_ref();
+    let nth = nth.map(|own| pen.kept.copies_now(same, own));
+    // It is said of what the control copies now: of nothing while it is off.
+    let says = nth.is_some_and(|nth| pen.kept.says_copied(same, nth));
+    let nth = nth.unwrap_or(1);
+    let focus = whole.is_some().then(|| {
+        let focus = pen.kept.focus_for(nth, same, pen.cx);
+        ControlFocus::from(focus).tab_stop(!pen.aside)
+    });
+    // It is said when it comes, and shows nothing: the sign on the control does.
+    let said = says.then(|| {
+        let said = div().automation_id(format!("{}-said", own.id())).absolute();
+        Announce::Status.say(said, geppui::labels(pen.cx).rich_text.copied.clone())
+    });
+    let sign = glyph(if says { Icon::Check } else { Icon::Copy });
+    let (area, by) = (pen.area.clone(), same.clone());
+    let button = geppui::icon_button(format!("{}-whole-{nth}", own.id()), sign)
+        .label(pen.kind(Kind::CopyButton))
+        .size(CONTROL, ICON)
+        .radius(RADIUS)
+        .disabled(whole.is_none())
+        .when_some(focus, |button, focus| button.focus(focus))
+        .on_click(move |_, _, cx| {
+            if let Some(own) = &whole {
+                area.copies(&by, own.clone(), cx);
+            }
+        });
+    let breadth = width::of(own, pen);
+    let place = breadth.placed(div(), along).flex().flex_none();
+    let height = pen.look.metrics.px(CONTROL);
+    Some(Drawn::whole(place.child(button).children(said), height).beside(breadth))
 }
 
 /// `toggle` and `checkbox`: the control and its label, which a press turns too.

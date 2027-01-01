@@ -70,34 +70,64 @@ impl fmt::Debug for Data {
 }
 
 /// A text that a plugin sets in the host ([`SourceValue`](crate::protocol::SourceValue)): as
-/// [`Data`], but at most [`limits::UI_TEXT_UNITS`] UTF-16 units, and shared by all who hold it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct LongText(Arc<str>);
+/// [`Data`], but at most [`limits::UI_TEXT_UNITS`] UTF-16 units, and shared by all who hold it. It
+/// knows how long it is, so that what comes at its end costs no look at the whole.
+#[derive(Clone, Default, Eq)]
+pub struct LongText {
+    text: Arc<str>,
+    units: usize,
+}
+
+impl PartialEq for LongText {
+    fn eq(&self, other: &LongText) -> bool {
+        // One that is shared is not looked into.
+        Arc::ptr_eq(&self.text, &other.text) || self.text == other.text
+    }
+}
 
 impl LongText {
     /// The text, if it is not too long.
     pub fn new(text: &str) -> Option<LongText> {
-        // No character has more units than bytes.
-        let fits = text.len() <= limits::UI_TEXT_UNITS
-            || text.encode_utf16().count() <= limits::UI_TEXT_UNITS;
-        fits.then(|| LongText(Arc::from(text)))
+        let units = text.encode_utf16().count();
+        (units <= limits::UI_TEXT_UNITS).then(|| LongText {
+            text: Arc::from(text),
+            units,
+        })
+    }
+
+    /// This text and then `more`, if that is not too long. With nothing in `more` it is this one,
+    /// shared.
+    pub fn then(&self, more: &LongText) -> Option<LongText> {
+        if more.units == 0 {
+            return Some(self.clone());
+        }
+        let units = self.units + more.units;
+        (units <= limits::UI_TEXT_UNITS).then(|| LongText {
+            text: Arc::from([&*self.text, &*more.text].concat()),
+            units,
+        })
     }
 
     /// The text as it was written.
     pub fn raw(&self) -> &Arc<str> {
-        &self.0
+        &self.text
+    }
+
+    /// How many UTF-16 units it has.
+    pub fn units(&self) -> usize {
+        self.units
     }
 
     /// The text as a node without a format of its own draws or announces it, in a place of so many
     /// lines.
     pub fn drawn(&self, lines: Lines) -> String {
-        drawable(&self.0, lines)
+        drawable(&self.text, lines)
     }
 }
 
 impl fmt::Debug for LongText {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "LongText({} bytes)", self.0.len())
+        write!(f, "LongText({} bytes)", self.text.len())
     }
 }
 

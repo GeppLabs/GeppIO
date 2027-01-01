@@ -20,13 +20,14 @@ use crate::values::Values;
 /// The size of the letters of controls.
 const LETTERS: f32 = 12.0;
 
-/// What the nodes of a tree go by as they are now: the values, which tab of `tabs` is open, and the
-/// written texts as they show.
+/// What the nodes of a tree go by as they are now: the values, which tab of `tabs` is open, the written
+/// texts as they show, and which of these can be copied whole.
 #[derive(Clone, Copy)]
 pub(crate) struct Now<'a> {
     pub(crate) values: &'a Values,
     pub(crate) chosen: &'a dyn Fn(&Same) -> Option<NodeKey>,
     pub(crate) text: &'a dyn Fn(&Piece) -> Option<Text>,
+    pub(crate) copies: &'a dyn Fn(&Same) -> bool,
 }
 
 impl Now<'_> {
@@ -115,6 +116,7 @@ pub(crate) fn room_of(piece: &Piece, now: Now<'_>) -> (Height, f32) {
         What::Row(style) => return row_of(piece, style, now),
         What::Scroll => return stack_of(piece, None, now),
         What::Divider => (1.0, 1.0),
+        What::Copy { .. } => (CONTROL, CONTROL),
         What::Icon { .. } => (ICON, ICON),
         What::Badge { text, .. } => (BADGE, (wide(text, LETTERS) + 16.0).min(WIDEST_BADGE)),
         What::Empty { body, icon, .. } => {
@@ -325,6 +327,7 @@ pub(crate) fn stop_in<'a>(
 fn is_stop(kind: Kind) -> bool {
     match kind {
         Kind::Button
+        | Kind::CopyButton
         | Kind::TextField
         | Kind::Toggle
         | Kind::Checkbox
@@ -355,6 +358,7 @@ pub(super) fn stops(piece: &Piece, now: Now<'_>) -> bool {
         return false;
     }
     match piece.what() {
+        What::Copy { of } => (now.copies)(of),
         What::Segmented(own) => own.options.iter().any(|option| !on(&option.disabled)),
         What::List { .. } => piece.children().iter().any(|row| row.is_shown(values)),
         What::Written { .. } => (now.text)(piece).is_some_and(|text| {

@@ -38,7 +38,7 @@ impl<D: Disk> Broker<D> {
         }
         loop {
             let current = self.instances.get_mut(&instance)?;
-            current.trees = 0;
+            (current.trees, current.texts) = (0, 0);
             let (started, begins) = (current.channel.started(), current.may_begin());
             let Some(item) = current.outbox.take_next(begins) else {
                 break;

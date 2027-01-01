@@ -395,7 +395,6 @@
     {"case": "kind.canvas", "result": {"path": "/view/kind", "problem": "Reserved"}},
     {"case": "kind.card", "result": {"path": "/view/kind", "problem": "Reserved"}},
     {"case": "kind.comparison", "result": {"path": "/view/kind", "problem": "Reserved"}},
-    {"case": "kind.copyButton", "result": {"path": "/view/kind", "problem": "Reserved"}},
     {"case": "kind.editor", "result": {"path": "/view/kind", "problem": "Reserved"}},
     {"case": "kind.image", "result": {"path": "/view/kind", "problem": "Reserved"}},
     {"case": "kind.link", "result": {"path": "/view/kind", "problem": "Reserved"}},
@@ -424,6 +423,16 @@
     {
       "case": "kind.codeBlock",
       "result": {"key": "a", "kind": "codeBlock", "language": "c", "text": {"data": "a"}}
+    },
+    {
+      "case": "kind.copyButton",
+      "result": {
+        "children": [
+          {"key": "copy", "kind": "copyButton", "of": "a"},
+          {"key": "a", "kind": "richText", "text": {"data": "a"}}
+        ],
+        "kind": "row"
+      }
     },
     {"case": "kind.icon", "result": {"icon": "git", "kind": "icon"}},
     {"case": "kind.badge", "result": {"kind": "badge", "text": {"data": "a"}}},
@@ -763,6 +772,19 @@
       }
     },
     {
+      "case": "ui.append",
+      "result": {
+        "authority": {"capability": "ui.surface"},
+        "params": [
+          {"name": "source", "required": true, "since": 1},
+          {"name": "field", "required": true, "since": 1},
+          {"name": "at", "required": true, "since": 1},
+          {"name": "text", "required": true, "since": 1}
+        ],
+        "since": 1
+      }
+    },
+    {
       "case": "ui.focus",
       "result": {
         "authority": {"capability": "ui.surface"},
@@ -786,7 +808,6 @@
     {"case": "ui.source", "result": "reserved"},
     {"case": "ui.rows", "result": "reserved"},
     {"case": "ui.patch", "result": "reserved"},
-    {"case": "ui.append", "result": "reserved"},
     {"case": "notifications.post", "result": "reserved"},
     {
       "case": "projects.list",

@@ -6,7 +6,7 @@
 //! none of them keeps the focus, and a key pressed for the one before never copies what came. Any other
 //! change keeps the ids, and with them what was laid out of the codes and what the person did in them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -27,6 +27,8 @@ pub(crate) struct Text {
     /// What it draws, or more than that where an area has no room for all of it. Nothing keeps this one
     /// from one draw to the next but [`Texts`], which knows who lets go of it.
     pub(crate) read: Arc<Read>,
+    /// Whether it shows all that its plugin may write in one: neither the reader nor the area cut it.
+    pub(crate) is_whole: bool,
     /// About how high its parts are, each with its number.
     pub(crate) rows: Rc<Vec<Row>>,
     /// Which one it is of those that its node showed, from 1 on, each with other ids.
@@ -74,6 +76,10 @@ pub(crate) struct Texts {
     given: usize,
     /// What was read of texts and is not here any more, until somebody lets go of it.
     gone: Vec<Arc<Read>>,
+    /// Those that a control copies and that the view ends in, or before them ([`Texts::ends`]).
+    ended: HashSet<Same>,
+    /// Whether these are others than when that was asked last.
+    has_another_end: bool,
 }
 
 impl Texts {
@@ -94,6 +100,7 @@ impl Texts {
 
     pub(super) fn follow(&mut self, prepared: &Prepared) {
         self.keep(|same, _| prepared.holds(same));
+        self.ended.retain(|same| prepared.holds(same));
     }
 
     /// Nothing of them is kept.
@@ -146,6 +153,25 @@ impl Texts {
         std::mem::take(&mut self.given)
     }
 
+    /// The view `ends` in the text `same`, or before it, or it shows to its end.
+    pub(super) fn ends(&mut self, same: &Same, ends: bool) {
+        self.has_another_end |= if ends {
+            self.ended.insert(same.clone())
+        } else {
+            self.ended.remove(same)
+        };
+    }
+
+    /// Whether the last draw of the text `same` ended before all of it was there.
+    pub(super) fn is_ended(&self, same: &Same) -> bool {
+        self.ended.contains(same)
+    }
+
+    /// Whether the view ends in other texts than when this was asked last.
+    pub(super) fn has_another_end(&mut self) -> bool {
+        std::mem::take(&mut self.has_another_end)
+    }
+
     /// What was read and is not here any more. It may be much to let go of.
     pub(super) fn gone(&mut self) -> Vec<Arc<Read>> {
         std::mem::take(&mut self.gone)
@@ -178,6 +204,7 @@ impl Own {
             text: Text {
                 drawn: RichText::new(id),
                 read: Arc::default(),
+                is_whole: false,
                 rows: Rc::default(),
                 nth,
                 others,
@@ -235,7 +262,7 @@ impl Own {
         text.set_from(first, new.map(|own| in_the_language(&own.block, language)));
         text.set_cut(is_cut);
         text.set_growing(is_growing);
-        self.goes_on = is_cut || is_growing;
+        (self.goes_on, self.text.is_whole) = (is_cut || is_growing, !is_cut);
         // The library goes by the height that it knew of as many blocks.
         let is_more_than_the_last = u32::from(self.given > first + 1);
         self.text.others = self.text.others.wrapping_add(is_more_than_the_last);

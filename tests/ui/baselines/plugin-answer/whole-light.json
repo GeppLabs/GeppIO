@@ -190,6 +190,13 @@
       "states": []
     },
     {
+      "bounds": [593.0, 101.0, 28.0, 28.0],
+      "id": "plugin-area-1-copy-whole-1",
+      "name": "Copiar o texto inteiro",
+      "role": "button",
+      "states": []
+    },
+    {
       "bounds": [1213.0, 599.0, 24.0, 24.0],
       "id": "plugin-area-1-made-code-copy-0",
       "name": "Copiar",

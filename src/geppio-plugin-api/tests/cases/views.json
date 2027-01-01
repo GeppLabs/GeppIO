@@ -57,6 +57,7 @@
             "text": {"bind": "answer.text"},
             "growing": {"bind": "answer.growing"}
           },
+          {"kind": "copyButton", "key": "copy", "of": "note", "visible": {"bind": "answer.done"}},
           {"kind": "richText", "key": "note", "text": {"data": "# One\n\n`two`"}, "growing": false},
           {
             "kind": "codeBlock",
@@ -469,6 +470,38 @@
               {"kind": "button", "key": "go", "label": {"text": "go"}}
             ]
           }
+        ]
+      }
+    },
+    {
+      "name": "a-copy-of-a-text-of-no-row-in-a-row",
+      "view": {
+        "kind": "column",
+        "children": [
+          {"kind": "richText", "key": "note", "text": {"data": "a"}},
+          {
+            "kind": "list",
+            "key": "rows",
+            "label": {"text": "rows"},
+            "children": [
+              {
+                "kind": "listItem",
+                "key": "a",
+                "name": {"data": "a"},
+                "children": [{"kind": "copyButton", "key": "copy", "of": "note"}]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "a-copy-of-a-code",
+      "view": {
+        "kind": "row",
+        "children": [
+          {"kind": "copyButton", "key": "copy", "of": "code"},
+          {"kind": "codeBlock", "key": "code", "text": {"data": "a"}}
         ]
       }
     },

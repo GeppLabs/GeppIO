@@ -188,6 +188,16 @@ fn params(call: &MethodCall) -> String {
         MethodCall::UiValues { source, values } => object
             .text("source", source.as_str())
             .raw("values", &ui::write_values(values)),
+        MethodCall::UiAppend {
+            source,
+            field,
+            at,
+            text,
+        } => object
+            .text("source", source.as_str())
+            .text("field", field.as_str())
+            .number("at", *at as u64)
+            .text("text", text.raw()),
         MethodCall::UiFocus { surface, target } => {
             ui::with_target(object.text("surface", surface.as_str()), target)
         }

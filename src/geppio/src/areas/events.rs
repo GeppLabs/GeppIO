@@ -41,6 +41,7 @@ fn application() -> Application {
 fn called(kind: Kind) -> Option<Msg> {
     Some(match kind {
         Kind::Button => Msg::PluginsControlButton,
+        Kind::CopyButton => Msg::PluginsControlCopyWhole,
         Kind::Toggle => Msg::PluginsControlSwitch,
         Kind::Checkbox => Msg::PluginsControlCheckbox,
         Kind::TextField => Msg::PluginsControlTextField,

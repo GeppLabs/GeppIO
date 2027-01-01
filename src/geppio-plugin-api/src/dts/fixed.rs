@@ -23,8 +23,9 @@ declare global {
 
 /// Above the union of the budgets: what those of a later minor count. The others are in
 /// `docs/architecture/plugin-api.md`, "Protocol".
-pub const BUDGET: &str = "    /** uiValues: what ui.values holds for the plugin, its fields and \
-                          their bytes. uiTrees: what the latest trees of all its surfaces \
+pub const BUDGET: &str = "    /** uiValues: what ui.values and ui.append hold for the plugin, its \
+                          fields and their bytes, and the whole texts that the pieces of one \
+                          delivery make. uiTrees: what the latest trees of all its surfaces \
                           take, and those of one delivery, each as the request that brought \
                           it (enforced by the host). \
                           @since 1.1 */";

@@ -62,6 +62,8 @@ words! {
             RichText = "richText",
             /// `codeBlock`: a code by itself, with the name of its language and a copy control.
             CodeBlock = "codeBlock",
+            /// `copyButton`: copies the whole of a `richText`.
+            CopyButton = "copyButton",
             /// `icon`: an icon; without a label it is decoration and is not announced.
             Icon = "icon",
             /// `badge`: a short text that stands out.
@@ -304,6 +306,7 @@ const CODE_BLOCK: &[Field] = &[
     optional("language", Shape::Language),
     optional("growing", Shape::Flag),
 ];
+const COPY_BUTTON: &[Field] = &[required("of", Shape::Key)];
 const ICON: &[Field] = &[
     required("icon", Shape::Icon),
     optional("color", Shape::Color),
@@ -387,6 +390,7 @@ impl Kind {
             Kind::Text => (Optional, TEXT, None),
             Kind::RichText => (Named, RICH_TEXT, None),
             Kind::CodeBlock => (Named, CODE_BLOCK, None),
+            Kind::CopyButton => (Named, COPY_BUTTON, None),
             Kind::Icon => (Optional, ICON, None),
             Kind::Badge => (Optional, BADGE, None),
             Kind::Empty => (Optional, EMPTY, only(Kind::Button, false)),
@@ -426,16 +430,15 @@ impl Kind {
 }
 
 /// Kinds a later minor will define, or this one while it is open: those of a conversation
-/// (`card`, `copyButton`, `link`, `progress`, `section`, `textArea`, `transcript`), those of the
-/// engines (`comparison`, `editor`, `terminal`, `tree`) and those of free drawing (`box`,
-/// `canvas`, `image`, `shape`). One that a later minor defines stays here: a tree of an earlier
-/// minor that uses it is still refused as reserved.
+/// (`card`, `link`, `progress`, `section`, `textArea`, `transcript`), those of the engines
+/// (`comparison`, `editor`, `terminal`, `tree`) and those of free drawing (`box`, `canvas`,
+/// `image`, `shape`). One that a later minor defines stays here: a tree of an earlier minor that
+/// uses it is still refused as reserved.
 pub const RESERVED_KINDS: &[&str] = &[
     "box",
     "canvas",
     "card",
     "comparison",
-    "copyButton",
     "editor",
     "image",
     "link",

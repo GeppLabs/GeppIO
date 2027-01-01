@@ -91,6 +91,7 @@ fn sample(field: &Field) -> Value {
         Shape::Color => json!("#0a1b2c80"),
         Shape::Icon => json!("git"),
         Shape::Bool => json!(true),
+        Shape::Key if field.name == "of" => json!("said"),
         Shape::Key => json!("one"),
         Shape::Data => json!("main.rs"),
         Shape::Revision => json!(limits::REVISION_MAX),
@@ -134,12 +135,22 @@ fn full(kind: Kind) -> Value {
     Value::Object(node)
 }
 
+/// What a `copyButton` of these tests copies.
+fn said() -> Value {
+    json!({ "kind": "richText", "key": "said", "text": { "data": "a" } })
+}
+
+fn copy_button(key: &str, of: &str) -> Value {
+    json!({ "kind": "copyButton", "key": key, "of": of })
+}
+
 /// A tree whose root is `node`, or that holds it where its `kind` belongs, and the pointer to
 /// it.
 fn placed(kind: Kind, node: Value) -> (Value, &'static str) {
     let parent = match kind {
         Kind::ListItem => Kind::List,
         Kind::Tab => Kind::Tabs,
+        Kind::CopyButton => return (column(alloc::vec![node, said()]), "/children/0"),
         _ => return (node, ""),
     };
     (with(full(parent), "children", json!([node])), "/children/0")
@@ -240,11 +251,11 @@ fn a_tree_reads_back_to_the_same_form() {
         assert!(read.nodes().any(|node| node.kind() == *kind));
     }
     // One of each, side by side.
-    let all: Vec<Value> = Kind::ALL
-        .iter()
-        .enumerate()
+    let each = Kind::ALL.iter().enumerate();
+    let all: Vec<Value> = each
         .filter(|(_, kind)| kind.spec().key != KeyRule::Child)
         .map(|(index, kind)| with(full(*kind), "key", json!(format!("node {index}"))))
+        .chain([said()])
         .collect();
     // The largest one too.
     let largest = alloc::vec![divider(); limits::TREE_NODES - 1];

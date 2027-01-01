@@ -8,8 +8,8 @@ use super::{Host, fill, first_frame, give, listed, name, open, resize, show, sho
 use crate::draw::cost;
 use crate::draw::fill::{DRAW_COST, VIEW_COST};
 use crate::testkit::{
-    LONG, a_flag, button, code, column, field, list, rich, row, scroll, segmented, select, set,
-    switch, tabs, text,
+    LONG, a_flag, button, code, column, copy_button, field, list, rich, row, scroll, segmented,
+    select, set, switch, tabs, text,
 };
 use crate::values::Values;
 use crate::words::{IN_A_LINE, LINE_COST, WIDTHS, WRAP, cost_of};
@@ -103,6 +103,15 @@ fn every_kind_is_paid_for(cx: &mut TestAppContext) {
             |key| code(key, key, ""),
             cost::STACK + cost::PART + cost::OF_CODE + cost::TEXT + cost_of("k00"),
             Some(cost::STACK + cost::PART + cost::OF_CODE + once_drawn(3)),
+        ),
+        (
+            "copyButton, over its text",
+            |key| {
+                let said = format!("t{key}");
+                column("", &[&copy_button(key, &said), &rich(&said, key, "")])
+            },
+            cost::BUTTON + 2 * cost::STACK + cost::PART + cost::TEXT + on_many_lines("k00"),
+            Some(cost::BUTTON + 2 * cost::STACK + cost::PART + once_drawn(3)),
         ),
         (
             "icon",

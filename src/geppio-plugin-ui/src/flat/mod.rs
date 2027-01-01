@@ -36,8 +36,8 @@ pub(crate) use about::{Now, Row, is_titles, room_of, rows_of, stop_in};
 /// The parts of something that is laid flat, in order, as they show.
 pub(crate) struct Laid {
     tree: Weak<Prepared>,
-    /// The number of what is in the area ([`crate::kept::Stay`]): another one, and the parts may be
-    /// others, or others as high.
+    /// The number of what is in the area and of which texts the view ends in: another one, and the
+    /// parts may be others, or others as high, or Tab stops in others.
     pub(crate) contents: u64,
     /// The number of these parts among those that what scrolls had: another one, and they are others.
     pub(crate) revision: u64,
@@ -193,6 +193,12 @@ impl Laid {
     pub(crate) fn block(&self, index: usize) -> Option<usize> {
         let text = self.parts[index].text?;
         Some(index - self.texts.get(text as usize)?.first)
+    }
+
+    /// The written texts whose blocks are parts, the same way.
+    pub(crate) fn written(&self) -> impl Iterator<Item = Arc<Piece>> {
+        let firsts = self.texts.iter().map(|text| self.parts.get(text.first));
+        firsts.filter_map(|part| self.node(part?))
     }
 
     /// The open tab of the titles in `part`, when it has nothing in it, the same way.

@@ -29,8 +29,9 @@ pub enum Budget {
     PendingRequests,
     /// Calls to other plugins not yet answered.
     PendingCalls,
-    /// What `ui.values` holds for a plugin: the fields that have a value, and their bytes with
-    /// the names of their sources and fields. One request too large is [`Budget::MessageSize`].
+    /// What `ui.values` and `ui.append` hold for a plugin: the fields that have a value, and their
+    /// bytes with the names of their sources and fields; and the whole texts that the pieces of one
+    /// delivery make. One request too large is [`Budget::MessageSize`].
     UiValues,
     /// The latest trees of all of a plugin's surfaces, each as the request that brought it.
     UiTrees,

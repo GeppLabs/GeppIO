@@ -22,7 +22,7 @@ use crate::protocol::{
     Channel, Event, InvalidReason, METHODS, Method, MethodCall, MethodSpec, Opened,
     RESERVED_METHODS, Received, ReplyError, RequestId, ToGuest, ToHost,
 };
-use crate::view::{Data, NodeKey, Target, Tree};
+use crate::view::{Data, LongText, NodeKey, Target, Tree};
 
 /// A node of each kind that gives an event, and a list with a button in its row.
 pub(super) const TREE: &str = r#"{"kind":"column","children":[
@@ -75,6 +75,15 @@ fn methods() -> impl Iterator<Item = &'static MethodSpec> {
     METHODS.iter().filter(|spec| spec.name.starts_with("ui."))
 }
 
+fn append(at: usize, text: &str) -> MethodCall {
+    MethodCall::UiAppend {
+        source: Name::parse_endpoint("agents.state").unwrap(),
+        field: field("answer"),
+        at,
+        text: LongText::new(text).unwrap(),
+    }
+}
+
 /// Requests of an interface's method, with and without each member it may leave out.
 fn calls(method: Method) -> Vec<MethodCall> {
     match method {
@@ -90,6 +99,7 @@ fn calls(method: Method) -> Vec<MethodCall> {
                 (field("note"), None),
             ]),
         }],
+        Method::UiAppend => vec![append(3, " and more")],
         Method::UiFocus => {
             let focus = |target| MethodCall::UiFocus {
                 surface: agents(),
@@ -362,7 +372,20 @@ fn a_request_with_several_faults_answers_the_first() {
         assert_eq!(refused_at("ui.focus", &params), format!("/{name}"));
         params[name] = json!(right);
     }
-    let read = read(ApiLevel::CURRENT, &request(1, "ui.focus", &params));
+    let focus = read(ApiLevel::CURRENT, &request(1, "ui.focus", &params));
+    assert!(matches!(focus, Received::Frame(_)), "{focus:?}");
+    // And every one of a piece of a text.
+    let mut params = json!({"source": 1, "field": 1, "at": "1", "text": 1});
+    for (name, right) in [
+        ("source", json!("agents")),
+        ("field", json!("answer")),
+        ("at", json!(1)),
+        ("text", json!("more")),
+    ] {
+        assert_eq!(refused_at("ui.append", &params), format!("/{name}"));
+        params[name] = right;
+    }
+    let read = read(ApiLevel::CURRENT, &request(1, "ui.append", &params));
     assert!(matches!(read, Received::Frame(_)), "{read:?}");
 }
 
@@ -557,6 +580,46 @@ fn values_are_refused_at_the_field() {
     }
 }
 
+#[test]
+fn a_piece_is_refused_at_its_member() {
+    let max = limits::UI_TEXT_UNITS;
+    let good = json!({"source": "agents", "field": "answer", "at": 0, "text": ""});
+    let piece = |name: &str, value: Value| {
+        let mut params = good.clone();
+        params[name] = value;
+        params
+    };
+    // Whether the text of the field ends there is not of the frame.
+    for good in [
+        good.clone(),
+        piece("at", json!(max)),
+        piece("text", json!("\u{e9}\u{0}\n")),
+        piece("text", json!("\u{4e00}".repeat(80_000))),
+    ] {
+        let read = read(ApiLevel::CURRENT, &request(1, "ui.append", &good));
+        assert!(matches!(read, Received::Frame(_)), "{read:?}");
+    }
+    for (name, wrong) in [
+        ("source", json!("geppio")),
+        ("source", json!("Agents")),
+        ("field", json!("agents.answer")),
+        ("field", json!("Answer")),
+        ("field", json!("")),
+        ("at", json!(max + 1)),
+        ("at", json!(-1)),
+        ("at", json!(1.5)),
+        ("at", json!("0")),
+        ("at", json!(null)),
+        ("text", json!(null)),
+        ("text", json!(true)),
+        ("text", json!(["more"])),
+    ] {
+        let params = piece(name, wrong);
+        let place = format!("/{name}");
+        assert_eq!(refused_at("ui.append", &params), place, "{params}");
+    }
+}
+
 /// `key` never names a row: with a list it needs its row, and the answer names what is missing.
 #[test]
 fn a_row_is_always_named_by_row() {
@@ -707,7 +770,8 @@ fn messages_cross_threads_and_show_no_content() {
         source: Name::parse_endpoint("agents").unwrap(),
         values: BTreeMap::from([(field("count"), SourceValue::text("A secret"))]),
     };
-    for call in calls(Method::UiRender).into_iter().chain([values]) {
+    let texts = [values, append(0, "A secret")];
+    for call in calls(Method::UiRender).into_iter().chain(texts) {
         let id = RequestId::new(1).unwrap();
         let sent = ToHost::Request {
             id,

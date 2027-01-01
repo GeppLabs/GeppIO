@@ -17,8 +17,8 @@ use super::{
 use crate::look::RING;
 use crate::prepared::FEW;
 use crate::testkit::{
-    a_text, button, code, column, field, list, node, rich, row, scroll, segmented, select, set,
-    switch, tabs, text,
+    a_text, button, code, column, copy_button, field, list, node, rich, row, scroll, segmented,
+    select, set, switch, tabs, text,
 };
 use crate::values::Values;
 
@@ -320,6 +320,16 @@ fn parts_of_every_kind() -> Vec<(&'static str, String)> {
         ("a table", rich("k", "| x |\n| --- |\n| y |", "")),
         ("codeBlock", code("k", "x\ny", "")),
         ("a folded code", code("k", &"x\n".repeat(30), "")),
+        (
+            "copyButton",
+            row(
+                "",
+                &[
+                    &copy_button("k", "t"),
+                    &rich("t", "x", r#""visible":false"#),
+                ],
+            ),
+        ),
         ("icon", r#"{"kind":"icon","icon":"add"}"#.to_owned()),
         (
             "badge",

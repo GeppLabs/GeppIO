@@ -2,6 +2,15 @@
 
 One entry per delivered version. The workspace version in `Cargo.toml` equals the first heading below.
 
+## 0.2.0-beta.133
+
+- What the application shows does not change, and every stored file is read and written as before. There is still no way to install a plugin: what follows is of the area of one, which only GeppIO's test build shows.
+- **A formatted text can be copied whole.** A plugin can put GeppIO's own control "Copy the whole text" beside one. It copies the text as it was written, with its signs, such as # and *, and shows a check mark for two seconds. It is off while not all of the text can be seen: while it still comes, while it is hidden, and when it goes on past what the area shows.
+- A plugin can neither press that control nor put the keyboard on it, and it does not hear that someone copied.
+- **A plugin can put a piece at the end of a text** that it set for its areas, so one that grows is not sent again whole each time. A piece that does not begin where the text ends is refused. That place is a length: a plugin that gives the same field another text waits first until its earlier pieces are answered.
+- **A long text that was cut for want of room is shown whole again once there is room.** The formatted texts of one plugin have a limit together, and one that did not fit stayed cut until the plugin changed something, even after another one got shorter.
+- In the plugin API there are a new kind, `copyButton`, and a new method, `ui.append`, and the documentation says what they do. The engine's module was built again for the method.
+
 ## 0.2.0-beta.132
 
 - There is still no way to install a plugin and no plugin can start a program, so nothing visible changes.

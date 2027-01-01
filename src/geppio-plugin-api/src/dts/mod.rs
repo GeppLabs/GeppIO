@@ -272,6 +272,21 @@ fn doc(spec: &MethodSpec) -> Option<String> {
             grouped(limits::UI_VALUES_BYTES as u64),
             Budget::UiValues.name(),
         )),
+        Method::UiAppend => Some(format!(
+            "Puts text at the end of a value that values set, or begins one. at: how many UTF-16 \
+             units the text of that field has before it, 0 for none; with another number it is \
+             \"invalid\", field is /at, and nothing changes: then set the whole text once. It is a \
+             length and does not say which text that is, so before you give the field another one \
+             wait for the answers to the pieces. Await one before the next, and put in that all \
+             that came meanwhile. The whole text has at most {} units, a piece does not end inside \
+             a character, and the rest is as values says. Each piece makes the whole anew: what \
+             those of one delivery make has at most {} bytes ({}). Past it await an answer and \
+             send the piece again; refused once more, the plugin's values have no room, so remove \
+             some (enforced by the host).",
+            grouped(limits::UI_TEXT_UNITS as u64),
+            grouped(limits::UI_APPENDED_BYTES as u64),
+            Budget::UiValues.name(),
+        )),
         Method::UiFocus => Some(format!(
             "{} otherwise \"unavailable\". Accepted does not say that the focus moved (enforced by \
              the host).",

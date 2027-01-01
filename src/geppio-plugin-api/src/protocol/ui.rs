@@ -1,5 +1,5 @@
-//! What a plugin asks for in its areas (`ui.render`, `ui.values`, `ui.focus`, `ui.show`) and what
-//! happened there (the event source `ui`): the types, the table of the events, and the strict
+//! What a plugin asks for in its areas (`ui.render`, `ui.values`, `ui.append`, `ui.focus`, `ui.show`)
+//! and what happened there (the event source `ui`): the types, the table of the events, and the strict
 //! reading and writing of both. The reading, the declaration file, the tests and what the broker
 //! sends go by the table.
 //!
@@ -415,6 +415,23 @@ pub(super) fn values(params: &Map<String, Value>) -> Result<MethodCall, ReplyErr
         values.insert(name, set);
     }
     Ok(MethodCall::UiValues { source, values })
+}
+
+/// `ui.append`.
+pub(super) fn append(params: &Map<String, Value>) -> Result<MethodCall, ReplyError> {
+    let at = |value: &Value| {
+        let at = usize::try_from(value.as_u64()?).ok()?;
+        (at <= limits::UI_TEXT_UNITS).then_some(at)
+    };
+    Ok(MethodCall::UiAppend {
+        source: param(params, "source", |text| Name::parse_endpoint(text).ok())?,
+        field: param(params, "field", |text| FieldName::parse(text).ok())?,
+        at: params
+            .get("at")
+            .and_then(at)
+            .ok_or_else(|| ReplyError::invalid_params("at"))?,
+        text: param(params, "text", LongText::new)?,
+    })
 }
 
 /// `ui.focus`.

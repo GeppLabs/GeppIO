@@ -4,7 +4,7 @@
 
 mod make;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use geppio_plugin_api::bind::Binding;
@@ -44,6 +44,8 @@ pub struct Prepared {
     nodes: Vec<(Arc<Piece>, Option<u32>)>,
     named: HashMap<Target, Named>,
     holders: Vec<Arc<Piece>>,
+    /// The texts that a control of it copies.
+    copied: HashSet<Same>,
     scrolls: bool,
     flat: bool,
 }
@@ -125,6 +127,11 @@ pub(crate) enum What {
         language: Option<&'static str>,
         /// Whether more of it is to come.
         growing: Flag,
+    },
+    /// `copyButton`.
+    Copy {
+        /// The text that it copies, in its own row or outside all rows as it is.
+        of: Same,
     },
     /// `icon`.
     Icon {
@@ -324,6 +331,14 @@ impl Blocks {
             Blocks::Bound(place) => values.read(place),
         }
     }
+
+    /// The whole of it as it was written; none for a value that was not set, or not to a text.
+    pub(crate) fn raw<'a>(&'a self, values: &'a Values) -> Option<&'a Arc<str>> {
+        match self {
+            Blocks::Fixed(read) => read.raw(),
+            Blocks::Bound((bind, _)) => values.raw(bind),
+        }
+    }
 }
 
 impl Prepared {
@@ -347,6 +362,11 @@ impl Prepared {
     /// The nodes that hold something the person can change, shown or not.
     pub(crate) fn holders(&self) -> &[Arc<Piece>] {
         &self.holders
+    }
+
+    /// Whether a control of it copies the text `same`, shown or not.
+    pub(crate) fn is_copied(&self, same: &Same) -> bool {
+        self.copied.contains(same)
     }
 
     /// Whether something in it scrolls, shown or not.

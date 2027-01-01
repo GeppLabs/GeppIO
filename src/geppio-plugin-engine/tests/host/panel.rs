@@ -267,3 +267,65 @@ fn a_handler_that_fails_writes_nothing_that_the_person_typed() {
         assert_eq!(interface.lab.ends(interface.id), []);
     });
 }
+
+/// Each of its two handlers sends 24 pieces, one letter each, to the field that the person wrote,
+/// and waits for no answer: eight more than may be unanswered, from one handler alone.
+const SENDS: &str = r#"
+const there = {};
+const sends = async (letter, field) => {
+  const pieces = Array.from({ length: 24 }, () => {
+    const at = there[field] ?? 0;
+    there[field] = at + 1;
+    return geppio.ui.append("form", field, at, letter).then(() => 0, () => 1);
+  });
+  const refused = (await Promise.all(pieces)).reduce((sum, one) => sum + one);
+  geppio.log.info(`${letter}: ${refused} refused`);
+};
+geppio.ui.on("form", (event) => {
+  if (event.event === "visible") {
+    geppio.ui.render("form", { kind: "textField", key: "note", label: { text: "form.note" } });
+  } else if (event.event === "change") {
+    sends("a", event.value);
+  } else if (event.event === "submit") {
+    sends("b", event.value);
+  }
+});"#;
+
+/// What waits goes out by turns, that of each handler in its order. So two handlers with a field
+/// each have both texts whole. In one field the pieces of the second come before the last of the
+/// first: each is refused, which its handler hears, and the text of the first is whole.
+#[test]
+fn pieces_of_two_handlers_come_in_the_order_of_each() {
+    on_host_thread(|| {
+        let (a, b) = ("a".repeat(24), "b".repeat(24));
+        let both = [("said", a.as_str()), ("other", b.as_str())];
+        for (field, refused, expected) in [("other", 0, &both[..]), ("said", 24, &both[..1])] {
+            let mut interface = Interface::new(Some(SENDS));
+            interface.places(Placement::Shown);
+            let target = node("note");
+            interface.acts(UiHappened::Change {
+                target: target.clone(),
+                value: UiValue::Text(text("said")),
+            });
+            interface.acts(UiHappened::Submit {
+                target,
+                value: text(field),
+            });
+            let values = expected.iter().map(|(field, text)| {
+                let field = FieldName::parse(field).expect("a field");
+                (field, SourceValue::text(text))
+            });
+            let expected = InterfaceChange::Values {
+                installation: interface.id,
+                source: Name::parse(FORM).expect("a source"),
+                values: values.collect::<UiValues>(),
+            };
+            assert_eq!(interface.told(), [expected], "{field}");
+            let lines = interface.lab.lines(interface.id).into_iter();
+            let lines: Vec<String> = lines.filter(|line| line.ends_with("refused")).collect();
+            let of_b = format!("b: {refused} refused");
+            assert_eq!(lines, ["a: 0 refused", &of_b]);
+            assert_eq!(interface.lab.ends(interface.id), []);
+        }
+    });
+}

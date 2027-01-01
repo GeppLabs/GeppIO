@@ -223,32 +223,32 @@ pub fn plugin_stopped(s: &mut Session) -> Result<(), Failure> {
     s.snapshot("started")
 }
 
-/// The answer up to the middle of its code, then all of it. No control that copies is pressed: the
-/// clipboard is that of the person at the machine.
+/// The answer up to the middle of its code, then all of it, and with that the control that copies it
+/// is on. No control that copies is pressed: the clipboard is that of the person at the machine.
 pub fn plugin_answer(s: &mut Session) -> Result<(), Failure> {
     s.keep_state(&["editing", "plugins"]);
     edits(s, &["answer"], "desenvolvimento")?;
     puts(s, "main")?;
     concluded(s, 1)?;
-    copies(s, 1)?;
+    copies(s, "made-code-copy-")?;
     s.snapshot("growing")?;
     s.click("plugin-area-1-rest")?;
-    copies(s, 2)?;
+    copies(s, "copy-whole-")?;
     s.snapshot("whole")
 }
 
-/// Waits for `count` codes of the widget to have the control that copies them: the one by itself, and
-/// that of the answer once nothing more of it is to come.
-fn copies(s: &mut Session, count: usize) -> Result<(), Failure> {
-    let what = format!("{count} codes that can be copied");
+/// Waits for a control of the widget that copies to be on; its id goes on with `id` there. That of
+/// the whole answer is off until nothing more of it is to come.
+fn copies(s: &mut Session, id: &str) -> Result<(), Failure> {
+    let id = format!("plugin-area-1-{id}");
+    let what = format!("{id}: on");
     let there = s.look_for(super::CONDITION, &what, |tree, _| {
-        let all = tree["elements"].as_array()?.iter();
-        let all = all.filter_map(|own| own["id"].as_str());
-        let copies = |id: &&str| id.contains("-text-copy-") || id.contains("-code-copy-");
-        let all = all.filter(|id| id.starts_with("plugin-area-1-") && copies(id));
-        (all.count() == count).then_some(())
+        let mut all = tree["elements"].as_array()?.iter();
+        let own = all.find(|own| own["id"].as_str().is_some_and(|own| own.starts_with(&id)))?;
+        let mut states = own["states"].as_array()?.iter();
+        (!states.any(|state| state == "disabled")).then_some(())
     })?;
-    there.ok_or_else(|| Failure::new(format!("there are not {what}")))
+    there.ok_or_else(|| Failure::new(format!("it did not come, {what}")))
 }
 
 /// How many times the plugin `stops` had started when it drew what is on screen: its widget says so,

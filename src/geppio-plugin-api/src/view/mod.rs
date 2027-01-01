@@ -19,7 +19,9 @@
 //!    named by the node and never quoted; a field newer than the plugin's level; its key, which
 //!    no sibling has; `visible`; its own fields in the order of the vocabulary, the option it
 //!    says is chosen being one of its own; its children; and last that the row it says is
-//!    selected, or the tab that is open, is one of them.
+//!    selected, or the tab that is open, is one of them;
+//! 4. the texts that the `copyButton`s of a row name, once all of the row was read, and at the end
+//!    of the tree those outside rows.
 //!
 //! **Keys.** No two siblings have the same key. The key of a node that events name (a control,
 //! a list, a scroll) is unique in the whole tree outside rows, and unique inside each row, so a
@@ -49,8 +51,8 @@ use serde_json::Value;
 pub use draw::{Lines, drawable, drawable_in_place, filled};
 pub use kind::Kind;
 pub use node::{
-    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, EmptyNode, IconNode,
-    ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
+    BadgeNode, ButtonNode, Choice, ChoiceNode, CodeBlockNode, Content, CopyButtonNode, EmptyNode,
+    IconNode, ListItemNode, ListNode, Node, RichTextNode, Stack, SwitchNode, TabNode, TabsNode,
     TextFieldNode, TextNode,
 };
 pub use value::{Color, Data, Flag, Language, Length, LongText, NodeKey, Target, Text, Written};

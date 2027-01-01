@@ -27,6 +27,7 @@ fn now<R>(tree: &Prepared, values: &Values, look: impl FnOnce(Now<'_>) -> R) -> 
         let mut text = Text {
             drawn,
             read,
+            is_whole: true,
             rows,
             nth: 1,
             others: 1,
@@ -38,6 +39,7 @@ fn now<R>(tree: &Prepared, values: &Values, look: impl FnOnce(Now<'_>) -> R) -> 
         values,
         chosen: &first,
         text: &text,
+        copies: &|_| true,
     })
 }
 

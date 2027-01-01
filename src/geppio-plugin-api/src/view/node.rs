@@ -36,6 +36,8 @@ pub enum Content {
     RichText(RichTextNode),
     /// `codeBlock`.
     CodeBlock(CodeBlockNode),
+    /// `copyButton`.
+    CopyButton(CopyButtonNode),
     /// `icon`.
     Icon(IconNode),
     /// `badge`.
@@ -117,6 +119,14 @@ pub struct CodeBlockNode {
     pub language: Option<Language>,
     /// Whether more of it is to come: it is then not whole, and is not copied.
     pub growing: Flag,
+}
+
+/// The fields of `copyButton`. What it is called and what it copies are the host's.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct CopyButtonNode {
+    /// The key of the `richText` that it copies, in the same row, or outside all rows.
+    pub of: NodeKey,
 }
 
 /// The fields of `icon`.
@@ -298,6 +308,7 @@ impl Node {
             Content::Text(_) => Kind::Text,
             Content::RichText(_) => Kind::RichText,
             Content::CodeBlock(_) => Kind::CodeBlock,
+            Content::CopyButton(_) => Kind::CopyButton,
             Content::Icon(_) => Kind::Icon,
             Content::Badge(_) => Kind::Badge,
             Content::Empty(_) => Kind::Empty,
@@ -372,7 +383,8 @@ impl Node {
             | Content::Scroll
             | Content::Divider
             | Content::RichText(_)
-            | Content::CodeBlock(_) => (None, None),
+            | Content::CodeBlock(_)
+            | Content::CopyButton(_) => (None, None),
         };
         first.into_iter().chain(second)
     }

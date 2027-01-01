@@ -1,6 +1,7 @@
 // A question and its answer, a formatted text that grows: half of it is there at once, up to the
-// middle of a code, and the rest comes piece by piece once the button is pressed. Each piece sets the
-// whole text again. Below it stands a code by itself, which is part of the tree.
+// middle of a code, and the rest comes piece by piece once the button is pressed, each put at the end of
+// what is there. Beside the question is the control that copies the answer whole, off until nothing more
+// is to come. Below the answer stands a code by itself, which is part of the tree.
 const { ui } = geppio;
 
 const ANSWER = `# Three steps
@@ -43,6 +44,7 @@ const TREE = {
       children: [
         { kind: "text", text: { data: "How are the names read?" }, variant: "heading" },
         { kind: "button", key: "rest", label: { text: "answer.rest" } },
+        { kind: "copyButton", key: "copy", of: "answer" },
       ],
     },
     {
@@ -64,25 +66,31 @@ const TREE = {
 let there = HALF;
 
 // Where a piece that begins at `from` ends. It is never between the two halves of a character, as some
-// have: a text that is cut there is refused.
+// have: a piece that is cut there is refused.
 const end = (from) => {
   const at = Math.min(from + PIECE, ANSWER.length);
   const next = ANSWER.charCodeAt(at);
   return next >= 0xdc00 && next <= 0xdfff ? at + 1 : at;
 };
 
-const tells = () =>
-  ui.values("talk", { answer: ANSWER.slice(0, there), growing: there < ANSWER.length });
-
 ui.on("answer", async (event) => {
   if (event.event === "visible" && event.shown) {
-    await tells();
+    // Once pieces come to the text it is not set here: that could take away what one of them brought.
+    if (there === HALF) await ui.values("talk", { answer: ANSWER.slice(0, HALF), growing: true });
     await ui.render("answer", TREE);
   }
   if (event.event === "activate" && event.key === "rest") {
-    while (there < ANSWER.length) {
-      there = end(there);
-      await tells();
+    try {
+      while (there < ANSWER.length) {
+        const next = end(there);
+        await ui.append("talk", "answer", there, ANSWER.slice(there, next));
+        there = next;
+      }
+      await ui.values("talk", { growing: false });
+    } catch {
+      // The text does not end where the piece begins, for another event set it: all of it, once.
+      there = ANSWER.length;
+      await ui.values("talk", { answer: ANSWER, growing: false });
     }
   }
 });

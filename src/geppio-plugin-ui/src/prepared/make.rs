@@ -49,6 +49,11 @@ pub(super) fn prepared(
     let root = maker.piece(tree.root(), &Place::Area(area));
     let mut nodes = Vec::with_capacity(maker.count as usize);
     in_order(&root, None, &mut nodes);
+    let copied = nodes.iter().filter_map(|(own, _)| match &own.what {
+        What::Copy { of } => Some(of.clone()),
+        _ => None,
+    });
+    let copied = copied.collect();
     // In an area where something takes what the rest leaves, how high all of that is matters; and
     // one in which free space is shared out is laid out as a whole.
     let may_be_flat = root.flat && !maker.scrolls && !root.shares_room();
@@ -61,6 +66,7 @@ pub(super) fn prepared(
         nodes,
         named: maker.named,
         holders: maker.holders,
+        copied,
         scrolls: maker.scrolls,
         flat,
     }
@@ -207,7 +213,7 @@ impl<'a> Maker<'a> {
             None => format!("{}-at{path}", within.id()),
         };
         let id = self.id(name);
-        let what = self.what(node, &id);
+        let what = self.what(node, &id, within);
         self.scrolls |= matches!(node.kind(), Kind::Scroll | Kind::List);
         // How large one is that goes by what is in it is not known from a part of that.
         let may_be_long = node.kind() == Kind::Scroll && given && !self.long;
@@ -345,8 +351,8 @@ impl<'a> Maker<'a> {
         own
     }
 
-    /// What `node` is, under the id it was given.
-    fn what(&mut self, node: &'a Node, id: &str) -> What {
+    /// What `node` is, under the id it was given, where the nodes `within` something are.
+    fn what(&mut self, node: &'a Node, id: &str, within: Within<'_>) -> What {
         use Lines::{Many, One};
         match node.content() {
             Content::Column(stack) => What::Column(*stack),
@@ -368,6 +374,9 @@ impl<'a> Maker<'a> {
                 text: self.written(&n.text, As::Code),
                 language: n.language.as_ref().and_then(written::name_of),
                 growing: self.flag(&n.growing),
+            },
+            Content::CopyButton(n) => What::Copy {
+                of: Arc::new((Kind::RichText, named(n.of.clone(), within))),
             },
             Content::Icon(n) => What::Icon {
                 icon: n.icon,
@@ -540,14 +549,19 @@ fn part(key: &NodeKey) -> String {
     }
 }
 
+/// How events name the node of `key`, one of a kind that has a name of its own, `within` something.
+fn named(key: NodeKey, within: Within<'_>) -> Target {
+    match within {
+        Within::Row(_, list, row) => Target::in_row(list.clone(), row.clone(), key),
+        Within::Area(_) | Within::List(..) => Target::node(key),
+    }
+}
+
 /// How events name `node`, if they do.
 fn target(node: &Node, within: Within<'_>) -> Option<Target> {
     let key = node.key()?.clone();
     match (node.kind().spec().key, within) {
-        (KeyRule::Named, Within::Row(_, list, row)) => {
-            Some(Target::in_row(list.clone(), row.clone(), key))
-        }
-        (KeyRule::Named, _) => Some(Target::node(key)),
+        (KeyRule::Named, _) => Some(named(key, within)),
         (KeyRule::Child, Within::List(_, list)) => Some(Target::row_of(list.clone(), key)),
         // A tab: events name the `tabs` it is in, and the tab as what was chosen.
         (KeyRule::Child | KeyRule::Optional, _) => None,

@@ -126,9 +126,17 @@ pub(crate) fn flow(
     let tree = pen.tree?;
     let css = pen.look.metrics.px(1.0);
     let (kept, scrolls) = (&*pen.kept, scroll.map(|own| &**own));
-    let (state, laid) = bar.flat(css, pen.stay.0, || {
-        kept.now(pen.values, |now| Laid::new(tree, scrolls, now, pen.stay.0))
+    let is_new = Cell::new(false);
+    let (state, laid) = bar.flat(css, pen.laid, || {
+        is_new.set(true);
+        kept.now(Some(tree), pen.values, |now| {
+            Laid::new(tree, scrolls, now, pen.laid)
+        })
     });
+    if is_new.get() {
+        // The view ends in none of these: a person comes to all of each by scrolling.
+        laid.written().for_each(|own| pen.text_ends(&own, false));
+    }
     pen.fill.takes(pen.kept.blocks_given());
     if bar.moves(state.scroll_top()) {
         pen.fill.moved();
@@ -209,7 +217,8 @@ pub(crate) fn part(own: &Flowing, index: usize, why: Why, pen: &mut Pen<'_>) -> 
     if over && !is_end && (why == Why::Past || !is_on_way) {
         return None;
     }
-    pen.fill.goes_past(why != Why::Seen);
+    pen.in_view = why == Why::Seen;
+    pen.fill.goes_past(!pen.in_view);
     let drawn = match text {
         Some(text) => written::block(&node, text, pen),
         None => {
@@ -290,6 +299,7 @@ fn content(node: &Arc<Piece>, pen: &mut Pen<'_>) -> Shows {
 /// Builds part `index` of `laid` for its focuses alone, before it is drawn. A block of a written text has
 /// none of a node.
 pub(crate) fn build(laid: &Laid, index: usize, pen: &mut Pen<'_>) {
+    pen.in_view = false;
     let is_block = laid.block(index).is_some();
     if let Some(node) = laid.node(laid.part(index)).filter(|_| !is_block) {
         drop(content(&node, pen));

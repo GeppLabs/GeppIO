@@ -123,7 +123,8 @@ fn a_text_has_the_lines_that_the_vocabulary_gives_it() {
                 | What::Row(_)
                 | What::Scroll
                 | What::Divider
-                | What::Written { .. } => vec![],
+                | What::Written { .. }
+                | What::Copy { .. } => vec![],
             };
             let given: Vec<Lines> = texts
                 .into_iter()
@@ -150,6 +151,7 @@ fn a_text_has_the_lines_that_the_vocabulary_gives_it() {
         Kind::Divider,
         Kind::RichText,
         Kind::CodeBlock,
+        Kind::CopyButton,
     ];
     assert_eq!(kinds.len() + without.len(), Kind::ALL.len(), "{kinds:?}");
 }

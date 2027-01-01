@@ -104,10 +104,11 @@ pub(super) fn of(own: &Piece, pen: &Pen<'_>) -> Breadth {
     let (keeps, least) = match own.what() {
         What::Column(style) => return of_stack(own, style, Axis::Vertical, pen),
         What::Row(style) => return of_stack(own, style, Axis::Horizontal, pen),
-        What::Button { icon: None, .. } => (true, CONTROL),
-        What::Button {
+        What::Button { icon: None, .. }
+        | What::Button {
             icon_only: true, ..
-        } => (true, CONTROL),
+        }
+        | What::Copy { .. } => (true, CONTROL),
         What::Button { .. } => (true, CONTROL + ICON + 6.0),
         What::Select(_) => (true, SELECT),
         What::Badge { .. } => (true, BADGE),
@@ -157,6 +158,7 @@ fn is_short(own: &Piece, pen: &Pen<'_>) -> bool {
         values: pen.values,
         chosen: &|_| None,
         text: &|_| None,
+        copies: &|_| false,
     };
     room_of(own, now).1 <= WIDEST
 }

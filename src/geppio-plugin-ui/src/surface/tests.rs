@@ -5,6 +5,7 @@ mod back;
 mod budget;
 mod changes;
 mod choices;
+mod copies;
 mod draws;
 mod edges;
 mod fields;
@@ -91,6 +92,12 @@ impl Render for Host {
             .children(area)
             .children(asks)
             .children(also)
+            // As in the window of the application.
+            .on_key_down(|event, window, cx| match &event.keystroke {
+                own if own.key != "tab" => {}
+                own if own.modifiers.shift => geppui::layers::focus_previous(window, cx),
+                _ => geppui::layers::focus_next(window, cx),
+            })
     }
 }
 
@@ -370,7 +377,7 @@ fn an_area_is_a_group_with_a_name_before_it_has_a_tree(cx: &mut TestAppContext) 
     };
     is_the_area(&mut host);
     assert_eq!(name(&mut host, LOADING).as_deref(), Some("nothing yet"));
-    host.press("tab");
+    host.update(|_, window, cx| window.focus_next(cx));
     assert!(!in_surface(&mut host), "Tab has nothing to do in it");
     show(&mut host, &text("t", "x", ""));
     is_the_area(&mut host);

@@ -533,6 +533,7 @@ fn a_policy_that_refuses_surfaces_closes_them_all() {
         focus("agents", "send"),
         show("agents"),
         values(&[("count", Some("2"))]),
+        append("count", 1, "2"),
     ];
     for call in refused {
         let answer = desk.ask(&mut guest, call, now());

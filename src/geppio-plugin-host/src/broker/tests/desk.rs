@@ -9,7 +9,7 @@ use std::sync::Arc;
 use geppio_plugin_api::protocol::{
     Event, ReplyError, SourceValue, UiEvent, UiHappened, UiValue, UiValues,
 };
-use geppio_plugin_api::view::{Data, NodeKey, Target};
+use geppio_plugin_api::view::{Data, LongText, NodeKey, Target};
 use geppio_plugin_api::{Capability, FieldName, SurfaceName, Tree};
 use serde_json::{Value, json};
 
@@ -120,6 +120,16 @@ pub(super) fn values_of(fields: Vec<(&str, Option<SourceValue>)>) -> MethodCall 
     MethodCall::UiValues {
         source: Name::parse_endpoint("agents").unwrap(),
         values: fields.collect::<UiValues>(),
+    }
+}
+
+/// `ui.append` to a field of `agents`.
+pub(super) fn append(field: &str, at: usize, text: &str) -> MethodCall {
+    MethodCall::UiAppend {
+        source: Name::parse_endpoint("agents").unwrap(),
+        field: FieldName::parse(field).unwrap(),
+        at,
+        text: LongText::new(text).unwrap(),
     }
 }
 

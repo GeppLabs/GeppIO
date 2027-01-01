@@ -728,6 +728,42 @@
       }
     },
     {
+      "case": "ui-append",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.append\",\"params\":{\"source\":\"agents.state\",\"field\":\"answer\",\"at\":3,\"text\":\" and more\"}}"
+      }
+    },
+    {
+      "case": "ui-append-nothing-to-a-field-without-a-text",
+      "result": {
+        "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.append\",\"params\":{\"source\":\"agents\",\"field\":\"answer\",\"at\":0,\"text\":\"\"}}"
+      }
+    },
+    {
+      "case": "ui-append-without-its-place",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/at", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-append-past-the-longest-text",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/at", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-append-a-flag",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/text", "reason": "params"}, "id": 1}
+      }
+    },
+    {
+      "case": "ui-append-to-a-source-of-the-host",
+      "result": {
+        "refused": {"error": {"code": "invalid", "field": "/source", "reason": "params"}, "id": 1}
+      }
+    },
+    {
       "case": "ui-focus-a-node",
       "result": {
         "frame": "{\"type\":\"request\",\"id\":1,\"method\":\"ui.focus\",\"params\":{\"surface\":\"agents\",\"key\":\"draft\"}}"

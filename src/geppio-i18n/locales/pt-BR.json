@@ -754,6 +754,7 @@
  "plugins.coming": "Plugins chegam em uma próxima versão.",
  "plugins.control_button": "Botão",
  "plugins.control_checkbox": "Caixa de seleção",
+ "plugins.control_copy_whole": "Copiar o texto inteiro",
  "plugins.control_item": "Item",
  "plugins.control_list": "Lista",
  "plugins.control_options": "Opções",

@@ -314,9 +314,10 @@ fn the_marker_is_an_unknown_field_in_a_frame_and_data_in_a_value() {
 
 /// A request of each method of the interface and of projects, with `EXTRA` as one more member of
 /// its params.
-const INTERFACE: [&str; 5] = [
+const INTERFACE: [&str; 6] = [
     r#"{"type":"request","id":1,"method":"ui.render","params":{"surface":"agents","tree":{"kind":"divider"}EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.values","params":{"source":"agents","values":{"busy":true}EXTRA}}"#,
+    r#"{"type":"request","id":1,"method":"ui.append","params":{"source":"agents","field":"answer","at":0,"text":"a"EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.focus","params":{"surface":"agents","key":"send"EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"ui.show","params":{"surface":"agents"EXTRA}}"#,
     r#"{"type":"request","id":1,"method":"projects.get","params":{"project":"0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f"EXTRA}}"#,

@@ -1,31 +1,31 @@
-//! The interface's side of the broker, through [`Control`](crate::Control): where each surface
-//! is, what the person did there, and what the plugins changed; and the plugins' four requests
-//! of it. What is held is `surfaces.rs`'s, and what a gesture is `acts.rs`'s.
+//! The interface's side of the broker, through [`Control`](crate::Control): where each surface is,
+//! what the person did there, and what the plugins changed; and the plugins' five requests of it.
+//! What is held is `surfaces.rs`'s, and what a gesture is `acts.rs`'s.
 //!
 //! **The interface never waits for a plugin and a plugin never meets the interface.** What the
-//! person does waits in the queue of the plugin's instance, in the order of everything else
-//! there, until its next turn; what a plugin draws waits, only the latest of it, until the
-//! interface takes it.
+//! person does waits in the queue of the plugin's instance, in the order of everything else there,
+//! until its next turn; what a plugin draws waits, only the latest of it, until the interface takes
+//! it.
 //!
-//! **Authority.** The hosting app allows surfaces or not (`ui.surface`, which every plugin
-//! holds), and the person allows a plugin each kind of them (`ui.widget`, `ui.panel`,
-//! `status.item`). A surface is open, and a plugin draws in it, moves the focus there, shows it
-//! and is told of it, only while both hold, asked again each time. One that is no longer allowed
-//! closes, the status item with them, and what the person did there leaves
-//! ([`Broker::recheck_surfaces`]): with each change of the grants, of the policy or of the
-//! manifest, and at the next tick when a grant for once was spent. An event carries no chain: the
-//! person acts, not another plugin.
+//! **Authority.** The hosting app allows surfaces or not (`ui.surface`, which every plugin holds),
+//! and the person allows a plugin each kind of them (`ui.widget`, `ui.panel`, `status.item`). A
+//! surface is open, and a plugin draws in it, moves the focus there, shows it and is told of it,
+//! only while both hold, asked again each time. One that is no longer allowed closes, the status
+//! item with them, and what the person did there leaves ([`Broker::recheck_surfaces`]): with each
+//! change of the grants, of the policy or of the manifest, and at the next tick when a grant for
+//! once was spent. An event carries no chain: the person acts, not another plugin.
 //!
-//! **An edition.** What the interface says about a plugin's own files (its text tables, an act on
-//! a view file) waits on its way while the plugin may be updated, so it comes back with the
+//! **An edition.** What the interface says about a plugin's own files (its text tables, an act on a
+//! view file) waits on its way while the plugin may be updated, so it comes back with the
 //! [`Edition`] the interface was told, and one about an earlier edition does nothing.
 //!
-//! **A request** passes, in this order: the authority, as for any request; that the surface is
-//! one of the caller's own manifest, which is the only place its name is looked up; that it is
-//! open (`ui.render`) or in view (`ui.focus`); the gesture (`ui.focus`, `ui.show`); then what it
-//! holds, and a tree is read only then, as long as those read in one delivery are not more than a
-//! plugin may show. Drawing where nobody looks and asking too late are no
-//! fault of the plugin: they are answered `unavailable`.
+//! **A request** passes, in this order: the authority, as for any request; that the surface is one
+//! of the caller's own manifest, which is the only place its name is looked up; that it is open
+//! (`ui.render`) or in view (`ui.focus`); the gesture (`ui.focus`, `ui.show`); then what it holds,
+//! and a tree is read only then, as long as those read in one delivery are not more than a plugin
+//! may show. So is the text that a piece goes on (`ui.append`) made anew only then, as long as
+//! those of one delivery are not more than [`limits::UI_APPENDED_BYTES`]. Drawing where nobody
+//! looks and asking too late are no fault of the plugin: they are answered `unavailable`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -36,10 +36,10 @@ use geppio_plugin_api::protocol::{
     DenyReason, Event, LogLevel, Render, ReplyError, SourceValue, StartReason, ToGuest, UiEvent,
     UiHappened, UiValues,
 };
-use geppio_plugin_api::view::Target;
+use geppio_plugin_api::view::{LongText, Target};
 use geppio_plugin_api::{
-    Budget, Capability, Json, Locale, Manifest, ManifestProblem, Name, PluginText, Pointer,
-    SurfaceName, Texts, Tree, level, limits,
+    Budget, Capability, FieldName, Json, Locale, Manifest, ManifestProblem, Name, PluginText,
+    Pointer, SurfaceName, Texts, Tree, level, limits,
 };
 
 use super::Broker;
@@ -50,6 +50,7 @@ use super::held::{Drawing, InterfaceChange};
 use super::instance::{Handling, InstanceId};
 use super::registry::{Edition, Run};
 use super::surfaces::{Placement, invalid};
+use super::values::Ungrown;
 use super::waiting::Outbox;
 use crate::authority::Permit;
 use crate::error::HostError;
@@ -80,25 +81,25 @@ fn area_of(manifest: &Manifest, name: &SurfaceName) -> Option<Capability> {
 }
 
 /// What `values` of `source` would show in a status item of `manifest` that may not stand there: its
-/// place, and what is wrong. A value stands where the item's text does, among the host's own
+/// field, and what is wrong. A value stands where the item's text does, among the host's own
 /// labels, so it keeps the same rule, asked each time it is set. One that is no text counts there
 /// as not set.
-fn bad_label(
-    manifest: &Manifest,
+fn bad_label<'m>(
+    manifest: &'m Manifest,
     source: &Name,
     values: &UiValues,
-) -> Option<(Pointer, &'static str)> {
+) -> Option<(&'m FieldName, &'static str)> {
     let items = manifest.contributions().status_items().iter();
     let bound = items.filter_map(StatusItem::bind);
     for bind in bound.filter(|bind| bind.source() == source) {
         if let Some(Some(SourceValue::Text(text))) = values.get(bind.field())
             && let Err(problem) = check_label(text.raw())
         {
-            let at = Pointer::root().key("values").key(bind.field().as_str());
-            return Some(match problem {
-                ManifestProblem::Text(problem) => (at, problem.name()),
-                problem => (at, problem.name()),
-            });
+            let why = match problem {
+                ManifestProblem::Text(problem) => problem.name(),
+                problem => problem.name(),
+            };
+            return Some((bind.field(), why));
         }
     }
     None
@@ -506,21 +507,77 @@ impl<D: Disk> Broker<D> {
         values: UiValues,
         now: Now,
     ) -> Result<Json, ReplyError> {
+        let place = |field: &FieldName| Pointer::root().key("values").key(field.as_str());
+        let request = ("ui.values", source);
+        self.sets(instance, request, |_, _| Ok(values), place, now)
+    }
+
+    /// `ui.append`. The whole text is made here, and from here on it is a value like any other: it
+    /// passes each rule that one of `ui.values` does. What the pieces since the instance last took
+    /// a frame made is no more than [`limits::UI_APPENDED_BYTES`]: a script that sends letter after
+    /// letter would keep the host copying.
+    pub(super) fn ui_append(
+        &mut self,
+        instance: InstanceId,
+        (source, field): (&Name, FieldName),
+        piece: (usize, &LongText),
+        now: Now,
+    ) -> Result<Json, ReplyError> {
+        let mut made = self.instances.get(&instance).map_or(0, |one| one.texts);
+        let grown = |broker: &Self, caller| {
+            let most = limits::UI_APPENDED_BYTES.saturating_sub(made);
+            let surfaces = &broker.surfaces;
+            let text = surfaces.grown(caller, (source, &field), piece, most)?;
+            if piece.1.units() > 0 {
+                made += text.raw().len();
+            }
+            let text = Some(SourceValue::Text(text));
+            Ok(UiValues::from([(field, text)]))
+        };
+        let place = |_: &FieldName| Pointer::root().key("text");
+        let set = self.sets(instance, ("ui.append", source), grown, place, now);
+        if let Some(current) = self.instances.get_mut(&instance) {
+            current.texts = made;
+        }
+        set
+    }
+
+    /// Sets the values of `source` that `make` gives in the turn of the gate, where the request of
+    /// `method` may still be refused: as `make` says, a member and what is wrong in it; at the
+    /// `place` of a field that a status item may not show; or for want of room.
+    fn sets(
+        &mut self,
+        instance: InstanceId,
+        (method, source): (&str, &Name),
+        make: impl FnOnce(&Self, InstallationId) -> Result<UiValues, Ungrown>,
+        place: impl FnOnce(&FieldName) -> Pointer,
+        now: Now,
+    ) -> Result<Json, ReplyError> {
         let caller = self.installation_of(instance);
         let caller = caller.ok_or(ReplyError::Unavailable)?;
         let (need, about) = need_of(Capability::Surface);
-        let mut wrong = None;
+        let (mut made, mut wrong) = (None, None);
         let permit = self.gate(instance, need, about, now, |broker| {
             let plugin = broker.registry.get(caller);
             let manifest = &plugin.ok_or(ReplyError::Unavailable)?.manifest;
-            if let Some((at, why)) = bad_label(manifest, source, &values) {
+            let mut refuse = |at: Pointer, why: &'static str| {
                 wrong = Some(why);
-                return Err(invalid(at));
+                invalid(at)
+            };
+            let values = make(broker, caller).map_err(|ungrown| match ungrown {
+                Ungrown::Wrong(at, why) => refuse(Pointer::root().key(at), why),
+                Ungrown::NoRoom => ReplyError::BudgetExceeded(Budget::UiValues),
+            })?;
+            if let Some((field, why)) = bad_label(manifest, source, &values) {
+                return Err(refuse(place(field), why));
             }
-            broker.surfaces.may_set(caller, source, &values)
+            broker.surfaces.may_set(caller, source, &values)?;
+            made = Some(values);
+            Ok(())
         });
-        self.explain(instance, "ui.values", (&permit, wrong), now);
-        self.surfaces.set(permit?, source, values)
+        self.explain(instance, method, (&permit, wrong), now);
+        let (permit, values) = (permit?, made.ok_or(ReplyError::Unavailable)?);
+        self.surfaces.set(permit, source, values)
     }
 
     /// `ui.focus`.

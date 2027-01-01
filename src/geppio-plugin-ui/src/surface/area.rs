@@ -17,6 +17,7 @@
 //! ([`focus`]), and once the layout knows what is in view of the lists and of what is laid flat, that
 //! is drawn, and the focus with it.
 
+mod copies;
 mod focus;
 mod in_view;
 mod next;
@@ -64,6 +65,9 @@ pub(super) struct Area {
     /// A number that changes with what may change how high its content is: another tree, other
     /// values that show, another tab.
     contents: u64,
+    /// And one that changes with the texts that the view ends in. A control that copies one is on
+    /// or off by that, and Tab stops at it or not; the bar that showed stays all the same.
+    pub(super) ends: u64,
     /// Whether the focus was in the area when it was drawn last, and the last act at which it was.
     inside: bool,
     inside_at: Option<u64>,
@@ -73,6 +77,8 @@ pub(super) struct Area {
     asked: Option<Asked>,
     /// How many times it asked.
     asks: u64,
+    /// How many times a person pressed a control that copies a text.
+    presses: u64,
     going: Going,
     /// What the draw under way looks like, and what it still has: what is in view of lists, and of
     /// what is laid flat, comes after the rest.
@@ -140,11 +146,13 @@ impl Area {
             bar: Bar::default(),
             size: Size::default(),
             contents: 0,
+            ends: 0,
             inside: false,
             inside_at: None,
             way: Way::default(),
             asked: None,
             asks: 0,
+            presses: 0,
             going: Going::default(),
             look: None,
             fill: Fill::default(),

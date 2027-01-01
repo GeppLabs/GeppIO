@@ -1,6 +1,7 @@
 //! What the area draws, all at once and then what is in view, from one budget.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use geppio_plugin_api::view::NodeKey;
 use geppui::{GroupKey, RowState, TabWay};
@@ -14,6 +15,7 @@ use crate::draw::{self, Flowing, InView, Pen, Why, Within, flow};
 use crate::flat::Laid;
 use crate::kept::Shown;
 use crate::look::Look;
+use crate::prepared::Same;
 
 /// An area as the library asks it for what is in view. One that is gone draws nothing.
 pub(super) struct Drawer(pub(super) WeakEntity<Area>);
@@ -63,6 +65,10 @@ impl InView for Drawer {
         stop.ok().flatten()
     }
 
+    fn copies(&self, same: &Same, text: Arc<str>, cx: &mut App) {
+        let _ = self.0.update(cx, |area, cx| area.copies(same, text, cx));
+    }
+
     fn tab(&self, laid: &Laid, tab: GroupKey, window: &mut Window, cx: &mut App) -> Stateful<Div> {
         let panel = laid.tab(tab).and_then(|own| {
             let area = &self.0;
@@ -101,6 +107,7 @@ impl Area {
             part: 0,
             within: self.id.clone(),
             stay: (self.contents, self.size),
+            laid: self.contents + self.ends,
             place: self.bar.handle(),
             over: false,
             said_more: false,
@@ -108,6 +115,7 @@ impl Area {
             beside,
             aside: self.locked,
             locked: self.locked,
+            in_view: true,
         };
         draw(&mut pen)
     }

@@ -77,6 +77,7 @@ fn content<M: SerializeMap>(map: &mut M, content: &Content) -> Result<(), M::Err
             given(map, "language", n.language.as_ref())?;
             unless(map, "growing", &n.growing, &Flag::Fixed(false))
         }
+        Content::CopyButton(n) => map.serialize_entry("of", &n.of),
         Content::Icon(n) => {
             map.serialize_entry("icon", &n.icon)?;
             given(map, "color", n.color.as_ref())?;

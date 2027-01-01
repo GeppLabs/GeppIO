@@ -58,6 +58,34 @@ fn a_value_holds_262144_units_and_is_drawn_as_far_as_any_text() {
 }
 
 #[test]
+fn a_text_grows_at_its_end_to_262144_units() {
+    let long = |text: &str| LongText::new(text).unwrap();
+    // One, two, three and four bytes; of the last, two units.
+    let mut grown = LongText::default();
+    let mut whole = String::new();
+    for piece in ["a", "", "\u{e9}", "\u{4e00}\n", "\u{1f600}", "b"] {
+        grown = grown.then(&long(piece)).unwrap();
+        whole.push_str(piece);
+        // Its units are counted piece by piece, and are those of the whole.
+        assert_eq!(grown, long(&whole), "{piece:?}");
+        assert_eq!(grown.units(), whole.encode_utf16().count(), "{piece:?}");
+    }
+    let max = limits::UI_TEXT_UNITS;
+    let short = long(&"\u{1f600}".repeat(max / 2 - 1));
+    assert_eq!(short.units(), max - 2);
+    let full = short.then(&long("\u{1f600}")).unwrap();
+    assert_eq!(full.units(), max);
+    // With nothing more it is the text that is there, and no other as long.
+    let same = full.then(&LongText::default()).unwrap();
+    assert!(Arc::ptr_eq(same.raw(), full.raw()));
+    assert_eq!(same, full);
+    assert_ne!(short, long(&"x".repeat(max - 2)));
+    for (text, more) in [(&short, "abc"), (&short, "a\u{1f600}"), (&full, "a")] {
+        assert_eq!(text.then(&long(more)), None, "{more:?}");
+    }
+}
+
+#[test]
 fn the_word_of_a_language_is_1_to_32_of_a_few_letters() {
     let longest = "a".repeat(32);
     for word in [

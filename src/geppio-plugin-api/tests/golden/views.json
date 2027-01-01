@@ -38,6 +38,11 @@
       "case": "control-key-twice-in-a-row",
       "result": {"path": "/view/children/0/children/1/key", "problem": "Duplicate"}
     },
+    {
+      "case": "a-copy-of-a-text-of-no-row-in-a-row",
+      "result": {"path": "/view/children/1/children/0/children/0/of", "problem": "Unknown"}
+    },
+    {"case": "a-copy-of-a-code", "result": {"path": "/view/children/0/of", "problem": "Unknown"}},
     {"case": "option-key-twice", "result": {"path": "/view/options/1/key", "problem": "Duplicate"}},
     {"case": "a-row-outside-a-list", "result": {"path": "/view/children/0", "problem": "Place"}},
     {"case": "a-divider-in-a-list", "result": {"path": "/view/children/0", "problem": "Place"}},
@@ -154,6 +159,7 @@
             "kind": "richText",
             "text": {"bind": "answer.text"}
           },
+          {"key": "copy", "kind": "copyButton", "of": "note", "visible": {"bind": "answer.done"}},
           {"key": "note", "kind": "richText", "text": {"data": "# One\n\n`two`"}},
           {
             "growing": true,

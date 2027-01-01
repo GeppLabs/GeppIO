@@ -140,12 +140,12 @@
     {"name": "plugins.list"},
     {"name": "ui.render"},
     {"name": "ui.values"},
+    {"name": "ui.append"},
     {"name": "ui.focus"},
     {"name": "ui.show"},
     {"name": "ui.source"},
     {"name": "ui.rows"},
     {"name": "ui.patch"},
-    {"name": "ui.append"},
     {"name": "notifications.post"},
     {"name": "projects.list"},
     {"name": "projects.get"},
@@ -245,7 +245,6 @@
     {"name": "kind.canvas", "view": {"kind": "canvas"}},
     {"name": "kind.card", "view": {"kind": "card"}},
     {"name": "kind.comparison", "view": {"kind": "comparison"}},
-    {"name": "kind.copyButton", "view": {"kind": "copyButton"}},
     {"name": "kind.editor", "view": {"kind": "editor"}},
     {"name": "kind.image", "view": {"kind": "image"}},
     {"name": "kind.link", "view": {"kind": "link"}},
@@ -274,6 +273,16 @@
     {
       "name": "kind.codeBlock",
       "view": {"kind": "codeBlock", "key": "a", "text": {"data": "a"}, "language": "c"}
+    },
+    {
+      "name": "kind.copyButton",
+      "view": {
+        "kind": "row",
+        "children": [
+          {"kind": "copyButton", "key": "copy", "of": "a"},
+          {"kind": "richText", "key": "a", "text": {"data": "a"}}
+        ]
+      }
     },
     {"name": "kind.icon", "view": {"kind": "icon", "icon": "git"}},
     {"name": "kind.badge", "view": {"kind": "badge", "text": {"data": "a"}}},

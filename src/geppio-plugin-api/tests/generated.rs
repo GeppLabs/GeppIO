@@ -349,13 +349,14 @@ const TABLES: [&str; 2] = [
     r#"{"kind":"geppio-plugin-texts","version":1,"texts":{"chat.title":"Conversa","chats.title":"Conversas","status.idle":"Parado","status.title":"Conversas em curso"}}"#,
 ];
 
-const FRAMES: [&str; 11] = [
+const FRAMES: [&str; 12] = [
     r#"{"type":"request","id":1,"method":"storage.get","params":{"key":"notes/today"}}"#,
     r#"{"type":"request","id":1,"method":"storage.set","params":{"key":"k","value":{"b":[1,2.5,null],"a":"x"}}}"#,
     r#"{"type":"request","id":1,"method":"endpoints.call","params":{"provider":{"publisher":"local","id":"acme.notes"},"kind":"service","name":"notes.search","version":1,"input":{"w":"x"},"timeoutMs":2000}}"#,
     r#"{"type":"request","id":1,"method":"timer.set","params":{"name":"tick","afterMs":1000,"everyMs":60000}}"#,
     r#"{"type":"request","id":1,"method":"ui.render","params":{"surface":"agents","tree":{"kind":"column","gap":2.5,"children":[{"kind":"list","key":"chats","label":{"text":"chats"},"children":[{"kind":"listItem","key":"c42","name":{"data":"One"},"children":[]}]}]}}}"#,
     r#"{"type":"request","id":1,"method":"ui.values","params":{"source":"agents","values":{"count":"3 running","busy":true,"note":null}}}"#,
+    r#"{"type":"request","id":1,"method":"ui.append","params":{"source":"agents","field":"answer","at":3,"text":" and more"}}"#,
     r#"{"type":"request","id":1,"method":"ui.focus","params":{"surface":"agents","list":"chats","row":"c42","key":"pin"}}"#,
     r#"{"type":"log","level":"info","message":"7 notes"}"#,
     r#"{"type":"started"}"#,

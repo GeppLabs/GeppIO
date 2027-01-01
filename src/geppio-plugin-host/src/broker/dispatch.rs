@@ -336,6 +336,12 @@ impl<D: Disk> Broker<D> {
             MethodCall::UiValues { source, values } => {
                 self.ui_values(instance, &source, values, now)
             }
+            MethodCall::UiAppend {
+                source,
+                field,
+                at,
+                text,
+            } => self.ui_append(instance, (&source, field), (at, &text), now),
             MethodCall::UiFocus { surface, target } => {
                 self.ui_focus(instance, surface, target, now)
             }

@@ -18,6 +18,7 @@ use geppio_plugin_api::{
 };
 use serde_json::json;
 
+use super::desk::append;
 use super::*;
 use crate::authority::{Conditions, Need, Question, authorize};
 use crate::grants_file::encode;
@@ -169,6 +170,7 @@ pub(super) fn sample(method: Method) -> MethodCall {
                 Some(SourceValue::Flag(true)),
             )]),
         },
+        Method::UiAppend => append("note", 0, "x"),
         Method::UiFocus => MethodCall::UiFocus {
             surface,
             target: Target::node(NodeKey::parse("send").unwrap()),
@@ -211,7 +213,7 @@ fn no_protocol_message_changes_a_grant_or_a_mode() {
     let mut reader = Guest::start(&mut w.broker, w.reader);
     let store = Guest::start(&mut w.broker, w.store);
     let mut agents = Guest::start(&mut w.broker, agents.id());
-    assert_eq!(Method::ALL.len(), 14);
+    assert_eq!(Method::ALL.len(), 15);
     for method in Method::ALL {
         let sender = if method.since() > 0 {
             &mut agents

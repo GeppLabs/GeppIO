@@ -220,6 +220,10 @@ pub const UI_TEXT_UNITS: usize = 262_144;
 pub const UI_VALUES_HELD: usize = 1_024;
 /// A plugin's values with the names of their sources and fields, in bytes: 1 MiB, as its data.
 pub const UI_VALUES_BYTES: usize = 1_048_576;
+/// The whole texts that the pieces of `ui.append` make in one delivery, in bytes: each piece makes
+/// the whole anew. It is what the 16 requests that the library leaves unanswered can make. Past it
+/// the host answers `uiValues` and makes none.
+pub const UI_APPENDED_BYTES: usize = 16 * UI_VALUES_BYTES;
 /// The latest trees of all of a plugin's surfaces, in the bytes of the requests that brought
 /// them: four of the largest. Past it the host answers `uiTrees`, as it does once it read as much
 /// in one delivery. A tree takes up to 17 times as much memory as its request

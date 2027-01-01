@@ -362,7 +362,7 @@ fn a_plugin_of_1_0_has_no_request_of_the_interface() {
         .decisions()
         .map(|d| (d.about.clone(), d.verdict, d.count))
         .collect();
-    assert_eq!(decided, [(About::Request, Verdict::Invalid, 6)]);
+    assert_eq!(decided, [(About::Request, Verdict::Invalid, 7)]);
 }
 
 /// The requests of the interface count toward the pace of all the others.
@@ -409,7 +409,7 @@ fn an_interface_request_is_decided_first_and_names_its_own_surfaces() {
             let answer = guest.reply(broker, request);
             let expected = match (&refused, method) {
                 (Some(refused), _) => Err(refused.clone()),
-                (None, Method::UiValues) => Ok(json(json!(null))),
+                (None, Method::UiValues | Method::UiAppend) => Ok(json(json!(null))),
                 (None, _) => Err(not_its_own()),
             };
             assert_eq!(answer, expected, "{}", method.name());
@@ -432,10 +432,10 @@ fn an_interface_request_is_decided_first_and_names_its_own_surfaces() {
     let count = |verdict: Verdict, count| (format!("{verdict:?}"), count);
     // Equal ones in a row are one entry, and the values were asked for between the others.
     let mut expected = vec![
-        count(Verdict::Allowed, 1),
+        count(Verdict::Allowed, 2),
         count(Verdict::Invalid, 1),
         count(Verdict::Invalid, 2),
-        count(Verdict::Denied(DenyReason::Policy), 4),
+        count(Verdict::Denied(DenyReason::Policy), 5),
     ];
     expected.sort();
     assert_eq!(decided, expected);

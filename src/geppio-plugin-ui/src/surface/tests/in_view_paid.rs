@@ -150,7 +150,7 @@ fn a_page_of_much_text_has_an_end(cx: &mut TestAppContext) {
 }
 
 /// So many buttons side by side, each with a key of its own.
-fn buttons(key: &str, count: usize) -> String {
+pub(super) fn buttons(key: &str, count: usize) -> String {
     let all: Vec<String> = (0..count)
         .map(|n| button(&format!("{key}x{n}"), ""))
         .collect();

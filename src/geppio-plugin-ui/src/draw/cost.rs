@@ -141,6 +141,7 @@ pub(super) fn with_texts<'a>(own: &'a Piece, pen: &'a Pen<'_>) -> (usize, Vec<(S
             }
             BUTTON
         }
+        What::Copy { .. } => BUTTON,
         What::TextField { placeholder, .. } => {
             if let Some(placeholder) = placeholder {
                 says(placeholder, Laying::Once);

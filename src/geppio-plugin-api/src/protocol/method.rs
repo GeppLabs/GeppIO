@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use super::reply::{InvalidReason, ReplyError};
 use super::ui::{self, UiValues};
 use super::value::{Json, depth};
+use crate::bind::FieldName;
 use crate::budget::Budget;
 use crate::capability::Capability;
 use crate::endpoint::CallKind;
@@ -19,7 +20,7 @@ use crate::error::Pointer;
 use crate::id::{Name, PluginId, PluginRef, ProjectKey, Publisher, StorageKey, SurfaceName};
 use crate::level::{ApiLevel, EndpointVersion, available};
 use crate::limits;
-use crate::view::{Target, Tree};
+use crate::view::{LongText, Target, Tree};
 
 /// A method of the API. Not `#[non_exhaustive]`: the broker decides on every method.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -44,6 +45,8 @@ pub enum Method {
     UiRender,
     /// `ui.values`: sets or removes values its texts and flags bind to.
     UiValues,
+    /// `ui.append`: puts text at the end of such a value.
+    UiAppend,
     /// `ui.focus`: moves the focus to a node of one of its surfaces.
     UiFocus,
     /// `ui.show`: brings one of its widgets or panels into view.
@@ -118,7 +121,7 @@ pub struct MethodSpec {
 pub const METHODS: &[MethodSpec] = &SPECS;
 
 /// The rows, in the order of [`Method::ALL`].
-const SPECS: [MethodSpec; 14] = [
+const SPECS: [MethodSpec; 15] = [
     MethodSpec {
         method: Method::StorageGet,
         name: "storage.get",
@@ -211,6 +214,19 @@ const SPECS: [MethodSpec; 14] = [
                       Promise<void>;",
     },
     MethodSpec {
+        method: Method::UiAppend,
+        name: "ui.append",
+        since: 1,
+        authority: Authority::Capability(Capability::Surface),
+        params: &[
+            from(1, required("source")),
+            from(1, required("field")),
+            from(1, required("at")),
+            from(1, required("text")),
+        ],
+        declaration: "append(source: string, field: string, at: number, text: string): Promise<void>;",
+    },
+    MethodSpec {
         method: Method::UiFocus,
         name: "ui.focus",
         since: 1,
@@ -250,16 +266,10 @@ const SPECS: [MethodSpec; 14] = [
 ];
 
 /// Methods kept for later, for this minor while it stays open or for another one: `ui.patch`, a
-/// part of a tree, by its key; `ui.append`, more text at the end of a value; `ui.source` and
-/// `ui.rows`, a list's rows kept by the host in pages; `notifications.post`. A request of one is
-/// answered as any unknown method is, since a method has no other refusal.
-pub const RESERVED_METHODS: &[&str] = &[
-    "notifications.post",
-    "ui.append",
-    "ui.patch",
-    "ui.rows",
-    "ui.source",
-];
+/// part of a tree, by its key; `ui.source` and `ui.rows`, a list's rows kept by the host in pages;
+/// `notifications.post`. A request of one is answered as any unknown method is, since a method has no
+/// other refusal.
+pub const RESERVED_METHODS: &[&str] = &["notifications.post", "ui.patch", "ui.rows", "ui.source"];
 
 impl Method {
     /// Every method.
@@ -274,6 +284,7 @@ impl Method {
         Method::EndpointsEmit,
         Method::UiRender,
         Method::UiValues,
+        Method::UiAppend,
         Method::UiFocus,
         Method::UiShow,
         Method::ProjectsList,
@@ -293,10 +304,11 @@ impl Method {
             Method::EndpointsEmit => &SPECS[7],
             Method::UiRender => &SPECS[8],
             Method::UiValues => &SPECS[9],
-            Method::UiFocus => &SPECS[10],
-            Method::UiShow => &SPECS[11],
-            Method::ProjectsList => &SPECS[12],
-            Method::ProjectsGet => &SPECS[13],
+            Method::UiAppend => &SPECS[10],
+            Method::UiFocus => &SPECS[11],
+            Method::UiShow => &SPECS[12],
+            Method::ProjectsList => &SPECS[13],
+            Method::ProjectsGet => &SPECS[14],
         }
     }
 
@@ -398,6 +410,17 @@ pub enum MethodCall {
         /// Its fields that change; the others keep their values.
         values: UiValues,
     },
+    /// `ui.append`.
+    UiAppend {
+        /// The plugin's source that the field belongs to.
+        source: Name,
+        /// The field, whose text gets longer.
+        field: FieldName,
+        /// How many UTF-16 units that text has before `text`.
+        at: usize,
+        /// What goes on after it.
+        text: LongText,
+    },
     /// `ui.focus`.
     UiFocus {
         /// The surface.
@@ -433,6 +456,7 @@ impl MethodCall {
             MethodCall::EndpointsEmit { .. } => Method::EndpointsEmit,
             MethodCall::UiRender { .. } => Method::UiRender,
             MethodCall::UiValues { .. } => Method::UiValues,
+            MethodCall::UiAppend { .. } => Method::UiAppend,
             MethodCall::UiFocus { .. } => Method::UiFocus,
             MethodCall::UiShow { .. } => Method::UiShow,
             MethodCall::ProjectsList => Method::ProjectsList,
@@ -513,6 +537,7 @@ pub(crate) fn read(
         }
         Method::UiRender => return Ok(Asked::Render(ui::surface(params)?)),
         Method::UiValues => ui::values(params)?,
+        Method::UiAppend => ui::append(params)?,
         Method::UiFocus => ui::focus(params)?,
         Method::UiShow => MethodCall::UiShow {
             surface: ui::surface(params)?,

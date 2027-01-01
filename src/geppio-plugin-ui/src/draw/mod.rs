@@ -88,6 +88,9 @@ pub(crate) trait InView {
         cx: &mut App,
     ) -> Option<FocusHandle>;
 
+    /// A person pressed the control `same`, which stood there to copy all of `text`.
+    fn copies(&self, same: &Same, text: Arc<str>, cx: &mut App);
+
     /// What the open tab of this number is in ([`flow::panel`]).
     fn tab(&self, laid: &Laid, tab: GroupKey, window: &mut Window, cx: &mut App) -> Stateful<Div>;
 }
@@ -151,6 +154,8 @@ pub(crate) struct Pen<'a> {
     /// What is drawn, by the number that changes with its height, and the size of the area
     /// ([`crate::kept::Bar`]).
     pub(crate) stay: Stay,
+    /// The number of what is laid flat ([`crate::flat::Laid::contents`]).
+    pub(crate) laid: u64,
     /// Where the area is, when it is laid out as a whole.
     pub(crate) place: &'a ScrollHandle,
     /// Whether what is drawn stands beside something that scrolls, or may: how high it is matters
@@ -160,6 +165,9 @@ pub(crate) struct Pen<'a> {
     /// locked: Tab passes over it.
     pub(crate) aside: bool,
     pub(crate) locked: bool,
+    /// Whether it is drawn for a person to see: not past an edge of the view, nor for its focuses
+    /// alone.
+    pub(crate) in_view: bool,
 }
 
 impl Pen<'_> {
@@ -303,7 +311,10 @@ fn shows(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
         Turn::Drawn | Turn::Bare => {}
         Turn::Waits => return Shows::Waits,
         Turn::Letters => return Shows::This(place::letters(piece, along, pen)),
-        Turn::Over => return ends(pen),
+        Turn::Over => {
+            written::ends_before(piece, pen);
+            return ends(pen);
+        }
     }
     let drawn = match piece.what() {
         What::Column(style) => Some(stack::stack(piece, style, Axis::Vertical, along, pen)),
@@ -320,6 +331,7 @@ fn shows(piece: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Shows {
             Some(content::empty(piece, texts, *icon, along, pen))
         }
         What::Button { .. } => controls::button(piece, along, pen),
+        What::Copy { of } => controls::copy(piece, of, along, pen),
         What::TextField { .. } => field::field(piece, along, pen),
         What::Toggle(own) | What::Checkbox(own) => controls::switch(piece, own, along, pen),
         What::Select(own) => choice::select(piece, own, along, pen),

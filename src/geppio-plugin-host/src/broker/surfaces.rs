@@ -9,14 +9,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use geppio_plugin_api::protocol::{DenyReason, InvalidReason, ReplyError, UiValues};
-use geppio_plugin_api::view::Target;
-use geppio_plugin_api::{Budget, Capability, Json, Name, Pointer, SurfaceName, limits};
+use geppio_plugin_api::view::{LongText, Target};
+use geppio_plugin_api::{Budget, Capability, FieldName, Json, Name, Pointer, SurfaceName, limits};
 
 use super::acts::{Gesture, Happened};
 use super::held::{Asked, Closing, Drawing, Drawn, Focus, InterfaceChange, Open, Own};
 use super::instance::InstanceId;
 use super::registry::Edition;
-use super::values::Values;
+use super::values::{Ungrown, Values};
 use crate::authority::{Need, Permit};
 use crate::identity::InstallationId;
 use crate::service::caller_of;
@@ -447,7 +447,22 @@ impl Surfaces {
         fits.then_some(()).ok_or(refused)
     }
 
-    /// `ui.values`.
+    /// The text that the `piece` of `ui.append` makes in `installation`, or why it makes none
+    /// ([`Values::grown`]).
+    pub(super) fn grown(
+        &self,
+        installation: InstallationId,
+        field: (&Name, &FieldName),
+        piece: (usize, &LongText),
+        most: usize,
+    ) -> Result<LongText, Ungrown> {
+        match self.of.get(&installation) {
+            Some(own) => own.values.grown(field, piece, most),
+            None => Values::default().grown(field, piece, most),
+        }
+    }
+
+    /// `ui.values`, and `ui.append` with the whole text.
     pub(crate) fn set(
         &mut self,
         permit: Permit,

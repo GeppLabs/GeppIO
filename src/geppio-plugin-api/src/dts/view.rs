@@ -23,6 +23,9 @@ const TEXT: &str = "type Text = { text: string; args?: readonly string[]; data?:
 const WRITTEN: &str =
     "type Written = { data: string; bind?: never } | { bind: string; data?: never };";
 
+/// What the members of a `copyButton` do not say.
+const COPY_BUTTON: &str = "      /** A control of GeppIO's own that copies the whole of a richText as it was written, with its signs. of: the key of that richText, in the same row of a list, or outside all rows, as the button is. It has no text and gives no event. It is off while the richText is hidden, still grows, or is not shown to its end; each piece that comes to one that does not say growing takes the keyboard from the button; and geppio.ui.focus puts no focus on it (enforced by the host). */";
+
 /// Writes the namespace `Ui`.
 pub(super) fn namespace(line: &mut impl FnMut(&str)) {
     line(&format!(
@@ -48,14 +51,15 @@ pub(super) fn namespace(line: &mut impl FnMut(&str)) {
          description and its address, a table stands as it was written, and nothing is loaded. A \
          character that nobody would see shows as U+FFFD, and in a code each blank but the space \
          and the tab. Put a text that grows or is long in a value and not in the tree, with \
-         growing while more of it is to come: the code at its end then has no copy control. Set \
-         the whole of it each time: one that does not begin with what it was is another text, and \
-         closes what the person opened in it. An area shows at most {} blocks (paragraphs, items, \
-         parts of a code) of all its texts, and a line says so when there are more. It says so too \
-         in a text for which there is no room: the values of a plugin that are shown so have 8 MiB \
-         together, a block counting 256 bytes besides its text, and the texts written in one tree \
-         as much. The language of a codeBlock is a word of 1 to {} of a to z, 0 to 9, +, #, . and -; the code is named \
-         \"Code\" for one that GeppIO does not know (enforced by the host). */",
+         growing while more of it is to come: the code at its end then has no copy control. Put \
+         each piece at its end (append) or set the whole of it again: one that does not begin with \
+         what it was is another text, and closes what the person opened in it. An area shows at \
+         most {} blocks (paragraphs, items, parts of a code) of all its texts, and a line says so \
+         when there are more. It says so too in a text for which there is no room: the values of a \
+         plugin that are shown so have 8 MiB together, a block counting 256 bytes besides its \
+         text, and the texts written in one tree as much. The language of a codeBlock is a word of \
+         1 to {} of a to z, 0 to 9, +, #, . and -; the code is named \"Code\" for one that GeppIO \
+         does not know (enforced by the host). */",
         grouped(limits::TEXT_DATA_UNITS as u64),
         grouped(limits::AREA_BLOCKS as u64),
         limits::LANGUAGE_BYTES
@@ -76,6 +80,9 @@ pub(super) fn namespace(line: &mut impl FnMut(&str)) {
     for kind in Kind::ALL {
         if kind.since() > SINCE {
             line(&format!("      /** {} */", since(kind.since())));
+        }
+        if *kind == Kind::CopyButton {
+            line(COPY_BUTTON);
         }
         line(&format!("      {}", interface(*kind)));
     }

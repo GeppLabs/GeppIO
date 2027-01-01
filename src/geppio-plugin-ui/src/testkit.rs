@@ -103,6 +103,11 @@ pub(crate) fn of_field(kind: &str, key: &str, field: &str, more: &str) -> String
     written(kind, key, &text, more)
 }
 
+/// The `copyButton` of the text `of`.
+pub(crate) fn copy_button(key: &str, of: &str) -> String {
+    format!(r#"{{"kind":"copyButton","key":"{key}","of":"{of}"}}"#)
+}
+
 fn written(kind: &str, key: &str, text: &str, more: &str) -> String {
     let comma = if more.is_empty() { "" } else { "," };
     format!(r#"{{"kind":"{kind}","key":"{key}","text":{text}{comma}{more}}}"#)

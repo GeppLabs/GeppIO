@@ -25,7 +25,7 @@
 //! [`StorageKey`](crate::id::StorageKey)) or `null`; and the largest host frame with the
 //! largest value and the longest names fits [`limits::FRAME_BYTES`].
 //!
-//! **The interface** ([`UiEvent`] and the four `ui` methods): a tree and the values its texts
+//! **The interface** ([`UiEvent`] and the five `ui` methods): a tree and the values its texts
 //! and flags bind to are read into checked forms of the host's own ([`Tree`](crate::Tree),
 //! [`UiValues`]), never handed on, and bounded by the frame that carries them.
 

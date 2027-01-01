@@ -1,4 +1,4 @@
-//! The values one installation set with `ui.values`, by source and field: what the texts and the
+//! The values one installation set with `ui.values` and `ui.append`, by source and field: what the texts and the
 //! flags of its trees, and its status item, bind to. The host keeps them while the plugin sleeps
 //! and whichever surface is open: at most [`UI_VALUES_HELD`](limits::UI_VALUES_HELD) fields and
 //! [`UI_VALUES_BYTES`](limits::UI_VALUES_BYTES), the names of their sources and fields included.
@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 
 use geppio_plugin_api::bind::{Binding, FieldName};
 use geppio_plugin_api::protocol::{SourceValue, UiValues};
+use geppio_plugin_api::view::LongText;
 use geppio_plugin_api::{Name, limits};
 
 #[derive(Debug, Default)]
@@ -41,13 +42,27 @@ struct Held {
     bytes: usize,
 }
 
-/// The bytes a value counts for: its names and its text.
-fn size(source: &Name, field: &FieldName, value: &SourceValue) -> usize {
-    let text = match value {
+impl Held {
+    /// Whether a plugin may hold so much.
+    fn is_within(self) -> bool {
+        self.fields <= limits::UI_VALUES_HELD && self.bytes <= limits::UI_VALUES_BYTES
+    }
+}
+
+/// Why no text comes of a piece.
+pub(super) enum Ungrown {
+    /// What is wrong, after the member of the request that it is in.
+    Wrong(&'static str, &'static str),
+    /// There is no room for the whole.
+    NoRoom,
+}
+
+/// The bytes of a value without its names.
+fn bytes_of(value: &SourceValue) -> usize {
+    match value {
         SourceValue::Text(text) => text.raw().len(),
         SourceValue::Flag(_) => 1,
-    };
-    source.as_str().len() + field.as_str().len() + text
+    }
 }
 
 impl Values {
@@ -59,18 +74,56 @@ impl Values {
 
     /// What they hold once `values` of `source` are set.
     fn after(&self, source: &Name, values: &UiValues) -> Held {
-        let mut held = self.held;
-        for (name, value) in values {
-            if let Some(earlier) = self.value(source, name) {
-                held.fields = held.fields.saturating_sub(1);
-                held.bytes = held.bytes.saturating_sub(size(source, name, earlier));
-            }
-            if let Some(value) = value {
-                held.fields = held.fields.saturating_add(1);
-                held.bytes = held.bytes.saturating_add(size(source, name, value));
-            }
+        values.iter().fold(self.held, |held, (name, value)| {
+            self.after_one(held, (source, name), value.as_ref().map(bytes_of))
+        })
+    }
+
+    /// What `held` is once the field `name` of `source` has a value of so many `bytes`, or none.
+    fn after_one(
+        &self,
+        mut held: Held,
+        (source, name): (&Name, &FieldName),
+        bytes: Option<usize>,
+    ) -> Held {
+        let names = source.as_str().len() + name.as_str().len();
+        if let Some(earlier) = self.value(source, name) {
+            held.fields = held.fields.saturating_sub(1);
+            held.bytes = held.bytes.saturating_sub(names + bytes_of(earlier));
+        }
+        if let Some(bytes) = bytes {
+            held.fields = held.fields.saturating_add(1);
+            held.bytes = held.bytes.saturating_add(names + bytes);
         }
         held
+    }
+
+    /// The text of the field `name` of `source` with `piece` after it, when it ends at `at`: a
+    /// field without a text has an empty one. Each piece makes the whole anew, so that there is
+    /// room for it, and that it is no more than the `most` that it may have, is known before.
+    pub(super) fn grown(
+        &self,
+        (source, name): (&Name, &FieldName),
+        (at, piece): (usize, &LongText),
+        most: usize,
+    ) -> Result<LongText, Ungrown> {
+        let none = LongText::default();
+        let text = match self.value(source, name) {
+            Some(SourceValue::Text(text)) => text,
+            Some(SourceValue::Flag(_)) | None => &none,
+        };
+        if text.units() != at {
+            return Err(Ungrown::Wrong("at", "Length"));
+        }
+        if text.units() + piece.units() > limits::UI_TEXT_UNITS {
+            return Err(Ungrown::Wrong("text", "TooLong"));
+        }
+        let bytes = text.raw().len() + piece.raw().len();
+        let after = self.after_one(self.held, (source, name), Some(bytes));
+        // With nothing in the piece the text is the one that is there.
+        let has_room = after.is_within() && (piece.units() == 0 || bytes <= most);
+        let whole = has_room.then(|| text.then(piece)).flatten();
+        whole.ok_or(Ungrown::NoRoom)
     }
 
     /// Whether there is none, and none the interface has to forget.
@@ -80,8 +133,7 @@ impl Values {
 
     /// Whether they stay within their limits once `values` of `source` are set.
     pub(super) fn fits(&self, source: &Name, values: &UiValues) -> bool {
-        let held = self.after(source, values);
-        held.fields <= limits::UI_VALUES_HELD && held.bytes <= limits::UI_VALUES_BYTES
+        self.after(source, values).is_within()
     }
 
     /// Sets the fields of `source` that `values` gives and removes those it gives as `None`; the
@@ -180,7 +232,7 @@ mod tests {
             for (name, field) in fields {
                 if let Some(value) = &field.value {
                     held.fields += 1;
-                    held.bytes += size(source, name, value);
+                    held.bytes += source.as_str().len() + name.as_str().len() + bytes_of(value);
                 }
             }
         }

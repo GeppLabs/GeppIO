@@ -19,7 +19,7 @@ use super::known::{Face, Size};
 use super::turn::Turn;
 use super::{Drawn, Pen, Shows, cost, ends, wide, width};
 use crate::kept::Text;
-use crate::prepared::Piece;
+use crate::prepared::{Piece, Same, What};
 use crate::words::{AGAIN_COST, dear};
 
 /// All of the text `own`, one block under the other.
@@ -41,6 +41,7 @@ pub(super) fn whole(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<
             Shows::Nothing => {}
         }
     }
+    pen.text_ends(own, pen.over);
     let height = pen.beside.then(|| pen.kept.height(own.id(), px(0.0)));
     let least = height.as_ref().map_or(px(0.0), |height| height.get());
     let breadth = width::of(own, pen);
@@ -49,6 +50,16 @@ pub(super) fn whole(own: &Arc<Piece>, along: Axis, pen: &mut Pen<'_>) -> Option<
         .when_some(height, |el, height| el.on_children_prepainted(sees(height)))
         .child(div().w_full().flex().flex_col().children(blocks));
     Some(Drawn::whole(element, least).beside(breadth))
+}
+
+/// The view ends before `own`, and with that before every text in it.
+pub(super) fn ends_before(own: &Piece, pen: &mut Pen<'_>) {
+    if matches!(own.what(), What::Written { .. }) {
+        pen.text_ends(own, true);
+    }
+    for child in own.children() {
+        ends_before(child, pen);
+    }
 }
 
 /// What is drawn of `part` of a text of the node `own`: whatever is left where the person is in it.
@@ -119,6 +130,16 @@ fn not_drawn(text: &Text, part: usize, pen: &Pen<'_>) -> impl Iterator<Item = (F
 }
 
 impl Pen<'_> {
+    /// The view `ends` in the text `own`, or before it, or it is there to its end: a control that
+    /// copies all of it goes by that.
+    pub(super) fn text_ends(&mut self, own: &Piece, ends: bool) {
+        let same = own.same().filter(|_| self.in_view);
+        let is_copied = |own: &&Same| self.tree.is_some_and(|tree| tree.is_copied(own));
+        if let Some(same) = same.filter(is_copied) {
+            self.kept.text_ends(same, ends);
+        }
+    }
+
     /// [`Pen::turn`] of a part of a written text.
     fn turn_of(&mut self, own: &Piece, (text, part): (&Text, usize)) -> Turn {
         let (number, holds) = (text.number(part), self.is_in(own) == Some(part));
